@@ -4351,6 +4351,7 @@ export default language({
     'vatFiled.for.supplementary': 'Phần thay đổi do tờ khai bổ sung kỳ {period}',
     'vatFiled.for.books': 'Phần sai ở chỉ tiêu [22] của tờ khai kỳ {period}',
     'vatFiled.for.rate': 'Tỷ giá VND đã thay đổi của {document} ({period})',
+    'vatFiled.for.rateEntry': 'Thuế GTGT của bút toán {document} ({period})',
     'vatFiled.for.below33311': 'Thuế GTGT đầu ra kỳ {period} trên các tài khoản cấp dưới của 33311',
     'vatFiled.for.in22': 'Chỉ tiêu [22] của tờ khai kỳ {period}',
     'vatFiled.for.imports': 'Thuế GTGT hàng nhập khẩu chưa có tờ khai hải quan trong Pacioli',

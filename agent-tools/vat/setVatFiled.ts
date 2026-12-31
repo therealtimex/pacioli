@@ -314,6 +314,8 @@ export interface LateDocument {
   beside?: number;
   /** Of a filed [22]: the two figures it can have had. */
   in22?: { shown: string; filed: string };
+  /** Issue 470: a journal entry, for which the owner alone knows an amount. */
+  asks?: true;
 }
 
 /** The moment of a record: what is entered later has a higher number. */
@@ -898,7 +900,8 @@ export function canBeFor(snapshot: FiledSnapshot, late: LateDocument[]) {
   ] as const;
   return [
     ...late.map((x) => {
-      const { of, period, way, vat, left, on, none, gone, beside, in22 } = x;
+      const { of, period, way, vat, left, on, none, gone, beside, in22, asks } =
+        x;
       return {
         of,
         period,
@@ -910,6 +913,7 @@ export function canBeFor(snapshot: FiledSnapshot, late: LateDocument[]) {
         ...(gone ? { gone } : {}),
         ...(beside ? { beside } : {}),
         ...(in22 ? { in22 } : {}),
+        ...(asks ? { asks } : {}),
       };
     }),
     ...customs.flatMap(([of, its]) =>
@@ -943,6 +947,9 @@ function checkPart(
   late: LateDocument[]
 ) {
   if (x.of === ELSE) return;
+  const isIt = (d: LateDocument) =>
+    d.of === x.of && d.period === x.period && d.way === x.way;
+  if (late.some((d) => d.asks && isIt(d))) return;
   const most = mostOf(x, snapshot, late);
   if (most === ZERO)
     throw refuse(

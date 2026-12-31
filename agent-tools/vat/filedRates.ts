@@ -11,11 +11,13 @@ import {
   VND_RATE_DOCUMENTS,
   vndFiguresFor,
 } from 'models/regionalModels/vn/vndFigures';
+import { ModelNameEnum } from 'models/types';
 import { abs, formatUnits, Units, WHOLE, ZERO } from '../decimal';
 import { u } from '../finance/tax/common';
 import { RATE_OF } from './filedAnswers';
 import { enteredBetween, LateItem, NOW, RateHad, VatBooks } from './filedLater';
 import type { FiledReturn, FiledRow, KeptAt } from './filedReturns';
+import { importVatAccounts } from './importVat';
 import { Said, saidInEnglish, Words } from './importVatReturn';
 
 export interface RateChange extends DocRef {
@@ -28,7 +30,16 @@ export interface RateChange extends DocRef {
   /** What later returns have of it, and what is left: more tax, or less. */
   had: RateHad;
   left: Units;
+  /**
+   * A journal entry, whose VAT is on no return that Pacioli works out. Nobody
+   * but the owner knows what the filed one has of it: they are asked, without
+   * an amount, until a later return has something for it. One of an import is
+   * no such entry: Pacioli says itself how much of its VAT is for [24a].
+   */
+  entry?: { isAsked: boolean };
 }
+
+const ENTRY = 'JournalEntry';
 
 /** When the figures of a record were read; a corrected one keeps that. */
 const momentOf = (row: FiledRow): string | null =>
@@ -117,7 +128,7 @@ export async function ratesChanged(
   const onTop = [...hadBy.keys()].map(refOfHad).filter(isOnTop).map(refKey);
   // A new document's first rate is no change. An entry can have had one of its
   // own, by its lines, before any was recorded.
-  const entry = refKey({ referenceType: 'JournalEntry', referenceName: '' });
+  const entry = refKey({ referenceType: ENTRY, referenceName: '' });
   const its = await onRecord(
     fyo,
     one,
@@ -160,6 +171,7 @@ export async function ratesChanged(
       const more = old && last ? net(last) - net(old) : ZERO;
       y.twice = y.net > ZERO ? more >= y.net - WHOLE : more <= y.net + WHOLE;
     }
+  const imports = await importEntries(fyo, changed);
   return changed.flatMap((ref) => {
     const its = [then.get(refKey(ref)), now.get(refKey(ref))];
     const [a, b] = its;
@@ -175,12 +187,63 @@ export async function ratesChanged(
     const input = on(books.inputs, BigInt(1));
     const of = `${ref.referenceType}/${ref.referenceName}`;
     const had = hadBy.get(of) ?? { net: ZERO, on: [] };
+    if (ref.referenceType === ENTRY && !imports.has(ref.referenceName)) {
+      const since = b.history
+        .map((x) => Date.parse(x.recordedAt))
+        .filter((x) => x > Date.parse(at));
+      const isMoved = abs(output.more) >= WHOLE || abs(input.more) >= WHOLE;
+      if (!since.length || (!isMoved && !had.on.length)) return [];
+      const entry = { isAsked: !had.on.some((x) => isSaid(x.by, since)) };
+      const asIs = { was: a.rate, rate: b.rate, output, input, had };
+      return [{ ...ref, ...asIs, left: ZERO, entry }];
+    }
     const left = output.more - input.more - had.net;
     // Also one whose rate is as it was, if a later return has something for it.
     return [output.more, input.more, left].some((x) => abs(x) >= WHOLE)
       ? [{ ...ref, was: a.rate, rate: b.rate, output, input, had, left }]
       : [];
   });
+}
+
+/** So many names go into one question to the database. */
+const NAMES = 500;
+
+/**
+ * Of these, the entries with VAT on imports: by their rows, as one that books
+ * and pays it at once has nothing left on 33312.
+ */
+async function importEntries(fyo: Fyo, refs: DocRef[]) {
+  const names = refs
+    .filter((x) => x.referenceType === ENTRY)
+    .map((x) => x.referenceName);
+  const out = new Set<string>();
+  const accounts = names.length ? [...(await importVatAccounts(fyo))] : [];
+  if (!accounts.length) return out;
+  for (let i = 0; i < names.length; i += NAMES)
+    for (const r of (await fyo.db.getAllRaw(
+      ModelNameEnum.AccountingLedgerEntry,
+      {
+        fields: ['referenceName'],
+        filters: {
+          referenceType: ENTRY,
+          referenceName: ['in', names.slice(i, i + NAMES)],
+          account: ['in', accounts],
+        },
+      }
+    )) as { referenceName: string }[])
+      out.add(String(r.referenceName));
+  return out;
+}
+
+/**
+ * Whether a later return speaks of the last change. A corrected record keeps
+ * the moment of the one it corrects, and is the owner's later word.
+ */
+function isSaid(by: FiledRow, since: number[]) {
+  const at = momentOf(by);
+  return (
+    by.number !== by.root || (!!at && Date.parse(at) >= Math.max(...since))
+  );
 }
 
 /** A document by its name in an answer: type/name, and a name can have a /. */
@@ -252,6 +315,22 @@ const W: Record<string, Words> = {
     vi: 'Trên đó là số cũ? Vậy thay đổi này là nhầm: trước khi đổi lại ở "Tỷ giá VND", hãy kiểm tra mọi chứng từ dùng tỷ giá này, vì chúng thay đổi cùng nhau.',
     pl: 'Jest na nim stara kwota? Zmiana była pomyłką: zanim cofniesz ją w "Kursy VND", sprawdź wszystkie dokumenty z tym kursem, bo zmieniają się razem.',
   },
+  // finance-architect's words: Pacioli can't know what was filed of an entry.
+  entry: {
+    en: 'Pacioli leaves VAT recorded by journal entry out of its VAT return. Did the return you filed for {period} include the VAT from {entry}? Check any supplementary returns too.',
+    vi: 'Pacioli không đưa thuế GTGT ghi bằng bút toán vào tờ khai do Pacioli lập. Tờ khai bạn đã nộp cho {period} có gồm thuế GTGT của {entry} không? Hãy kiểm tra cả các tờ khai bổ sung.',
+    pl: 'Pacioli pomija w swojej deklaracji VAT zapisany poleceniem księgowania. Czy złożona deklaracja za {period} zawierała VAT z {entry}? Sprawdź też korekty deklaracji.',
+  },
+  entryYes: {
+    en: 'If yes, compare the amount in đồng you declared with the correct amount. Ask your accountant whether any difference still belongs in [37] or [38] and for which period. Don’t count it twice.',
+    vi: 'Nếu có, hãy so số tiền bằng đồng bạn đã khai với số đúng. Hãy hỏi kế toán xem phần chênh lệch có còn phải ghi vào chỉ tiêu [37] hoặc [38] không và cho kỳ nào. Đừng tính hai lần.',
+    pl: 'Jeśli tak, porównaj zadeklarowaną kwotę w đongach z prawidłową. Zapytaj księgowego, czy różnicę trzeba jeszcze ująć w polu [37] lub [38] i za który okres. Nie licz jej dwa razy.',
+  },
+  entryNo: {
+    en: 'If no or unsure, don’t use the rate change as an adjustment. Ask your accountant whether the VAT itself needs declaring.',
+    vi: 'Nếu không hoặc không chắc, đừng dùng thay đổi tỷ giá này làm khoản điều chỉnh. Hãy hỏi kế toán xem bản thân số thuế GTGT đó có phải khai không.',
+    pl: 'Jeśli nie lub nie wiesz, nie traktuj zmiany kursu jako korekty. Zapytaj księgowego, czy sam ten VAT trzeba zadeklarować.',
+  },
   neither: {
     en: 'Neither? Change nothing, and ask your accountant.',
     vi: 'Không phải số nào trong hai số? Đừng thay đổi gì và hãy hỏi kế toán.',
@@ -279,17 +358,25 @@ const issueOf = (say: Said[], more: Record<string, unknown>) => ({
 });
 
 /** What no later return has yet, as far as the owner says. */
-export const isOpen = (x: RateChange) => abs(x.left) >= WHOLE;
+export const isOpen = (x: RateChange) =>
+  x.entry ? x.entry.isAsked : abs(x.left) >= WHOLE;
 
 /**
  * For the list of what [37] and [38] of a later return can be for. The most of
  * it is the change itself, and what later returns have of it the other way: as
- * after a rate that went up, was put in [38], and then went down.
+ * after a rate that went up, was put in [38], and then went down. A journal
+ * entry is there for the owner to say what they declared for it, either way,
+ * and with no amount.
  */
 export const rateItems = (period: string, changes: RateChange[]): LateItem[] =>
   changes.flatMap((x) => {
     const net = x.output.more - x.input.more;
     const of = `${RATE_OF}${x.referenceType}/${x.referenceName}`;
+    if (x.entry)
+      return (['against', 'favour'] as const).map((way) => ({
+        ...{ of, period, way, on: [], vat: ZERO, left: ZERO },
+        asks: true as const,
+      }));
     // What a later return has too much of it goes the other way.
     const isOver = net > ZERO ? x.left < ZERO : x.left > ZERO;
     const item = (more: Units, left: Units): LateItem[] => {
@@ -317,7 +404,7 @@ export const rateItems = (period: string, changes: RateChange[]): LateItem[] =>
 const isAsItWas = (x: RateChange) =>
   SIDES.every((side) => abs(x[side].more) < WHOLE);
 const isTwice = (x: RateChange) =>
-  isAsItWas(x) && x.had.on.some((y) => y.twice);
+  !x.entry && isAsItWas(x) && x.had.on.some((y) => y.twice);
 const onLater = (period: string, x: RateChange) =>
   x.had.on.map(
     (y): Said => ({
@@ -354,8 +441,10 @@ export function ratesAtMonthEnd(period: string, all: RateChange[]) {
 
 /** On the page of the recorded return itself: each document, by its VAT. */
 export function ratesOwn(period: string, all: RateChange[]) {
-  const changes = all.filter(isOpen);
-  if (!changes.length) return [];
+  const open = all.filter(isOpen);
+  if (!open.length) return [];
+  const entries = open.filter((x) => x.entry);
+  const changes = open.filter((x) => !x.entry);
   const rows = SIDES.flatMap((side) => {
     const its = changes.filter((x) => abs(x[side].more) >= WHOLE);
     return its.flatMap((x, i): Said[] => [
@@ -397,6 +486,13 @@ export function ratesOwn(period: string, all: RateChange[]) {
           plain(W.neither, true),
         ]
       : []),
+    ...entries.map((x): Said => {
+      const names = { period, entry: x.referenceName };
+      return { words: W.entry, names, amounts: {}, apart: true };
+    }),
+    ...(entries.length
+      ? [plain(W.entryYes, true), plain(W.entryNo, true)]
+      : []),
   ];
   const changed = changes.map((x) => ({
     ...{ referenceType: x.referenceType, referenceName: x.referenceName },
@@ -410,7 +506,16 @@ export function ratesOwn(period: string, all: RateChange[]) {
           left: money(x.left),
         }),
   }));
-  return [issueOf(say, { period, changed })];
+  const asked = entries.map((x) => ({
+    ...{ referenceType: x.referenceType, referenceName: x.referenceName },
+    ...{ was: x.was, rate: x.rate },
+  }));
+  return [
+    issueOf(say, {
+      ...{ period, changed },
+      ...(asked.length ? { entries: asked } : {}),
+    }),
+  ];
 }
 const wordsOf = (more: Units) => (more > ZERO ? W.more : W.less);
 const joined = (a: Words, b: Words): Words => ({

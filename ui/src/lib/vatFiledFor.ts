@@ -51,6 +51,8 @@ export interface FiledCanBe {
   beside?: number;
   /** Of a filed [22]: the two figures it can have had. */
   in22?: { shown: string; filed: string };
+  /** Issue 470: a journal entry; Pacioli knows no amount for it. */
+  asks?: true;
 }
 export interface FiledCounted {
   line: AskedLine;
@@ -150,7 +152,7 @@ export function sumsOf(
       out.wrong[key] = 'bad';
       continue;
     }
-    if (x.of !== ELSE && n > dongOf(x.most)) out.wrong[key] = 'most';
+    if (x.of !== ELSE && !x.asks && n > dongOf(x.most)) out.wrong[key] = 'most';
     out.said += x.way === wayOf(line) ? n : -n;
     const { of, period, way } = x;
     out.parts.push({ of, period, way, vat: String(n) });
@@ -159,8 +161,12 @@ export function sumsOf(
   return out;
 }
 
-/** What ticking one fills in: what is left of it, or of the figure. */
+/**
+ * What ticking one fills in: what is left of it, or of the figure; nothing for
+ * a journal entry, as the owner has to look up what they declared.
+ */
 export function amountFor(x: FiledCanBe, line: AskedLine, s: ForSums): bigint {
+  if (x.asks) return 0n;
   const rest = s.target - s.said;
   const room = x.way === wayOf(line) ? rest : -rest;
   if (x.of === ELSE) return room > 0n ? room : 0n;
@@ -170,6 +176,8 @@ export function amountFor(x: FiledCanBe, line: AskedLine, s: ForSums): bigint {
 
 type Words = (key: string, values?: Record<string, string | number>) => string;
 export const dongText = (n: bigint) => `${amt(String(n), 'VND')} đồng`;
+
+const isEntry = (name: string) => name.startsWith('JournalEntry/');
 
 /** A thing on the list as the owner knows it. */
 export function nameOfItem(
@@ -192,7 +200,7 @@ export function nameOfItem(
     return t(`vatFiled.for.${kind}`, { period });
   // Issue 470: `rate/SalesInvoice/SI-0001`.
   if (kind === 'rate')
-    return t('vatFiled.for.rate', {
+    return t(isEntry(name) ? 'vatFiled.for.rateEntry' : 'vatFiled.for.rate', {
       document: name.slice(name.indexOf('/') + 1),
       period,
     });

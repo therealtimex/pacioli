@@ -217,6 +217,20 @@ export const FILED_FOR: VatFiledPage = {
     ],
   },
 };
+/** Issue 470: a journal entry, for which no amount is known. */
+export const FILED_FOR_ENTRY: VatFiledPage = {
+  ...FILED_FOR,
+  now: {
+    ...FILED_FOR.now!,
+    canBe: [
+      ...FILED_FOR.now!.canBe!,
+      {
+        ...{ of: 'rate/JournalEntry/JV-1001', period: '2026-07' },
+        ...{ way: 'favour', most: '0.00', left: '0.00', on: [], asks: true },
+      },
+    ],
+  },
+};
 export const FILED_FOR_MANY: VatFiledPage = {
   ...FILED_FOR,
   now: {

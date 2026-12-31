@@ -9,6 +9,7 @@ import {
   FILED,
   FILED_BEFORE_MISSING,
   FILED_FOR,
+  FILED_FOR_ENTRY,
   FILED_FOR_MANY,
   FILED_LEFT_OUT,
   FILED_NONE,
@@ -901,6 +902,26 @@ test('issue 419 ui: [22] is asked for where the books can’t say it', async (t)
   const usual = await show(FILED_NONE);
   await click(usual.root, 'vat-filed-record');
   t.notOk(lines(usual.root).includes('22'), 'any other company: not asked');
+  t.end();
+});
+
+test('issue 470 ui: a journal entry on the list has no amount of Pacioli’s', (t) => {
+  const { amountFor, emptyFor, keyOf, nameOfItem, sumsOf } =
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    require('../src/lib/vatFiledFor') as typeof import('../src/lib/vatFiledFor');
+  const items = FILED_FOR_ENTRY.now!.canBe!;
+  const entry = items.find((x) => x.asks)!;
+  const bill = items.find((x) => !x.asks && x.way === 'favour')!;
+  const state = emptyFor();
+  const sums = () => sumsOf('38', 270000n, items, state);
+  t.equal(amountFor(entry, '38', sums()), 0n, 'a tick fills in nothing');
+  t.ok(amountFor(bill, '38', sums()) > 0n, 'as it does for a bill');
+  state.amounts[keyOf(entry)] = '';
+  t.notOk(sums().done, 'the owner has to type it');
+  state.amounts[keyOf(entry)] = '270000';
+  t.deepEqual([sums().wrong, sums().done], [{}, true], 'any amount will do');
+  const name = nameOfItem(entry, 'en', (key, x) => `${key} ${x?.document}`);
+  t.equal(name, 'vatFiled.for.rateEntry JV-1001', 'by its name');
   t.end();
 });
 
