@@ -828,6 +828,7 @@ const owner = computed(hasOwnerMenu);
               <RestStaysNotice
                 v-if="check.data.value.restStays"
                 :rests="check.data.value.restStays"
+                :folds="!!check.data.value.restStays.title"
               />
               <!-- The same after a cancelled stock issue or production. -->
               <RestStaysNotice

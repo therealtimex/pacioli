@@ -330,6 +330,21 @@ export default defineEntry({
             words: REST_STAYS.others.asked,
             title: OTHERS_TITLE,
           },
+          folds: true,
+        }),
+    },
+    {
+      id: 'sale-others-cancelled',
+      kind: 'other',
+      label: 'The same at Month end, after the cancel',
+      render: () =>
+        h(RestStaysNotice, {
+          rests: {
+            lines: [line('Trà mẫu', 'others')],
+            words: REST_STAYS.others.cancelled,
+            title: OTHERS_TITLE,
+          },
+          folds: true,
         }),
     },
     {

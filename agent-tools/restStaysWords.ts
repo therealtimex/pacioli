@@ -154,9 +154,9 @@ const usedStays = (shown: Shown) => {
         [USED_YEAR_END, USED_LATER]
       ),
       cancelled: paragraphs(
-        [OTHERS_CANCELLED, OTHERS_AFTER],
+        [OTHERS_CANCELLED, OTHERS_AFTER, USED_YEAR_END],
         [RECORDED, USED_ENDS],
-        [USED_YEAR_END, USED_LATER]
+        [USED_LATER]
       ),
     };
   const several = shown === 'amounts' ? [USED_SEVERAL] : [];
@@ -240,9 +240,9 @@ export const REST_STAYS = {
       [USED_YEAR_END, USED_LATER]
     ),
     cancelled: paragraphs(
-      [SALE_CANCELLED, OTHERS_AFTER],
+      [SALE_CANCELLED, OTHERS_AFTER, USED_YEAR_END],
       [RECORDED, USED_ENDS],
-      [USED_YEAR_END, USED_LATER]
+      [USED_LATER]
     ),
   },
 };
@@ -445,10 +445,12 @@ const MADE_ROUTE: Words = {
   vi: 'Nếu không thuộc trường hợp nào ở trên, hãy nhờ agent chỉ hủy phiếu trả hàng cho nhà cung cấp {return}, rồi lập lại phiếu đó đúng một lần từ cùng phiếu nhập kho, giữ nguyên ngày, các dòng hàng, số lượng và đơn giá. Giữ nguyên chứng từ điều chỉnh giảm của nhà cung cấp nếu có. Sau đó kiểm tra lại giá trị tồn kho của cả thành phẩm và nguyên vật liệu.',
   pl: 'Jeśli żaden z tych przypadków nie zachodzi, poproś agenta, aby anulował tylko zwrot do dostawcy {return} i wprowadził go ponownie jeden raz na podstawie tego samego dokumentu przyjęcia, zachowując pierwotną datę, pozycje, ilości i ceny. Pozostaw ewentualną korektę faktury zakupu bez zmian. Następnie sprawdź ponownie wartość zapasów materiału i wyrobów gotowych.',
 };
-const madeWords = (end: Words) =>
-  paragraphs([MADE_NOT_SO], [MADE_ASK], [MADE_ALREADY], [end]);
-/** `route`: one goods return, which can go and come back. */
+const MADE_CARE = [[MADE_NOT_SO], [MADE_ASK], [MADE_ALREADY]];
+/**
+ * `route`: one goods return, which can go and come back, after the cautions.
+ * `stop` comes before them.
+ */
 export const MADE_STAYS = {
-  stop: madeWords(MADE_STOP),
-  route: madeWords(MADE_ROUTE),
+  stop: paragraphs([MADE_STOP], ...MADE_CARE),
+  route: paragraphs(...MADE_CARE, [MADE_ROUTE]),
 };

@@ -97,6 +97,17 @@ export default defineEntry({
         }),
     },
     {
+      id: 'folded',
+      kind: 'other',
+      label: 'The same below a warning of its own (issue 440): one press away',
+      render: () =>
+        note([wentOut('SHPM-1002', 'SOLD', '700.00', '820.00', '-120.00')], {
+          ...MISTAKE,
+          off: { sold: '-120.00' },
+          folds: true,
+        }),
+    },
+    {
       id: 'went-out-each',
       kind: 'other',
       label: 'The same: each kind of document, an amount that isn’t known',

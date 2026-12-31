@@ -4,10 +4,13 @@
  * that keep a cost that counted it, and why each stays. Read live, not part
  * of what is signed. It says what the difference does by itself and what must
  * not be done about it; it never stops an approval.
+ * `folds`: beside a warning of its own (issue 440), what asks for nothing is
+ * one press away; on paper it stands open.
  */
 import { computed, ref } from 'vue';
 import { documentTypeName } from '../lib/docTypes';
 import { amt, day, zonedDay } from '../lib/format';
+import { openOnPaper } from '../lib/openOnPaper';
 import { t } from '../lib/session';
 import type { CostsOff, KeepsCostRow } from '../lib/view';
 import Button from './ui/Button.vue';
@@ -26,6 +29,7 @@ const props = defineProps<{
   currency: string | null;
   /** When it was cancelled: the rows are what was said then. */
   cancelledAt?: string | null;
+  folds?: boolean;
 }>();
 const all = ref(false);
 const named = (schemaName: string, name: string) =>
@@ -93,6 +97,8 @@ const sums = computed(() => {
 const quiet = computed(() =>
   props.rows.every((r) => r.why === 'GOODS_WENT_OUT')
 );
+const isFolded = computed(() => !!props.folds && quiet.value);
+const fold = openOnPaper();
 const lead = computed(() =>
   t(
     quiet.value
@@ -121,59 +127,70 @@ const unsent = computed(() => total.value - props.rows.length);
 
 <template>
   <section v-if="rows.length" data-test="keeps-cost">
-    <!-- Nothing to do for these: the quiet level (Product/UX, issue 281). -->
-    <Notice v-if="quiet" level="note"><WholeText :text="lead" /></Notice>
     <component
-      :is="quiet ? 'div' : Notice"
-      :level="quiet ? undefined : 'attention'"
-      :class="quiet ? 'mt-1 ml-5 text-sm text-text-muted' : ''"
+      :is="isFolded ? 'details' : 'div'"
+      ref="fold"
+      :data-test="isFolded ? 'keeps-cost-fold' : undefined"
     >
-      <div class="space-y-2">
-        <template v-if="!quiet">
-          <h3 class="font-semibold break-words">{{ t('keepsCost.title') }}</h3>
-          <p class="break-words"><WholeText :text="lead" /></p>
-        </template>
-        <ul class="list-disc pl-5 space-y-1">
-          <li
-            v-for="r in shown"
-            :key="r.key"
-            class="break-words"
-            data-test="keeps-cost-row"
+      <summary v-if="isFolded" class="mb-2 cursor-pointer text-sm">
+        {{ t('keepsCost.title') }}
+      </summary>
+      <!-- Nothing to do for these: the quiet level (Product/UX, issue 281). -->
+      <Notice v-if="quiet" level="note"><WholeText :text="lead" /></Notice>
+      <component
+        :is="quiet ? 'div' : Notice"
+        :level="quiet ? undefined : 'attention'"
+        :class="quiet ? 'mt-1 ml-5 text-sm text-text-muted' : ''"
+      >
+        <div class="space-y-2">
+          <template v-if="!quiet">
+            <h3 class="font-semibold break-words">
+              {{ t('keepsCost.title') }}
+            </h3>
+            <p class="break-words"><WholeText :text="lead" /></p>
+          </template>
+          <ul class="list-disc pl-5 space-y-1">
+            <li
+              v-for="r in shown"
+              :key="r.key"
+              class="break-words"
+              data-test="keeps-cost-row"
+            >
+              <WholeText :text="r.text" />
+            </li>
+          </ul>
+          <Button
+            v-if="!all && rows.length > SHOWN"
+            variant="link"
+            size="sm"
+            data-test="keeps-cost-all"
+            @click="all = true"
+            >{{ t('keepsCost.showAll', { count: rows.length }) }}</Button
           >
-            <WholeText :text="r.text" />
-          </li>
-        </ul>
-        <Button
-          v-if="!all && rows.length > SHOWN"
-          variant="link"
-          size="sm"
-          data-test="keeps-cost-all"
-          @click="all = true"
-          >{{ t('keepsCost.showAll', { count: rows.length }) }}</Button
-        >
-        <p v-if="unsent > 0" data-test="keeps-cost-more">
-          {{ t('keepsCost.more', { count: unsent, total }) }}
-        </p>
-        <p v-if="cancelledAt" class="break-words" data-test="keeps-cost-then">
-          <WholeText
-            :text="
-              t('keepsCost.asThen', {
-                doc: named(schemaName, name),
-                date: zonedDay(cancelledAt),
-              })
-            "
-          />
-        </p>
-        <p class="break-words" data-test="keeps-cost-sums">
-          <WholeText :text="sums.join(' ')" />
-        </p>
-        <p class="break-words">
-          <!-- What went out comes back with the cancel: some are left. -->
-          {{ quiet ? '' : t('keepsCost.noneLeft') }}
-          {{ t('keepsCost.noJournal') }}
-        </p>
-        <p class="break-words">{{ t('keepsCost.yearEnd') }}</p>
-      </div>
+          <p v-if="unsent > 0" data-test="keeps-cost-more">
+            {{ t('keepsCost.more', { count: unsent, total }) }}
+          </p>
+          <p v-if="cancelledAt" class="break-words" data-test="keeps-cost-then">
+            <WholeText
+              :text="
+                t('keepsCost.asThen', {
+                  doc: named(schemaName, name),
+                  date: zonedDay(cancelledAt),
+                })
+              "
+            />
+          </p>
+          <p class="break-words" data-test="keeps-cost-sums">
+            <WholeText :text="sums.join(' ')" />
+          </p>
+          <p class="break-words">
+            <!-- What went out comes back with the cancel: some are left. -->
+            {{ quiet ? '' : t('keepsCost.noneLeft') }}
+            {{ t('keepsCost.noJournal') }}
+          </p>
+          <p class="break-words">{{ t('keepsCost.yearEnd') }}</p>
+        </div>
+      </component>
     </component>
   </section>
 </template>
