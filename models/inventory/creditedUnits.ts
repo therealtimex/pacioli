@@ -39,6 +39,12 @@ export interface CreditedUnits {
   notes: string[];
   /** Some moved already, so the credited ones can be among those. */
   isMoved: boolean;
+  /**
+   * Of those that moved, the ones that came back already and that the draft
+   * can have again, credited or not. Goods returned from their note aren't
+   * open on the invoice again; an order has all that came back to it.
+   */
+  back: { units: number; returns: string[] };
   /** The lines that were counted: of the invoices with their notes, and moved. */
   counted: { bills: CountedLine[]; moves: CountedLine[] };
 }
@@ -134,10 +140,19 @@ type Papers = Awaited<ReturnType<typeof withReturns>>;
 function countOf(
   bills: Papers,
   moves: Papers,
-  draft: Map<string, number>
+  draft: Map<string, number>,
+  /** What the draft is made from; empty for an order. */
+  invoice: string
 ): CreditedUnits[] {
   const isNote = new Set(
     bills.docs.filter((d) => d.returnAgainst).map((d) => d.name)
+  );
+  const isBack = new Set(
+    moves.docs
+      .filter(
+        (d) => d.returnAgainst && (!invoice || d.backReference === invoice)
+      )
+      .map((d) => d.name)
   );
   const sum = (lines: CountedLine[]) =>
     q(lines.reduce((n, l) => n + l.units, 0));
@@ -147,12 +162,17 @@ function countOf(
     const credited = q(-sum(noted));
     const moved = moves.lines.filter((l) => l.item === item);
     const out = sum(moved);
+    const back = moved.filter((l) => isBack.has(l.parent) && l.units < 0);
     return {
       item,
       units,
       credited,
       notes: [...new Set(noted.map((l) => l.parent))].sort(),
       isMoved: out > 0,
+      back: {
+        units: q(-sum(back)),
+        returns: [...new Set(back.map((l) => l.parent))].sort(),
+      },
       counted: { bills: its, moves: moved },
       asked: askedOf({
         invoiced: sum(its.filter((l) => !isNote.has(l.parent))),
@@ -192,7 +212,7 @@ export async function creditedUnits(doc: Doc): Promise<CreditedUnits[]> {
         docs: madeFrom.flatMap((m) => m.docs),
         lines: madeFrom.flatMap((m) => m.lines),
       };
-      counts.push(countOf(bills, moves, draft));
+      counts.push(countOf(bills, moves, draft, invoice));
     }
   }
   if (orderItems.size) {
@@ -201,7 +221,8 @@ export async function creditedUnits(doc: Doc): Promise<CreditedUnits[]> {
       countOf(
         await ofOrder(fyo, invoiceType, its),
         await ofOrder(fyo, schemaName, its),
-        draft
+        draft,
+        invoice
       )
     );
   }

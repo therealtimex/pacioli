@@ -4,6 +4,8 @@
  * how many of the credited units are not to move. Made-up companies.
  */
 import test from 'tape';
+import { approvalRead } from '../approvalRead';
+import { getApproval } from '../approvals';
 import { company, day, nameOf, SIDES } from './credited472';
 import { closeAll } from './vatCompany287';
 
@@ -206,6 +208,124 @@ for (const side of ['sale', 'bill'] as const) {
       t.match(String((e as Any).message), /greater than zero/);
     }
     t.end();
+  });
+}
+
+/** Seven invoiced, four moved, two of those credited: three are to come. */
+for (const side of ['sale', 'bill'] as const) {
+  const { transfer, move } = SIDES[side];
+  test(`issue 474: credited units that came back already, a ${side}`, async (t) => {
+    const c = await company(side);
+    const i = await c.invoice(7);
+    const first = await c.move({ invoice: i }, 4, 4);
+    const n = await c.note(i, 2);
+    const asked = async () => {
+      try {
+        await c.c.write(move, { invoice: i, date: day(8) });
+      } catch (e) {
+        return { ...(e as Any).details, message: (e as Any).message };
+      }
+      return {};
+    };
+    const drafted = async (units: number) => {
+      const name = nameOf(
+        await c.c.write(move, {
+          ...{ invoice: i, date: day(8) },
+          creditedNotSent: [{ item: 'Hàng', units }],
+        })
+      );
+      const { items } = (await c.c.doc(transfer, name)) as Any;
+      return { name, units: Number(items[0].quantity) };
+    };
+    const said = async (name: string) => {
+      const { approval } = await c.c.write('request_approval', {
+        ...{ schemaName: transfer, name },
+      });
+      const fyo = c.c.fyo as Any;
+      const its = (await getApproval(fyo, approval.id))!;
+      const page = (await approvalRead(fyo, its)) as Any;
+      return { page: page.creditedBeforeSent.goods[0], ask: approval };
+    };
+
+    const returns = async () =>
+      (
+        (await c.c.fyo.db.getAllRaw(transfer, {
+          fields: ['name', 'returnAgainst'],
+          filters: { cancelled: false },
+        })) as { name: string; returnAgainst?: string }[]
+      ).filter((d) => d.returnAgainst);
+
+    // Not back yet: three are drafted, and that is right.
+    const before = await asked();
+    t.notOk('back' in before.unclear[0], 'nothing came back');
+    t.match(before.message, /still have to (go|come) back/);
+    const right = await drafted(0);
+    t.equal(right.units, 3);
+    await c.discard(right.name);
+
+    // Sent back from the note: the invoice doesn't offer them again.
+    await c.back(n);
+    const plain = await c.c.write(move, { invoice: i, date: day(8) });
+    t.notOk('creditedUnits' in plain, 'nothing to ask');
+    const its = (await c.c.doc(transfer, nameOf(plain))) as Any;
+    t.equal(Number(its.items[0].quantity), 3);
+    await c.discard(nameOf(plain));
+    // One more credited, that never moved: asked, and not about those two.
+    const more = await c.note(i, 1);
+    const one = await asked();
+    t.deepEqual([one.unclear[0].credited, one.unclear[0].atMost], [3, 1]);
+    t.notOk('back' in one.unclear[0], 'those are not on offer again');
+    t.notOk(/ back already/.test(one.message));
+    await c.cancel(more);
+    const [{ name: ofNote }] = await returns();
+    await c.c.post(transfer, ofNote, 'cancel');
+
+    // Sent back by the first paper's own return, as a file of Frappe Books can
+    // have it: the invoice offers them again.
+    const own = await ((await c.c.doc(transfer, first)) as Any).getReturnDoc();
+    await own.set('date', new Date(`${day(7)}T00:00:00`));
+    await own.items[0].set('quantity', -2);
+    await own.sync();
+    await c.c.post(transfer, own.name as string);
+    const [ret] = await returns();
+    const after = await asked();
+    t.equal(after.linkCode, 'ASK_IF_CREDITED', JSON.stringify(after));
+    t.deepEqual(
+      [
+        after.unclear[0].back,
+        after.unclear[0].returns,
+        after.unclear[0].atMost,
+      ],
+      [2, [ret.name], 2]
+    );
+    t.match(
+      after.message,
+      new RegExp(`2 (went|came) back already \\(${ret.name}\\): count those`)
+    );
+    t.match(
+      after.message,
+      /from 0 \(.*, or the ones that (went|came) back are (replaced|sent again)\)/
+    );
+    t.notOk(
+      /all came|all the same/.test(after.message),
+      'as they did, and went'
+    );
+    const three = await drafted(2);
+    t.equal(three.units, 3, 'without the two');
+    await c.discard(three.name);
+
+    // All five all the same: the page says that three can be right.
+    const five = await drafted(0);
+    t.equal(five.units, 5);
+    const { page, ask } = await said(five.name);
+    t.match(page.words.en, /already returned 2 .* changed from 5 to 3\./);
+    t.notOk(/Then 5 is right too/.test(page.words.en), 'no longer that');
+    for (const lang of ['en', 'vi', 'pl'])
+      t.notOk(/[{}]/.test(page.words[lang]), `${lang}: filled in`);
+    t.match(
+      ask.creditedUnits.ask,
+      /back already \(.*\): if .* set the draft to 3/
+    );
   });
 }
 

@@ -11,7 +11,7 @@ import { creditedLines, unitsByLine } from 'models/inventory/creditedLines';
 import type { CreditedLines } from 'models/inventory/creditedLines';
 import { ModelNameEnum } from 'models/types';
 import { AgentToolError } from './errors';
-import { apartOf } from './creditedBeforeSent';
+import { apartOf, backOf } from './creditedBeforeSent';
 import { s } from './spec';
 
 const FIELD = 'creditedNotSent';
@@ -37,12 +37,12 @@ export const creditedNotSentInput = (isReceipt: boolean) => ({
         units: s.quantity(
           `How many of the ${
             isReceipt
-              ? 'debited units never came'
-              : 'credited units are not to be sent'
+              ? "debited units aren't to come any more: they never came, or went back already and won't be replaced"
+              : 'credited units are not to be sent, or not again'
           }, in the item's stock unit, from 0 to its \`atMost\`. 0: the note only lowered the price, or ${
             isReceipt
-              ? 'all of them came, or the debited ones came earlier and go back'
-              : 'they are sent all the same, or the credited ones were sent earlier and come back'
+              ? 'all of them came and none went back, the debited ones still have to go back, or the ones that went back are replaced'
+              : 'they are sent all the same, the credited ones still have to come back, or the ones that came back are sent again'
           }.`,
           true
         ),
@@ -81,6 +81,7 @@ interface Open extends CreditedUnits {
 const unclearOf = (u: Open) => ({
   ...{ item: u.item, credited: u.credited, notSentYet: u.units },
   ...{ atLeast: 0, atMost: u.asked, notes: u.notes },
+  ...backOf(u),
   ...apartOf(u.of),
 });
 
@@ -146,12 +147,28 @@ export async function settleCredited(
               isReceipt ? "haven't come in" : "aren't sent"
             } yet. Ask the Human how many of the ${
               isReceipt
-                ? 'debited ones never came'
+                ? "debited ones aren't to come any more"
                 : 'credited ones are not to be sent'
+            }${
+              u.back.units > 0
+                ? `. ${u.back.units} ${
+                    isReceipt ? 'went back' : 'came back'
+                  } already (${u.back.returns.join(
+                    ', '
+                  )}): count those of them ${
+                    isReceipt
+                      ? "that were debited and won't be replaced"
+                      : "that were credited and won't be sent again"
+                  }`
+                : ''
             }: from 0 (the note only lowered the price, or ${
-              isReceipt
-                ? 'all came, or they came earlier and go back'
-                : 'they are sent all the same, or were sent earlier and come back'
+              u.back.units > 0
+                ? isReceipt
+                  ? 'the ones that went back are replaced'
+                  : 'the ones that came back are sent again'
+                : isReceipt
+                ? 'all came, or they came earlier and still have to go back'
+                : 'they are sent all the same, or were sent earlier and still have to come back'
             }) to ${u.asked}`
         )
         .join(

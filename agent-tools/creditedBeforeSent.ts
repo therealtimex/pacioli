@@ -25,8 +25,17 @@ interface Words {
   same: HouseholdWords;
   /** Where some moved already. */
   back: HouseholdWords;
+  /** The same, and some of those came back already. */
+  isBack: Record<'fact' | 'fewer' | 'none', HouseholdWords>;
+  /** `same` then: neither the note nor what went back says what moves now. */
+  sameThen: HouseholdWords;
 }
 const SALE: Words = {
+  sameThen: {
+    en: 'If the credit note only reduced the price or you’re sending replacements, check how many units you’re sending now. Include only those units on this shipment.',
+    vi: 'Nếu chứng từ chỉ điều chỉnh giảm giá hoặc bạn giao hàng bù, hãy kiểm tra số lượng hàng thực giao lần này. Chỉ ghi số lượng đó trên phiếu xuất kho này.',
+    pl: 'Jeśli korekta tylko obniżyła cenę lub wysyłasz towar na wymianę, sprawdź, ile towaru wysyłasz teraz. Na tym wydaniu uwzględnij tylko tę ilość.',
+  },
   fact: {
     en: '{credited} {item} were credited ({notes}).',
     vi: 'Hóa đơn điều chỉnh giảm {notes}: đã trừ {credited} {item}.',
@@ -52,8 +61,30 @@ const SALE: Words = {
     vi: 'Hoặc số hàng bị trừ đã giao trước đó và sẽ được trả lại? Khi đó {units} cũng đúng.',
     pl: 'A może odjęty towar wysłano już wcześniej i wróci? Wtedy {units} też jest poprawne.',
   },
+  isBack: {
+    fact: {
+      en: 'The customer already returned {back} ({returns}).',
+      vi: 'Khách đã trả lại {back} ({returns}).',
+      pl: 'Ilość zwrócona przez klienta wynosi {back} ({returns}).',
+    },
+    fewer: {
+      en: 'If the credit note covers all of them and you won’t send replacements, reject this draft and have the quantity changed from {units} to {left}.',
+      vi: 'Nếu toàn bộ số này đã được ghi giảm trên chứng từ trả lại hàng bán và bạn sẽ không giao bù, hãy từ chối bản nháp này và yêu cầu sửa số lượng từ {units} thành {left}.',
+      pl: 'Jeśli korekta obejmuje cały ten zwrot i nie wyślesz towaru na wymianę, odrzuć szkic i zleć zmianę ilości z {units} na {left}.',
+    },
+    none: {
+      en: 'If the credit note covers all of them and you won’t send replacements, none belong on this shipment: reject this and have it changed or discarded.',
+      vi: 'Nếu toàn bộ số này đã được ghi giảm trên chứng từ trả lại hàng bán và bạn sẽ không giao bù, phiếu xuất kho này không còn gì để xuất của mặt hàng này: hãy từ chối và cho sửa hoặc hủy bản nháp.',
+      pl: 'Jeśli korekta obejmuje cały ten zwrot i nie wyślesz towaru na wymianę, na tym wydaniu nie powinno być tego towaru: odrzuć i zleć zmianę albo usunięcie szkicu.',
+    },
+  },
 };
 const PURCHASE: Words = {
+  sameThen: {
+    en: 'If the debit note only reduced the price, check how many units have arrived and haven’t yet been recorded. Include only those units on this receipt.',
+    vi: 'Nếu chứng từ chỉ điều chỉnh giảm giá, hãy kiểm tra số lượng hàng đã về nhưng chưa ghi nhận. Chỉ ghi số lượng đó trên phiếu nhập kho này.',
+    pl: 'Jeśli korekta tylko obniżyła cenę, sprawdź, ile towaru już dostarczono, ale jeszcze nie przyjęto do ewidencji. Na tym przyjęciu uwzględnij tylko tę ilość.',
+  },
   fact: {
     en: '{credited} {item} were debited ({notes}).',
     vi: SALE.fact.vi,
@@ -79,12 +110,35 @@ const PURCHASE: Words = {
     vi: 'Hoặc số hàng bị trừ đã về trước đó và sẽ được trả lại? Khi đó {units} cũng đúng.',
     pl: 'A może odjęty towar przyszedł już wcześniej i wraca do dostawcy? Wtedy {units} też jest poprawne.',
   },
+  isBack: {
+    fact: {
+      en: 'You already returned {back} to the supplier ({returns}).',
+      vi: 'Bạn đã trả lại nhà cung cấp {back} ({returns}).',
+      pl: 'Ilość zwrócona dostawcy wynosi {back} ({returns}).',
+    },
+    fewer: {
+      en: 'If the debit note covers all of them and the supplier won’t replace them, reject this draft and have the quantity changed from {units} to {left}.',
+      vi: 'Nếu toàn bộ số này đã được ghi giảm trên chứng từ trả lại hàng mua và nhà cung cấp sẽ không giao bù, hãy từ chối bản nháp này và yêu cầu sửa số lượng từ {units} thành {left}.',
+      pl: 'Jeśli korekta obejmuje cały ten zwrot i dostawca nie wymieni towaru, odrzuć szkic i zleć zmianę ilości z {units} na {left}.',
+    },
+    none: {
+      en: 'If the debit note covers all of them and the supplier won’t replace them, none belong on this goods receipt: reject this and have it changed or discarded.',
+      vi: 'Nếu toàn bộ số này đã được ghi giảm trên chứng từ trả lại hàng mua và nhà cung cấp sẽ không giao bù, phiếu nhập kho này không còn gì để nhập của mặt hàng này: hãy từ chối và cho sửa hoặc hủy bản nháp.',
+      pl: 'Jeśli korekta obejmuje cały ten zwrot i dostawca nie wymieni towaru, na tym przyjęciu nie powinno być tego towaru: odrzuć i zleć zmianę albo usunięcie szkicu.',
+    },
+  },
 };
 /** Changing the draft alone leaves the order as it is. */
 const ORDER: HouseholdWords = {
   en: 'The order still has them: have it amended too, or closed if nothing more is to come. Otherwise they are drafted again next time.',
   vi: 'Đơn hàng vẫn còn số hàng đó: hãy cho sửa cả đơn hàng, hoặc đóng đơn hàng nếu không còn gì để giao nhận. Nếu không, lần sau chúng lại được đưa vào bản nháp.',
   pl: 'Zamówienie nadal je zawiera: zleć też jego zmianę albo zamknięcie, jeśli nic więcej nie ma być dostarczone. Inaczej następnym razem znów trafią do szkicu.',
+};
+/** Where not as many came back as are asked about: no number can be named. */
+const CHECK: HouseholdWords = {
+  en: 'Check which returns the notes cover and how many units are still due before approving.',
+  vi: 'Trước khi duyệt, hãy kiểm tra các chứng từ ghi giảm áp dụng cho những lần trả hàng nào và còn bao nhiêu hàng phải giao hoặc nhận.',
+  pl: 'Przed zatwierdzeniem sprawdź, których zwrotów dotyczą korekty i ile towaru pozostało do dostarczenia lub odbioru.',
 };
 const LANGS = ['en', 'vi', 'pl'] as const;
 
@@ -95,9 +149,18 @@ const joined = (...parts: HouseholdWords[]): HouseholdWords => {
 const isOfOrder = (doc: Doc, item: string) =>
   ((doc.items ?? []) as Doc[]).some((l) => l.item === item && l.orderItem);
 
+/**
+ * The draft without those that came back already. Null where their number isn't
+ * the one that is asked about: some of either are others.
+ */
+const withoutBack = (u: CreditedUnits) =>
+  u.back.units === u.asked ? Number((u.units - u.asked).toFixed(6)) : null;
+
 function wordsOf(doc: Doc, u: CreditedUnits) {
   const words = doc.schemaName === ModelNameEnum.Shipment ? SALE : PURCHASE;
   const rest = Number((u.units - u.asked).toFixed(6));
+  const left = withoutBack(u);
+  const isBack = u.back.units > 0;
   const fill = (w: HouseholdWords) =>
     fillReturnWords(w, {
       item: u.item,
@@ -105,6 +168,9 @@ function wordsOf(doc: Doc, u: CreditedUnits) {
       credited: numberIn(u.credited),
       units: numberIn(u.units),
       rest: numberIn(rest),
+      back: numberIn(u.back.units),
+      returns: u.back.returns.join(', '),
+      left: numberIn(left ?? 0),
     });
   const fact = fill(words.fact);
   return {
@@ -112,10 +178,16 @@ function wordsOf(doc: Doc, u: CreditedUnits) {
     fact,
     words: joined(
       fact,
+      ...(isBack
+        ? [
+            fill(words.isBack.fact),
+            left === null ? CHECK : fill(words.isBack[left ? 'fewer' : 'none']),
+          ]
+        : []),
       fill(rest > 0 ? words.fewer : words.none),
       ...(isOfOrder(doc, u.item) ? [ORDER] : []),
-      fill(words.same),
-      ...(u.isMoved ? [fill(words.back)] : [])
+      fill(isBack ? words.sameThen : words.same),
+      ...(u.isMoved && !isBack ? [fill(words.back)] : [])
     ),
   };
 }
@@ -144,6 +216,10 @@ export function apartOf(of: CreditedLines) {
   };
 }
 
+/** Which came back already, where some did. */
+export const backOf = (u?: CreditedUnits) =>
+  u && u.back.units > 0 ? { back: u.back.units, returns: u.back.returns } : {};
+
 /** On an approval: what may not have to move. Null for nothing to ask. */
 export async function creditedBeforeSentNote(
   doc: Doc
@@ -157,6 +233,7 @@ export async function creditedBeforeSentNote(
       units: u.units,
       credited: u.credited,
       notes: u.notes,
+      ...(u.back.units > 0 ? { returns: u.back.returns } : {}),
       ...wordsOf(doc, u),
     })),
   };
@@ -188,17 +265,46 @@ export async function creditedField(doc: Doc) {
   const open = await creditedUnits(doc);
   for (const u of open) apart.set(u.item, apartOf(await creditedLines(doc, u)));
   const isApart = [...apart.values()].some((a) => a.lines);
-  const isMoved = open.some((u) => u.isMoved);
+  const isMoved = open.some((u) => u.isMoved && !u.back.units);
+  const amended = (item: string) =>
+    isOfOrder(doc, item)
+      ? ', and have the order amended or closed: it still offers them'
+      : '';
+  const backs = open
+    .filter((u) => u.back.units > 0)
+    .map((u) => {
+      const left = withoutBack(u);
+      const fact = `${u.back.units} ${u.item} ${
+        isSale ? 'came back' : 'went back'
+      } already (${u.back.returns.join(', ')})`;
+      const covers = isSale
+        ? "the notes cover all of them and they won't be sent again"
+        : "the notes cover all of them and the supplier won't replace them";
+      if (left === null)
+        return `${fact}: ask which returns the notes cover and how many are still ${
+          isSale ? 'to be sent' : 'to come'
+        }, and set the draft to that${amended(u.item)}`;
+      return `${fact}: if ${covers}, ${
+        left
+          ? `set the draft to ${left}`
+          : 'take them off the draft, or discard it when nothing is left'
+      }${amended(u.item)}`;
+    });
   return {
     creditedUnits: {
       goods: its.goods.map(({ item, units, credited, rest, notes }) => ({
         ...{ item, units, credited, notes },
         unitsIfForGoods: rest,
+        ...backOf(open.find((u) => u.item === item)),
         ...apart.get(item),
       })),
       ask: `Ask the Human before this is approved, unless they answered it for this draft already: ${its.goods
         .map((g) => g.fact.en)
-        .join(' ')} Was that for goods that ${
+        .join(' ')}${
+        backs.length
+          ? ` ${backs.join('. ')}. If the notes are for other units: was`
+          : ' Was'
+      } that for goods that ${
         isSale ? 'the customer no longer gets' : 'never came'
       }? Then set this draft to unitsIfForGoods with update_draft_stock_document, or discard it when that is 0${
         isApart
@@ -208,15 +314,23 @@ export async function creditedField(doc: Doc) {
         its.goods.some((g) => isOfOrder(doc, g.item))
           ? ', and have the order amended or closed: it still offers them'
           : ''
-      }. Did it only lower the price, or ${
-        isSale ? 'are they to be sent all the same' : 'did all of them come'
-      }${
-        isMoved
+      }. ${
+        backs.length
           ? isSale
-            ? ', or were the credited ones sent earlier and come back'
-            : ', or did the debited ones come earlier and go back'
-          : ''
-      }? Then the draft is right. The books don't say which`,
+            ? 'Did it only lower the price, or are replacements sent? Then ask how many units are sent now, and set the draft to that.'
+            : "Did it only lower the price? Then ask how many units have arrived and aren't recorded yet, and set the draft to that."
+          : `Did it only lower the price, or ${
+              isSale
+                ? 'are they to be sent all the same'
+                : 'did all of them come'
+            }${
+              isMoved
+                ? isSale
+                  ? ', or were the credited ones sent earlier and come back'
+                  : ', or did the debited ones come earlier and go back'
+                : ''
+            }? Then the draft is right.`
+      } The books don't say which`,
     },
   };
 }

@@ -2592,6 +2592,8 @@ export interface CreditedBeforeSentView {
     /** What belongs on the draft if the notes were for goods. */
     rest: number;
     notes: string[];
+    /** Issue 474: that brought credited ones back already, where some did. */
+    returns?: string[];
     words: { en: string; vi: string; pl: string };
     /** The words without what to do, for a batch, which is decided whole. */
     fact: { en: string; vi: string; pl: string };
