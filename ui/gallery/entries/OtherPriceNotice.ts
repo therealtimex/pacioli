@@ -1,6 +1,6 @@
 import { h } from 'vue';
 import OtherPriceNotice from '../../src/components/OtherPriceNotice.vue';
-import type { OtherPrice, OtherPricesLeft } from '../../src/lib/view';
+import type { OrderVat, OtherPrice, OtherPricesLeft } from '../../src/lib/view';
 import { as, SIGNED_IN } from '../as';
 import { defineEntry } from '../types';
 
@@ -19,8 +19,8 @@ const note: OtherPrice = {
     },
   ],
   words: {
-    en: 'Tea box: 8 at 80,000 đồng in PREC-1001, 90,000 đồng on this bill. 80,000 đồng would stay on the account “Goods received, not yet invoiced”, and your stock or the cost of what you sold would be wrong by as much.\nCompare the price with the supplier’s invoice. Does the invoice have more than you agreed? Ask the supplier before you approve.\nIs the bill wrong? Have your agent correct it.\nIs the goods receipt wrong? Don’t approve yet. If nothing of it was sold, moved or sent back and its month is open, have your agent discard this bill, enter the goods receipt again at the invoice’s price, and make the bill from that one. Otherwise approve the bill, as what you owe is right, and show your accountant the 80,000 đồng.',
-    vi: 'Hộp trà: 8 giá 80.000 đồng trên PREC-1001, 90.000 đồng trên hóa đơn này. 80.000 đồng sẽ bị treo ở tài khoản “Hàng đã nhận, chưa có hóa đơn”, và giá trị hàng tồn kho hoặc giá vốn của hàng đã bán sẽ sai đúng số đó.\nHãy so sánh giá với hóa đơn của nhà cung cấp. Giá trên hóa đơn cao hơn giá đã thỏa thuận? Hãy hỏi nhà cung cấp trước khi duyệt.\nHóa đơn này sai? Hãy yêu cầu agent sửa.\nPhiếu nhập kho sai? Đừng duyệt vội. Nếu chưa có hàng nào của phiếu này được bán, chuyển kho hoặc trả lại, và tháng đó chưa khóa sổ, hãy yêu cầu agent bỏ hóa đơn này, nhập lại phiếu nhập kho theo giá trên hóa đơn, rồi lập hóa đơn từ phiếu mới. Nếu không, hãy duyệt hóa đơn, vì số tiền bạn nợ là đúng, và cho kế toán xem số 80.000 đồng đó.',
+    en: 'Tea box: 8 at 80,000 đồng in PREC-1001, 90,000 đồng on this bill. 80,000 đồng would stay on the account “Goods received, not yet invoiced”, and your stock or the cost of what you sold would be wrong by as much.\nCompare the price with the supplier’s invoice. Does the invoice have more than you agreed? Ask the supplier before you approve.\nIs the bill wrong? Have your agent correct it.\nIs the goods receipt wrong? Don’t approve yet. Is nothing of it sold, moved or sent back, its month open and no tax return filed for it? Then reject the request if one is waiting for you, and have your agent discard this bill, cancel the original goods receipt in Pacioli before replacing it, enter the new one with its own date at the invoice’s price, and make the bill from that one. If Pacioli refuses the cancel, stop and ask your accountant. Approve only after checking against the supplier’s invoice. In any other case approve the bill, as what you owe is right, and show your accountant the 80,000 đồng.',
+    vi: 'Hộp trà: 8 giá 80.000 đồng trên PREC-1001, 90.000 đồng trên hóa đơn này. 80.000 đồng sẽ bị treo ở tài khoản “Hàng đã nhận, chưa có hóa đơn”, và giá trị hàng tồn kho hoặc giá vốn của hàng đã bán sẽ sai đúng số đó.\nHãy so sánh giá với hóa đơn của nhà cung cấp. Giá trên hóa đơn cao hơn giá đã thỏa thuận? Hãy hỏi nhà cung cấp trước khi duyệt.\nHóa đơn này sai? Hãy yêu cầu agent sửa.\nPhiếu nhập kho sai? Đừng duyệt vội. Chưa có hàng nào của phiếu này được bán, chuyển kho hoặc trả lại, tháng đó chưa khóa sổ và chưa nộp tờ khai thuế? Khi đó hãy từ chối yêu cầu nếu có yêu cầu đang chờ bạn duyệt, rồi bảo agent bỏ hóa đơn này, hủy phiếu nhập kho cũ trong Pacioli trước khi lập phiếu mới, nhập phiếu mới đúng ngày của nó theo giá trên hóa đơn và lập hóa đơn từ phiếu mới. Nếu Pacioli không cho hủy, hãy dừng lại và hỏi kế toán. Chỉ duyệt sau khi đã đối chiếu với hóa đơn của nhà cung cấp. Trong các trường hợp khác, hãy duyệt hóa đơn, vì số tiền bạn nợ là đúng, và cho kế toán xem số 80.000 đồng đó.',
     pl: 'pl',
   },
   next: '',
@@ -67,15 +67,61 @@ const left = (isYearEnd: boolean, count = 2): OtherPricesLeft => ({
   todo: {
     en: `Compare each bill with the supplier’s invoice, and show the list to your accountant${
       isYearEnd ? ' before you close the year' : ''
-    }. Is the bill right? Then your stock or the cost of what you sold is wrong. Is the bill wrong? Then what you owe is wrong, and the VAT with it. An entry that puts it right needs the number of the goods receipt or its bill in its remark: then Month end stops naming it.`,
+    }. Is the bill right? Then your stock or the cost of what you sold is wrong. Is the bill wrong? Then what you owe is wrong, and the VAT with it. Is an entry made for it? Include the receipt or bill number in the remark so Month end can match the entry.`,
     vi: `Hãy so sánh từng hóa đơn với hóa đơn của nhà cung cấp và cho kế toán xem danh sách này${
       isYearEnd ? ' trước khi khóa sổ năm' : ''
-    }. Hóa đơn đã nhập đúng? Khi đó giá trị hàng tồn kho hoặc giá vốn của hàng đã bán bị sai. Hóa đơn đã nhập sai? Khi đó số tiền bạn nợ và thuế GTGT bị sai. Bút toán điều chỉnh phải ghi số phiếu nhập kho hoặc số hóa đơn trong phần diễn giải: khi đó phần khóa sổ cuối tháng sẽ không nhắc lại nữa.`,
+    }. Hóa đơn đã nhập đúng? Khi đó giá trị hàng tồn kho hoặc giá vốn của hàng đã bán bị sai. Hóa đơn đã nhập sai? Khi đó số tiền bạn nợ và thuế GTGT bị sai. Có bút toán điều chỉnh? Hãy ghi số phiếu nhập kho hoặc số hóa đơn trong phần diễn giải, để phần khóa sổ cuối tháng đối chiếu được bút toán.`,
     pl: 'pl',
   },
   receipts: Array.from({ length: count }, (_, i) => row(i + 1)),
 });
-type Props = { notes?: OtherPrice[]; left?: OtherPricesLeft };
+/** Issue 474, as agent-tools/orderVatNote.ts words it. */
+const orderVat: OrderVat = {
+  account: 'Hàng mua đang đi đường',
+  goods: [
+    {
+      ...{ item: 'Tea box', bill: 'PINV-1001', units: 6 },
+      ...{ amount: '60000', way: 'receive' },
+    },
+  ],
+  words: {
+    en: 'Tea box: bill PINV-1001, made from the same order, has 6 of these units. 60,000 đồng of its VAT would stay on the account “Goods received, not yet invoiced”, and your stock or the cost of what you sell would be too low by as much.\nDon’t approve this. Is a request waiting for you? Reject it. Then have your agent discard this goods receipt and make a new one from bill PINV-1001, for the goods that came in: then the VAT is part of what they cost.',
+    vi: 'Hộp trà: hóa đơn PINV-1001, lập từ cùng đơn mua hàng, có 6 đơn vị trong số này. 60.000 đồng thuế GTGT của hóa đơn sẽ bị treo ở tài khoản “Hàng đã nhận, chưa có hóa đơn”, và giá trị hàng tồn kho hoặc giá vốn của hàng đã bán sẽ thấp hơn thực tế đúng số đó.\nĐừng duyệt. Có yêu cầu đang chờ bạn duyệt? Hãy từ chối yêu cầu đó. Sau đó yêu cầu agent bỏ phiếu nhập kho này và lập phiếu mới từ hóa đơn PINV-1001, cho số hàng đã về: khi đó thuế GTGT được tính vào giá của hàng.',
+    pl: 'pl',
+  },
+  next: '',
+};
+const orderVatLeft: OtherPricesLeft = {
+  ...left(false, 1),
+  amount: '60000',
+  summary: {
+    en: '1 goods receipt is without the VAT of its bill: 60,000 đồng.',
+    vi: '1 phiếu nhập kho chưa có thuế GTGT của hóa đơn: 60.000 đồng.',
+    pl: 'pl',
+  },
+  todo: {
+    en: 'The goods receipt and its bill were both made from the order, so this VAT isn’t in the cost of the goods. Your stock or the cost of what you sold is too low by it. What you owe is right. Cancel nothing, and ask your accountant about this list, if a month or year of these documents or of the payment is closed, a tax return is filed for one, some of this VAT has been put right already, the goods receipts don’t have all that the bill has, or the bill has a discount. Otherwise have your agent cancel the bill, its payment first if there is one, and make the bill again from the goods receipt, with the same date, invoice number and VAT; with several goods receipts, one bill from each, the later ones as part of the same VAT invoice. Only change the records in Pacioli. Restore the original payment against the replacement bills, with the same date, amount and account. Do not pay again. Then check that the bills come to the supplier’s invoice, and that what you owe is the same as before. Is an entry made for it? Include the receipt or bill number in the remark so Month end can match the entry.',
+    vi: 'Phiếu nhập kho và hóa đơn đều được lập từ đơn mua hàng, nên số thuế GTGT này chưa nằm trong giá của hàng.',
+    pl: 'pl',
+  },
+  receipts: [
+    {
+      ...row(1),
+      amount: '-60000',
+      words: {
+        en: 'PREC-1001 (Green Hill Tea): billed by PINV-1001. 60,000 đồng is left on the account “Goods received, not yet invoiced”.',
+        vi: 'PREC-1001 (Green Hill Tea): hóa đơn PINV-1001. 60.000 đồng còn treo ở tài khoản “Hàng đã nhận, chưa có hóa đơn”.',
+        pl: 'pl',
+      },
+    },
+  ],
+};
+type Props = {
+  notes?: OtherPrice[];
+  orderVats?: OrderVat[];
+  left?: OtherPricesLeft;
+  isOrderVat?: boolean;
+};
 const show = (props: Props, lang: 'en' | 'vi' = 'en') =>
   as({ ...SIGNED_IN.vnOwner, lang }, () => h(OtherPriceNotice, props));
 
@@ -133,6 +179,24 @@ export default defineEntry({
       kind: 'other',
       label: 'The year’s last month in Vietnamese',
       render: () => show({ left: left(true) }, 'vi'),
+    },
+    {
+      id: 'order-vat',
+      kind: 'other',
+      label: 'On a goods receipt: a bill of the same order has the goods',
+      render: () => show({ orderVats: [orderVat] }),
+    },
+    {
+      id: 'order-vat-vi',
+      kind: 'other',
+      label: 'The same in Vietnamese',
+      render: () => show({ orderVats: [orderVat] }, 'vi'),
+    },
+    {
+      id: 'order-vat-left',
+      kind: 'other',
+      label: 'At Month end: the VAT that such bills left',
+      render: () => show({ left: orderVatLeft, isOrderVat: true }),
     },
   ],
   notApplicable: {

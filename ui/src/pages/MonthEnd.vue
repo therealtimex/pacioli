@@ -892,6 +892,12 @@ const owner = computed(hasOwnerMenu);
                 v-if="check.data.value.otherPrices"
                 :left="check.data.value.otherPrices"
               />
+              <!-- Issue 474: VAT that bills made from an order left. -->
+              <OtherPriceNotice
+                v-if="check.data.value.orderVatLeft"
+                :left="check.data.value.orderVatLeft"
+                is-order-vat
+              />
               <FreeGoodsNotice
                 v-if="check.data.value.backBeforeBill"
                 :notes="check.data.value.backBeforeBill.bills"

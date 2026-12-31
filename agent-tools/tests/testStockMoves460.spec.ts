@@ -469,6 +469,59 @@ for (const method of METHODS)
       t.end();
     });
 
+// Where VAT is part of the cost, the list about VAT and discounts takes what
+// stock movements put right for wrong. It hides no other bill that is open.
+for (const kind of ['household', 2] as const)
+  for (const method of METHODS)
+    test(`${String(
+      kind
+    )}, ${method}: a second open bill is named too`, async (t) => {
+      const c = await goods(method, kind);
+      const b = books(c);
+      const x = await c.item();
+      const amounts = async () =>
+        Object.fromEntries(
+          ((await list(c))?.receipts ?? []).map((r: Any) => [
+            r.receipt,
+            r.amount === null ? null : Number(r.amount),
+          ])
+        );
+      const one = await b.buy([[x, 8, 80000, 90000]]);
+      t.deepEqual(await amounts(), { [one.receipt]: -152000 }, 'one is open');
+      await b.exact(x, 152000);
+      t.equal((await c.balances('3389'))['3389'], 0, 'and put right');
+      t.deepEqual(await amounts(), {}, 'then this list has nothing');
+      const two = await b.buy([[x, 4, 80000, 95000]], '2026-12-22');
+      t.deepEqual(
+        await amounts(),
+        { [two.receipt]: -98000 },
+        'only the other bill, with what is left'
+      );
+      t.equal((await c.balances('3389'))['3389'], 98000);
+      await b.exact(x, 98000, '2026-12-23');
+      t.deepEqual(await amounts(), {}, 'both are right');
+
+      const y = await c.item();
+      const three = await b.buy([[y, 8, 80000, 90000]]);
+      const four = await b.buy([[y, 4, 80000, 95000]], '2026-12-04');
+      await b.exact(y, 152000);
+      t.deepEqual(
+        await amounts(),
+        { [three.receipt]: null, [four.receipt]: null },
+        'both open at first: which one is right can’t be told'
+      );
+
+      const z = await c.item();
+      const five = await b.buy([[z, 8, 80000, 90000]]);
+      await b.exact(z, 57000);
+      t.equal(
+        (await amounts())[five.receipt],
+        -95000,
+        'a part put right: the rest is named'
+      );
+      t.end();
+    });
+
 test('close', async (t) => {
   await closeAll();
   t.end();

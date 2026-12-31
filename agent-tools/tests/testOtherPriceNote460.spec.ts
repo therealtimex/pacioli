@@ -33,20 +33,30 @@ const write = (tool: string, input: Record<string, unknown>) =>
   });
 const ask = (schemaName: string, name: string) =>
   write('request_approval', { schemaName, name });
-async function post(schemaName: string, name: string): Promise<string> {
-  const { approval } = await ask(schemaName, name);
-  await decideApproval(
+const decide = (id: string, decision: 'approve' | 'reject') =>
+  decideApproval(
     fyo,
-    approval.id,
+    id,
     {
-      decision: 'approve',
+      decision,
       approverId: 'human-1',
       approverKind: 'human',
       reason: 'đã kiểm tra',
     },
     TOKEN
   );
-  await write('submit_document', { schemaName, name });
+async function post(
+  schemaName: string,
+  name: string,
+  action: 'submit' | 'cancel' = 'submit'
+): Promise<string> {
+  const { approval } = await write('request_approval', {
+    ...{ schemaName, name, action },
+  });
+  await decide(approval.id, 'approve');
+  await write(action === 'cancel' ? 'cancel_document' : 'submit_document', {
+    ...{ schemaName, name },
+  });
   return name;
 }
 const page = async (id: string) =>
@@ -143,7 +153,7 @@ test('the draft, its approval and Month end say the same', async (t) => {
   t.equal(bill, 'Is the bill wrong? Have your agent correct it.');
   t.match(
     wrong,
-    /Don’t approve yet\..* show your accountant the 80,000 đồng\.$/
+    /Don’t approve yet\..* check the bill against the supplier’s invoice first\. Approve it only if they match: .* Show your accountant the 80,000 đồng\.$/
   );
   for (const text of Object.values(its.words) as string[])
     t.notOk(/[{}]|undefined/.test(text), 'no word left open');
@@ -174,6 +184,41 @@ test('the draft, its approval and Month end say the same', async (t) => {
   t.end();
 });
 
+test('the goods receipt is wrong: the advice, followed to its end', async (t) => {
+  const party = await supplier();
+  const receipt = await post(RECEIPT, await came(party, 8));
+  const { name, answer } = await billAt(receipt, party, '90000');
+  const { approval } = await ask(PI, name);
+  t.match(
+    answer.otherPrice.words.en,
+    /Then reject the request if one is .* cancel the original goods receipt in Pacioli before replacing it, .* If Pacioli refuses the cancel, stop/
+  );
+  t.match(answer.otherPrice.next, /the approver rejects a waiting one first/);
+  t.match(
+    answer.otherPrice.next,
+    /cancel of the original goods receipt by itself/
+  );
+  const discard = () =>
+    write('discard_draft', { schemaName: PI, name }).then(
+      () => 'done',
+      (e: Any) => e.details?.draftCode as string
+    );
+  t.equal(await discard(), 'DRAFT_IN_APPROVAL', 'not while it waits');
+  await decide(approval.id, 'reject');
+  t.equal(await discard(), 'done', 'once it is rejected');
+  await post(RECEIPT, receipt, 'cancel');
+  const again = await post(RECEIPT, await came(party, 8, '90000'));
+  const made = await billAt(again, party, '90000');
+  t.equal(made.answer.otherPrice, undefined, 'nothing is asked any more');
+  await post(PI, made.name);
+  const left = (await monthEnd('03', '31'))?.receipts ?? [];
+  t.notOk(
+    left.some((x: Any) => x.party === party),
+    'nothing is left'
+  );
+  t.end();
+});
+
 test('Month end goes on, and at the year’s end says so', async (t) => {
   t.equal((await monthEnd('05', '31')).count, 1, 'two months later');
   const last = await monthEnd('12', '31');
@@ -195,7 +240,7 @@ test('a batch: the goods receipt posts first', async (t) => {
   t.equal(Number(its.amount), 80000, 'cheaper: on the credit side');
   t.match(its.words.vi, /^Ghế: /);
   // The same for each bill of a batch: the page tells it once.
-  t.match(its.words.en, /show your accountant the differences\.$/);
+  t.match(its.words.en, /Show your accountant the differences\.$/);
   t.notOk(/more than you agreed/.test(its.words.en), 'not where it is cheaper');
   t.end();
 });

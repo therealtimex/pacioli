@@ -38,7 +38,7 @@ import {
   isUnsure,
   PriceDifference,
 } from './billedPrices';
-import { besideMoves, Moved } from './movedOnAccount';
+import { besideMoves, Moved, Named } from './movedOnAccount';
 import {
   billedLine,
   isNamedIn,
@@ -54,7 +54,8 @@ import { storedCalendarDate } from 'utils/dates';
 import { decimalsOf } from './valuation';
 
 type Row = Record<string, unknown>;
-const { PurchaseInvoice, PurchaseReceipt, JournalEntry } = ModelNameEnum;
+const { PurchaseInvoice, PurchaseInvoiceItem } = ModelNameEnum;
+const { PurchaseReceipt, JournalEntry } = ModelNameEnum;
 const text = (v: unknown) => String(v ?? '');
 const OF_DOCS = [
   ...['name', 'date', 'party', 'backReference', 'returnAgainst', 'order'],
@@ -120,10 +121,16 @@ export async function billAtOtherPrice(
         text(a.date).localeCompare(text(b.date)) ||
         text(a.name).localeCompare(text(b.name))
     );
-  const { firstOf, invoiceOwner, onlyOrder } = await together(fyo, originals, [
-    ...bills.filter((b) => !isReturn(b)),
-    own,
-  ]);
+  const { firstOf, invoiceOwner, onlyOrder, unsure } = await together(
+    fyo,
+    originals,
+    [...bills.filter((b) => !isReturn(b)), own],
+    {
+      notes: bills.filter(isReturn),
+      backs: receipts.filter(isReturn),
+      asOf: '9999-12-31',
+    }
+  );
   const first = invoiceOwner.get(text(draft.name));
   if (!first) return null;
   const names = (all: Row[], of: (r: Row) => string | undefined) =>
@@ -158,7 +165,8 @@ export async function billAtOtherPrice(
   const orders = ordersOf(
     [...its.invoices, String(draft.name)],
     onlyOrder,
-    await readOrders(fyo, onlyOrder.values(), before)
+    await readOrders(fyo, onlyOrder.values(), before),
+    unsure
   );
   const compared = comparePrices(came, [...billed, ...mine], true);
   const differences = compared.differences
@@ -193,7 +201,12 @@ export interface LeftAtOtherPrice {
   entries: string[];
   /** Stock movements that took a part off. */
   moves: string[];
-  /** They may have put it right: `amount` can't be told. */
+  /**
+   * Debit notes of a later day, where it is on the other list by now as another
+   * bill came since: how much of it they put right can't be told.
+   */
+  notes: string[];
+  /** Any of them may have put it right: `amount` can't be told. */
   isUnsure: boolean;
 }
 
@@ -204,16 +217,42 @@ export interface AllLeftAtOtherPrice {
   unnamed: Money | null;
 }
 
+type Read = typeof receivedNotBilled;
+type Kind = 'price' | 'vat';
+/** What it left, and by how many lines, as each is rounded. */
+const leftBy = (
+  x: ReceiptNotBilled
+): { kind: Kind; amount: Money; lines: number } | null =>
+  x.byPrice
+    ? {
+        kind: 'price',
+        amount: x.byPrice.amount,
+        lines: x.byPrice.differences.length,
+      }
+    : x.vatLeft && { kind: 'vat', amount: x.vatLeft, lines: 1 };
+
 /** On `toDate`, the oldest first; not what has been put right since. */
-export async function leftAtOtherPrice(
+export const leftAtOtherPrice = (fyo: Fyo, toDate: string, read?: Read) =>
+  leftOver(fyo, toDate, 'price', read);
+
+/** Issue 474: the same for VAT that bills made from an order left. */
+export const vatLeftByOrders = (fyo: Fyo, toDate: string, read?: Read) =>
+  leftOver(fyo, toDate, 'vat', read);
+
+/**
+ * One of the two lists. Entries and stock movements are read over both, as one
+ * can be for a bill on either.
+ */
+async function leftOver(
   fyo: Fyo,
   toDate: string,
+  kind: Kind,
   /** Month end shares its reading of the account. */
-  read: typeof receivedNotBilled = receivedNotBilled
+  read: Read = receivedNotBilled
 ): Promise<AllLeftAtOtherPrice | null> {
   const then = await read(fyo, toDate);
-  const wrong = then.receipts.filter((x) => x.byPrice);
-  if (!wrong.length || !then.account) return null;
+  if (!then.account || !then.receipts.some((x) => leftBy(x)?.kind === kind))
+    return null;
   // An entry of a later day puts it right all the same: not entered twice.
   // From that day's start: the next day's can be stored as this one's, in UTC.
   const [later] = await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
@@ -222,13 +261,56 @@ export async function leftAtOtherPrice(
     limit: 1,
   });
   const now = later ? await read(fyo, '9999-12-31') : then;
-  const isPutRight = (x: ReceiptNotBilled) => {
-    const its = now.receipts.filter((y) =>
-      y.receipts.some((name) => x.receipts.includes(name))
+  const { named, unnamed } = await stillNamed(fyo, then, now);
+  const isOwn = (x: LeftAtOtherPrice) => leftBy(x.receipt)!.kind === kind;
+  if (!named.some(isOwn)) return null;
+  const { open, off } = await afterMoves(fyo, now, named);
+  const its = open.filter(isOwn);
+  if (!its.length) return null;
+  if (!unnamed.isZero()) {
+    const [own, other] = [its, open.filter((x) => !isOwn(x))].map((all) =>
+      all.some((x) => x.isUnsure)
+        ? null
+        : all.reduce((a, x) => a + x.amount.float, 0)
     );
-    return !its.some((y) => y.byPrice);
+    const isIt = (x: number) => Math.abs(x + unnamed.float) <= off;
+    // As much as each of the lists leaves: it can't be told which it is for.
+    if (
+      own !== null &&
+      other !== null &&
+      (isIt(own) ? !isIt(other) : own && other && isIt(own + other))
+    )
+      return null;
+  }
+  return {
+    account: then.account,
+    receipts: its,
+    unnamed: unnamed.isZero() ? null : unnamed,
   };
+}
+
+/** Those of `then` that no journal entry has put right. */
+async function stillNamed(
+  fyo: Fyo,
+  then: Awaited<ReturnType<Read>>,
+  now: Awaited<ReturnType<Read>>
+): Promise<{ named: LeftAtOtherPrice[]; unnamed: Money }> {
   const zero = fyo.pesa(0);
+  const left: (LeftAtOtherPrice & { today: Money })[] = [];
+  for (const x of then.receipts.filter(leftBy)) {
+    const its = now.receipts.filter(
+      (y) => leftBy(y) && y.receipts.some((name) => x.receipts.includes(name))
+    );
+    if (!its.length) continue;
+    const today = its.reduce((a, y) => a.add(leftBy(y)!.amount), zero);
+    const since = await sinceThen(fyo, then.asOf, x, its);
+    if (since.isCredited) continue;
+    left.push({
+      ...{ receipt: x, entries: [], moves: [], notes: since.notes, today },
+      amount: since.isLessBy ? today : leftBy(x)!.amount,
+      isUnsure: !!since.notes.length,
+    });
+  }
   const entries = now.unattributed.filter(
     (u) => u.referenceType === (JournalEntry as string)
   );
@@ -236,15 +318,6 @@ export async function leftAtOtherPrice(
     fyo,
     entries.map((e) => e.referenceName)
   );
-  const left = wrong
-    .filter((x) => !isPutRight(x))
-    .map((x) => ({
-      receipt: x,
-      amount: x.byPrice!.amount,
-      entries: [] as string[],
-      moves: [] as string[],
-      isUnsure: false,
-    }));
   let unnamed = zero;
   for (const e of entries) {
     const doc = docs.get(e.referenceName);
@@ -252,11 +325,13 @@ export async function leftAtOtherPrice(
     const named = now.receipts.filter((x) => isNamedIn(x, doc));
     const its = left.filter((x) => isNamedIn(x.receipt, doc));
     if (!named.length && !its.length) unnamed = unnamed.add(e.amount);
-    const all = its.reduce((a, x) => a.add(x.amount), zero);
+    const isAll = (of: 'amount' | 'today') =>
+      its.reduce((a, x) => a.add(x[of]), e.amount).isZero();
     if (its.length === 1) {
       its[0].amount = its[0].amount.add(e.amount);
+      its[0].today = its[0].today.add(e.amount);
       its[0].entries.push(e.referenceName);
-    } else if (its.length && all.add(e.amount).isZero())
+    } else if (its.length && (isAll('amount') || isAll('today')))
       for (const x of its) {
         x.amount = zero;
         x.entries.push(e.referenceName);
@@ -280,66 +355,106 @@ export async function leftAtOtherPrice(
     (x) =>
       !(
         x.entries.length &&
-        Math.abs(x.amount.float) <=
-          x.receipt.byPrice!.differences.length * smallest + 1e-6
+        // For what it was then, or with a later bill's.
+        Math.min(...[x.amount, x.today].map((a) => Math.abs(a.float))) <=
+          leftBy(x.receipt)!.lines * smallest + 1e-6
       ) &&
       !(
         evened.includes(x) &&
         [...said!.values()].some((doc) => isNamedIn(x.receipt, doc))
       )
   );
-  if (!named.length) return null;
-  const { open, off, rest } = await afterMoves(fyo, now, named, smallest);
-  if (!open.length) return null;
-  if (!unnamed.isZero() && rest && Math.abs(rest.add(unnamed).float) <= off)
-    return null;
-  return {
-    account: then.account,
-    receipts: open,
-    unnamed: unnamed.isZero() ? null : unnamed,
-  };
+  return { named, unnamed };
 }
 
 /**
- * What stock movements on the account leave of these. `rest`: of all of them,
- * null where that can't be told; `off`: what it can be off.
+ * A goods receipt is on one list, by all of its bills: a later one at another
+ * price, or a debit note for the price alone, moves it to the other. What it
+ * left before isn't put right by that. `isLessBy`: debit notes alone did, so what
+ * is left today is the rest of it. `isCredited`: they took its bills back whole.
+ */
+async function sinceThen(
+  fyo: Fyo,
+  toDate: string,
+  x: ReceiptNotBilled,
+  its: ReceiptNotBilled[]
+): Promise<{ notes: string[]; isLessBy: boolean; isCredited: boolean }> {
+  const none = { notes: [], isLessBy: false, isCredited: false };
+  if (its.some((y) => leftBy(y)!.kind === leftBy(x)!.kind)) return none;
+  const isNew = its.some((y) =>
+    y.invoices.some((name) => !x.invoices.includes(name))
+  );
+  if (!isNew) return { ...none, isLessBy: true };
+  const all = (await fyo.db.getAllRaw(PurchaseInvoice, {
+    fields: ['name', 'date'],
+    filters: {
+      ...{ returnAgainst: ['in', x.invoices] },
+      ...{ submitted: true, cancelled: false },
+    },
+  })) as Row[];
+  const notes = all
+    .filter((n) => (storedCalendarDate(n.date as string) ?? '') > toDate)
+    .map((n) => text(n.name));
+  if (!notes.length) return none;
+  const units = async (parents: string[]) => {
+    const out = new Map<string, number>();
+    for (const l of (await fyo.db.getAllRaw(PurchaseInvoiceItem, {
+      fields: ['item', 'quantity'],
+      filters: { parent: ['in', parents] },
+    })) as Row[])
+      out.set(
+        text(l.item),
+        (out.get(text(l.item)) ?? 0) + Math.abs(Number(l.quantity ?? 0))
+      );
+    return out;
+  };
+  const back = await units(all.map((n) => text(n.name)));
+  const isCredited = [...(await units(x.invoices))].every(
+    ([item, n]) => (back.get(item) ?? 0) >= n - LEAST
+  );
+  return { ...none, notes, isCredited };
+}
+
+/**
+ * What stock movements on the account leave of these. `off`: what the amounts
+ * can be off.
  */
 async function afterMoves(
   fyo: Fyo,
-  now: Awaited<ReturnType<typeof receivedNotBilled>>,
-  named: LeftAtOtherPrice[],
-  smallest: number
-): Promise<{ open: LeftAtOtherPrice[]; rest: Money | null; off: number }> {
-  const sum = (all: LeftAtOtherPrice[]) =>
-    all.reduce((a, x) => a.add(x.amount), fyo.pesa(0));
+  now: Awaited<ReturnType<Read>>,
+  named: LeftAtOtherPrice[]
+): Promise<{ open: LeftAtOtherPrice[]; off: number }> {
+  const smallest = 10 ** -decimalsOf(fyo);
   const moves = await movesOn(fyo, now, smallest);
-  if (!moves.length) return { open: named, rest: sum(named), off: LEAST };
+  if (!moves.length) return { open: named, off: LEAST };
   const isIts = (y: ReceiptNotBilled) =>
     named.some((x) => x.receipt.receipts.some((r) => y.receipts.includes(r)));
   const others = now.receipts.filter((y) => !isIts(y) && !y.open.isZero());
-  const itemsOfOthers = new Set<string>();
-  for (const y of others)
-    for (const l of (await fyo.db.getAllRaw(ModelNameEnum.PurchaseReceiptItem, {
-      fields: ['item'],
-      filters: { parent: ['in', y.receipts] },
-    })) as Row[])
-      itemsOfOthers.add(text(l.item));
-  const verdicts = besideMoves(
-    named.map((x) => {
-      const byItem = new Map<string, number>();
-      for (const d of x.receipt.byPrice!.differences)
-        byItem.set(d.item, (byItem.get(d.item) ?? 0) - d.difference.float);
-      return {
-        date: x.receipt.date,
-        amount: x.amount.float,
-        byItem,
-        hasEntry: !!x.entries.length,
-      };
-    }),
-    moves,
-    itemsOfOthers,
-    smallest
-  );
+  const itemsOf = async (its: ReceiptNotBilled[]) => {
+    const out = new Set<string>();
+    for (const y of its)
+      for (const l of (await fyo.db.getAllRaw(
+        ModelNameEnum.PurchaseReceiptItem,
+        { fields: ['item'], filters: { parent: ['in', y.receipts] } }
+      )) as Row[])
+        out.add(text(l.item));
+    return out;
+  };
+  const itemsOfOthers = await itemsOf(others);
+  const them: Named[] = [];
+  for (const x of named) {
+    const byItem = new Map<string, number>();
+    for (const d of x.receipt.byPrice?.differences ?? [])
+      byItem.set(d.item, (byItem.get(d.item) ?? 0) - d.difference.float);
+    // VAT alone: which item has how much isn't known.
+    if (!x.receipt.byPrice)
+      for (const item of await itemsOf([x.receipt])) byItem.set(item, 0);
+    them.push({
+      ...{ date: x.receipt.date, amount: x.amount.float, byItem },
+      hasEntry: !!x.entries.length,
+    });
+  }
+  const verdicts = besideMoves(them, moves, itemsOfOthers, smallest);
   const open = named.flatMap((x, i) => {
     const v = verdicts[i];
     if (v.is === 'right') return [];
@@ -350,7 +465,7 @@ async function afterMoves(
   });
   const used = moves.filter((m) => open.some((x) => x.moves.includes(m.name)));
   const off = used.reduce((a, m) => a + m.off, 0) + LEAST;
-  return { open, rest: open.some((x) => x.isUnsure) ? null : sum(open), off };
+  return { open, off };
 }
 
 const LEAST = 1e-6;

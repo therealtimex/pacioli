@@ -653,7 +653,7 @@ async function earlierYearOf(doc: Invoice): Promise<Money | null> {
   return amount.isZero() || amount.isNegative() ? null : amount;
 }
 
-const AGAIN =
+export const AGAIN =
   'If a request holds the draft (DRAFT_IN_APPROVAL): the approver rejects a waiting one first; for an approved one, update_draft_invoice with the same content but another line description takes it out of date, and then discard_draft works.';
 const SOLD_FIRST =
   'If some of the goods are already sold, or a period is closed or a return filed, the owner asks the accountant first; what left the stock since is cancelled before the receipt and made again after it, on its own date.';

@@ -872,6 +872,11 @@ export interface WrongAmountOptions {
   notBilled?: typeof receivedNotBilled;
   /** The receipts of `raisedByReturn`, when it was read already. */
   named?: string[];
+  /**
+   * Filled here: receipts of which `open` is all that the documents left on
+   * 3389 (issue 368), so another price is in it too.
+   */
+  byDocuments?: Set<string>;
 }
 
 /** Whether it names one of `found`, another document too, and has no shares. */
@@ -1030,6 +1035,8 @@ export async function wrongAmountList(
   found = found.filter(
     (f) => !added.has(f) || (withThese.get(f)!.off && withAll.get(f)!.off)
   );
+  for (const receipt of found.flatMap((f) => f.byDocuments))
+    options.byDocuments?.add(receipt);
   const open = found.some((f) => f.cant === 'price')
     ? (await (options.notBilled ?? receivedNotBilled)(fyo, toDate)).receipts
     : [];

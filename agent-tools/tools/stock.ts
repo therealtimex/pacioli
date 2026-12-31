@@ -62,6 +62,7 @@ import { ReadTool, WriteTool } from '../types';
 import { typeRootProblem } from '../accountTypeRoots';
 import { freeGoodsField } from '../freeGoodsNote';
 import { goodsBackField, returnedField } from '../goodsBackNote';
+import { orderVatField } from '../orderVatNote';
 import {
   INVOICE_OF,
   ledgerLinks,
@@ -755,6 +756,8 @@ export async function serializeStockDocument(fyo: Fyo, doc: Doc) {
           ...(await goodsBackField(doc)),
           // Issue 422: free goods that its bill leaves out.
           ...(await freeGoodsField(doc)),
+          // Issue 474: a bill of the same order has these goods.
+          ...(await orderVatField(doc)),
         }),
     items: ((doc.items as Doc[]) ?? []).map((row) => ({
       item: row.item as string,

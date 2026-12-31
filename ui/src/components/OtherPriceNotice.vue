@@ -7,26 +7,38 @@
  * stands open in the year's last month and on paper. In a batch, what all of
  * its bills say is told once, below them (Product/UX). Display only: nothing is
  * stopped.
+ * Issue 474, the same for `orderVats`: goods receipts whose bill was made from
+ * the order too (agent-tools/orderVatNote.ts).
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { sharedLines } from '../lib/otherPrice';
 import { session, t } from '../lib/session';
-import type { OtherPrice, OtherPricesLeft } from '../lib/view';
+import type { OrderVat, OtherPrice, OtherPricesLeft } from '../lib/view';
 import LinkedText from './LinkedText.vue';
 import Notice from './ui/Notice.vue';
 
 const props = defineProps<{
   /** One on an approval or a draft; a batch's, each with its document. */
   notes?: OtherPrice[];
+  /** Issue 474: instead of `notes`. */
+  orderVats?: OrderVat[];
   /** At Month end. */
   left?: OtherPricesLeft;
+  /** Issue 474: what `left` is of. */
+  isOrderVat?: boolean;
 }>();
 const inLang = (w: { en: string; vi: string; pl: string }) =>
   w[session.lang] ?? w.en;
 /** What it is, and what to do in either case, each a paragraph. */
-const lines = (n: OtherPrice) =>
+const said = computed<(OtherPrice | OrderVat)[]>(
+  () => props.orderVats ?? props.notes ?? []
+);
+const own = computed(() =>
+  props.orderVats || props.isOrderVat ? 'order-vat' : 'other-price'
+);
+const lines = (n: OtherPrice | OrderVat) =>
   ((n.name ? `${n.name}. ` : '') + inLang(n.words)).split('\n');
-const told = computed(() => sharedLines((props.notes ?? []).map(lines)));
+const told = computed(() => sharedLines(said.value.map(lines)));
 
 const fold = ref<HTMLDetailsElement | null>(null);
 let shut = false;
@@ -47,14 +59,15 @@ onBeforeUnmount(() => {
   win?.removeEventListener?.('beforeprint', unfold);
   win?.removeEventListener?.('afterprint', refold);
 });
-const documents = (n: OtherPrice) => [
+const documents = (n: OtherPrice | OrderVat) => [
   ...(n.name && n.schemaName
     ? [{ schemaName: n.schemaName, name: n.name }]
     : []),
-  ...[...new Set(n.goods.flatMap((x) => x.receipts))].map((name) => ({
-    schemaName: 'PurchaseReceipt',
-    name,
-  })),
+  ...n.goods.flatMap((x) =>
+    'bill' in x
+      ? [{ schemaName: 'PurchaseInvoice', name: x.bill }]
+      : x.receipts.map((name) => ({ schemaName: 'PurchaseReceipt', name }))
+  ),
 ];
 </script>
 
@@ -63,7 +76,7 @@ const documents = (n: OtherPrice) => [
     v-if="left"
     level="attention"
     :title="inLang(left.summary)"
-    data-test="other-prices-left"
+    :data-test="isOrderVat ? 'order-vat-left' : 'other-prices-left'"
   >
     <p class="break-words">{{ inLang(left.todo) }}</p>
     <details ref="fold" class="mt-2" :open="left.isYearEnd">
@@ -87,14 +100,14 @@ const documents = (n: OtherPrice) => [
       </p>
     </details>
   </Notice>
-  <Notice v-else-if="notes?.length" level="attention" data-test="other-price">
+  <Notice v-else-if="said.length" level="attention" :data-test="own">
     <template #title
-      ><span tabindex="-1" data-test="other-price-heading">{{
-        t('otherPrice.title')
+      ><span tabindex="-1" :data-test="`${own}-heading`">{{
+        t(orderVats ? 'orderVat.title' : 'otherPrice.title')
       }}</span></template
     >
     <div
-      v-for="(n, i) in notes"
+      v-for="(n, i) in said"
       :key="i"
       :class="['break-words', { 'mt-4': i > 0 }]"
       data-test="other-price-row"
@@ -108,7 +121,9 @@ const documents = (n: OtherPrice) => [
       class="mt-4 break-words"
       data-test="other-price-shared"
     >
-      <p class="font-semibold">{{ t('otherPrice.each') }}</p>
+      <p class="font-semibold">
+        {{ t(orderVats ? 'orderVat.each' : 'otherPrice.each') }}
+      </p>
       <p v-for="(line, k) in told.shared" :key="k" class="mt-2">{{ line }}</p>
     </div>
   </Notice>

@@ -292,6 +292,53 @@ test('467: no amount where it can’t be known', async (t) => {
   await billed.cancel(issued);
   const later = / A bill, a credit note or a goods return has changed/;
   t.match((await billed.said()) ?? '', later, 'a bill after it');
+  const { otherPrices, wrongAmounts } = await billed.check();
+  t.deepEqual(wrongAmounts?.lines[0].receipts, [second.name]);
+  t.deepEqual(
+    otherPrices?.receipts.map((x: Any) => [x.receipt, Number(x.amount)]),
+    [[second.name, 500000]],
+    'its other price is listed too: the line about the discount hasn’t got it'
+  );
+
+  // The bill is at another price, 30,000 off each. With an amount for the
+  // discount, the other list doesn't give all that is left as well.
+  for (const [rate, left] of [
+    [210000, 100000],
+    [190000, 200000],
+  ]) {
+    const c = await shop('FIFO');
+    const first = await c.receive(10, 100000, '2026-11-01');
+    await c.billOf(first, '2026-11-01', {
+      [c.item]: { rate: c.fyo.pesa(100000) },
+    });
+    const lot = await c.receive(5, 200000, '2026-11-03');
+    // In one moment, or the return's cancel is refused, as it is from v0.4.95 on
+    // (testAllBackBill467): books of before can have it.
+    const back = await atOnce(async () => {
+      const its = await c.sendBack(lot, 5, 200000, '2026-11-04');
+      await c.billOf(lot, '2026-11-06', {
+        [c.item]: {
+          ...{ setItemDiscountAmount: true },
+          itemDiscountAmount: c.fyo.pesa(30000),
+          // After the discount, which would put the item's own price back.
+          rate: c.fyo.pesa(rate),
+        },
+      });
+      return its;
+    });
+    await c.ship(4, '2026-11-05');
+    await c.cancel(back);
+    t.equal(-(await c.balances('3389'))['3389'], left, `billed at ${rate}`);
+    const its = await c.check();
+    t.deepEqual(
+      its.wrongAmounts?.lines.flatMap((l: Any) =>
+        l.open.map((x: Any) => [x.receipt, Number(x.amount)])
+      ),
+      [[lot.name, -150000]],
+      'the discount'
+    );
+    t.notOk(its.otherPrices, 'and no second amount for the same goods');
+  }
 
   // All of a receipt went back before its bill; and a bill for it after the
   // cancel. With a discount, the first cancel is refused (testAllBackBill467).

@@ -1468,6 +1468,11 @@ const ratesAbove = computed(
               v-if="approval.otherPrice"
               :notes="[approval.otherPrice]"
             />
+            <!-- Issue 474: a bill of the same order has these goods. -->
+            <OtherPriceNotice
+              v-if="approval.orderVat"
+              :order-vats="[approval.orderVat]"
+            />
             <!-- Issue 298: VAT on a foreign contractor's bill. -->
             <ContractorVatNotice
               v-if="approval.contractorVat"
@@ -1931,6 +1936,12 @@ const ratesAbove = computed(
               :title="t('otherPrice.title')"
               :text="pricesAbove([approval.name], t)"
               target="other-price-heading"
+            />
+            <NoticeAbove
+              v-if="!approval.decision && !reader && approval.orderVat"
+              :title="t('orderVat.title')"
+              :text="t('orderVat.above', { receipts: approval.name })"
+              target="order-vat-heading"
             />
             <NoticeAbove
               v-if="!approval.decision && !reader && approval.leavesOut"

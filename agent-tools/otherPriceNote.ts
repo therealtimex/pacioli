@@ -24,7 +24,7 @@ import { freeGoodsNote } from './freeGoodsNote';
 import { companyCurrency } from './helpers';
 import { amountIn, joinWords } from './lateBills';
 import { moneyToString } from './money';
-import { vatInCostNote } from './vatInCost';
+import { AGAIN, vatInCostNote } from './vatInCost';
 import type { OtherPricesLeft, OtherPriceView } from './viewTypes';
 
 const { PurchaseInvoice, PurchaseReceipt } = ModelNameEnum;
@@ -62,9 +62,9 @@ const BILL: HouseholdWords = {
   pl: 'Faktura jest błędna? Poproś agenta o jej poprawienie.',
 };
 const RECEIPT: HouseholdWords = {
-  en: 'Is the goods receipt wrong? Don’t approve yet. If nothing of it was sold, moved or sent back and its month is open, have your agent discard this bill, enter the goods receipt again at the invoice’s price, and make the bill from that one. Otherwise approve the bill, as what you owe is right, and show your accountant {what}.',
-  vi: 'Phiếu nhập kho sai? Đừng duyệt vội. Nếu chưa có hàng nào của phiếu này được bán, chuyển kho hoặc trả lại, và tháng đó chưa khóa sổ, hãy yêu cầu agent bỏ hóa đơn này, nhập lại phiếu nhập kho theo giá trên hóa đơn, rồi lập hóa đơn từ phiếu mới. Nếu không, hãy duyệt hóa đơn, vì số tiền bạn nợ là đúng, và cho kế toán xem {what}.',
-  pl: 'Przyjęcie jest błędne? Jeszcze nie zatwierdzaj. Jeśli nic z niego nie sprzedano, nie przeniesiono ani nie odesłano, a jego miesiąc jest otwarty, poproś agenta, aby odrzucił tę fakturę, wprowadził przyjęcie ponownie po cenie z faktury i z niego utworzył fakturę. W przeciwnym razie zatwierdź fakturę, bo kwota do zapłaty jest poprawna, i pokaż księgowemu {what}.',
+  en: 'Is the goods receipt wrong? Don’t approve yet. Is nothing of it sold, moved or sent back, its month open and no tax return filed for it? Then reject the request if one is waiting for you, and have your agent discard this bill, cancel the original goods receipt in Pacioli before replacing it, enter the new one with its own date at the invoice’s price, and make the bill from that one. If Pacioli refuses the cancel, stop and ask your accountant. Approve only after checking against the supplier’s invoice. Was any of it sold, moved or sent back, is its month closed, or is a tax return filed for it? Then check the bill against the supplier’s invoice first. Approve it only if they match: then what you owe is right. Show your accountant {what}.',
+  vi: 'Phiếu nhập kho sai? Đừng duyệt vội. Chưa có hàng nào của phiếu này được bán, chuyển kho hoặc trả lại, tháng đó chưa khóa sổ và chưa nộp tờ khai thuế? Khi đó hãy từ chối yêu cầu nếu có yêu cầu đang chờ bạn duyệt, rồi bảo agent bỏ hóa đơn này, hủy phiếu nhập kho cũ trong Pacioli trước khi lập phiếu mới, nhập phiếu mới đúng ngày của nó theo giá trên hóa đơn và lập hóa đơn từ phiếu mới. Nếu Pacioli không cho hủy, hãy dừng lại và hỏi kế toán. Chỉ duyệt sau khi đã đối chiếu với hóa đơn của nhà cung cấp. Đã có hàng của phiếu này được bán, chuyển kho hoặc trả lại, tháng đó đã khóa sổ, hoặc đã nộp tờ khai thuế? Khi đó trước hết hãy đối chiếu hóa đơn này với hóa đơn của nhà cung cấp. Chỉ duyệt nếu khớp: khi đó số tiền bạn nợ là đúng. Hãy cho kế toán xem {what}.',
+  pl: 'Przyjęcie jest błędne? Jeszcze nie zatwierdzaj. Nic z niego nie sprzedano, nie przeniesiono ani nie odesłano, jego miesiąc jest otwarty i nie złożono za niego deklaracji? Wtedy odrzuć wniosek, jeśli na Ciebie czeka, i poproś agenta, aby usunął szkic tej faktury, anulował w Pacioli pierwotne przyjęcie przed utworzeniem nowego, wprowadził nowe z jego własną datą po cenie z faktury i z niego utworzył fakturę. Jeśli Pacioli odmówi anulowania, przerwij i zapytaj księgowego. Zatwierdź dopiero po porównaniu z fakturą dostawcy. Coś z niego sprzedano, przeniesiono lub odesłano, jego miesiąc jest zamknięty albo złożono za niego deklarację? Wtedy najpierw porównaj tę fakturę z fakturą dostawcy. Zatwierdź ją tylko, jeśli się zgadzają: wtedy kwota do zapłaty jest poprawna. Pokaż księgowemu {what}.',
 };
 const THE_AMOUNT: HouseholdWords = {
   en: 'the {amount}',
@@ -91,7 +91,7 @@ const COUNT: Record<'one' | 'more', HouseholdWords> = {
   },
 };
 /** After it, unless it is 0. */
-const SUM: Record<'one' | 'more', HouseholdWords> = {
+export const SUM: Record<'one' | 'more', HouseholdWords> = {
   one: { en: ': {amount}', vi: ': {amount}', pl: ', {amount}' },
   more: {
     en: ': {amount} in all',
@@ -104,12 +104,12 @@ const LEFT: HouseholdWords = {
   vi: '{item}: {units} nhập với giá {came}, trên hóa đơn là {billed} ({bill}).',
   pl: '{item}: {units} przyjęto po {came}, a zafakturowano po {billed} ({bill}).',
 };
-const OPEN: HouseholdWords = {
+export const OPEN: HouseholdWords = {
   en: '{amount} is left on the account “{account}”.',
   vi: '{amount} còn treo ở tài khoản “{account}”.',
   pl: 'Na koncie „{account}” zostało {amount}.',
 };
-const OPEN_AFTER: HouseholdWords = {
+export const OPEN_AFTER: HouseholdWords = {
   en: '{amount} is left on the account “{account}” after {entries}.',
   vi: 'Sau {entries}, {amount} còn treo ở tài khoản “{account}”.',
   pl: 'Po {entries} na koncie „{account}” zostało {amount}.',
@@ -137,6 +137,15 @@ const MOVED: HouseholdWords = {
   vi: 'Trên tài khoản “{account}” cũng có phiếu kho của các mặt hàng này: {entries}. Có thể các phiếu đó đã điều chỉnh rồi, toàn bộ hoặc một phần. Hãy cùng kế toán xem lại trước khi điều chỉnh gì thêm.',
   pl: 'Na koncie „{account}” są też dokumenty magazynowe tych towarów: {entries}. Mogły już to poprawić, w całości lub w części. Sprawdź je z księgowym, zanim cokolwiek poprawisz.',
 };
+/** The same for debit notes of a later day. */
+const NOTED: HouseholdWords = {
+  en: 'Debit notes for these bills came later: {entries}. They may have put it right already, in full or in part. Look at them with your accountant before you correct anything.',
+  vi: 'Sau đó đã có chứng từ trả lại hàng mua cho các hóa đơn này: {entries}. Có thể các chứng từ đó đã điều chỉnh rồi, toàn bộ hoặc một phần. Hãy cùng kế toán xem lại trước khi điều chỉnh gì thêm.',
+  pl: 'Później doszły korekty zakupu do tych faktur: {entries}. Mogły już to poprawić, w całości lub w części. Sprawdź je z księgowym, zanim cokolwiek poprawisz.',
+};
+/** Where the amount can't be told: why, and what to look at. */
+export const unsureWords = (x: LeftAtOtherPrice) =>
+  x.moves.length ? MOVED : NOTED;
 const FOREIGN: HouseholdWords = {
   en: 'The bill is in {currency}: the difference can come from the exchange rate alone.',
   vi: 'Hóa đơn bằng {currency}: chênh lệch có thể chỉ do tỷ giá.',
@@ -144,12 +153,12 @@ const FOREIGN: HouseholdWords = {
 };
 /** `close`: in the year's last month. */
 const TODO: HouseholdWords = {
-  en: 'Compare each bill with the supplier’s invoice, and show the list to your accountant{close}. Is the bill right? Then your stock or the cost of what you sold is wrong. Is the bill wrong? Then what you owe is wrong, and the VAT with it. An entry that puts it right needs the number of the goods receipt or its bill in its remark: then Month end stops naming it.',
-  vi: 'Hãy so sánh từng hóa đơn với hóa đơn của nhà cung cấp và cho kế toán xem danh sách này{close}. Hóa đơn đã nhập đúng? Khi đó giá trị hàng tồn kho hoặc giá vốn của hàng đã bán bị sai. Hóa đơn đã nhập sai? Khi đó số tiền bạn nợ và thuế GTGT bị sai. Bút toán điều chỉnh phải ghi số phiếu nhập kho hoặc số hóa đơn trong phần diễn giải: khi đó phần khóa sổ cuối tháng sẽ không nhắc lại nữa.',
-  pl: 'Porównaj każdą fakturę z fakturą dostawcy i pokaż tę listę księgowemu{close}. Faktura jest poprawna? Wtedy błędna jest wartość zapasów lub koszt sprzedanych towarów. Faktura jest błędna? Wtedy błędna jest kwota do zapłaty, a z nią VAT. Zapis, który to poprawia, musi mieć w opisie numer przyjęcia lub faktury: wtedy zamknięcie miesiąca przestanie o tym przypominać.',
+  en: 'Compare each bill with the supplier’s invoice, and show the list to your accountant{close}. Is the bill right? Then your stock or the cost of what you sold is wrong. Is the bill wrong? Then what you owe is wrong, and the VAT with it. Is an entry made for it? Include the receipt or bill number in the remark so Month end can match the entry.',
+  vi: 'Hãy so sánh từng hóa đơn với hóa đơn của nhà cung cấp và cho kế toán xem danh sách này{close}. Hóa đơn đã nhập đúng? Khi đó giá trị hàng tồn kho hoặc giá vốn của hàng đã bán bị sai. Hóa đơn đã nhập sai? Khi đó số tiền bạn nợ và thuế GTGT bị sai. Có bút toán điều chỉnh? Hãy ghi số phiếu nhập kho hoặc số hóa đơn trong phần diễn giải, để phần khóa sổ cuối tháng đối chiếu được bút toán.',
+  pl: 'Porównaj każdą fakturę z fakturą dostawcy i pokaż tę listę księgowemu{close}. Faktura jest poprawna? Wtedy błędna jest wartość zapasów lub koszt sprzedanych towarów. Faktura jest błędna? Wtedy błędna jest kwota do zapłaty, a z nią VAT. Powstaje zapis, który to poprawia? Podaj w opisie numer przyjęcia lub faktury, aby zamknięcie miesiąca mogło go dopasować.',
 };
-const NONE: HouseholdWords = { en: '', vi: '', pl: '' };
-const CLOSE: HouseholdWords = {
+export const NONE: HouseholdWords = { en: '', vi: '', pl: '' };
+export const CLOSE: HouseholdWords = {
   en: ' before you close the year',
   vi: ' trước khi khóa sổ năm',
   pl: ' przed zamknięciem roku',
@@ -160,12 +169,12 @@ const UNNAMED: HouseholdWords = {
   pl: 'Zapisy bez takiego numeru mają na tym koncie {amount}. Czy któryś dotyczył tych przyjęć? Wtedy część jest już poprawiona: księgowy odejmuje ją przed kolejnym zapisem.',
 };
 
-const inLines = (all: HouseholdWords[]): HouseholdWords => ({
+export const inLines = (all: HouseholdWords[]): HouseholdWords => ({
   en: all.map((w) => w.en).join('\n'),
   vi: all.map((w) => w.vi).join('\n'),
   pl: all.map((w) => w.pl).join('\n'),
 });
-const abs = (m: Money) => (m.isNegative() ? m.neg() : m);
+export const abs = (m: Money) => (m.isNegative() ? m.neg() : m);
 
 /**
  * `batch`: the documents that it posts before this one. The last paragraph is
@@ -221,7 +230,7 @@ export async function otherPriceNote(
         what: isEven || batch ? THESE : fillReturnWords(THE_AMOUNT, { amount }),
       }),
     ]),
-    next: "Before request_approval, compare the price with the supplier's invoice, and tell the Human. The bill is wrong: update_draft_invoice. The goods receipt is wrong: only with the Human's go-ahead, and only if nothing of it was sold, moved or sent back and its month is open: discard_draft this bill, have the goods receipt cancelled, enter it again at the invoice's price, and make the bill from that one with draft_invoice_from_receipt. Otherwise the bill is right as it is: go on, and tell the Human to show the amount to the accountant.",
+    next: `Before request_approval, compare the price with the supplier's invoice, and tell the Human. The bill is wrong: update_draft_invoice. The goods receipt is wrong: only with the Human's go-ahead, and only if nothing of it was sold, moved or sent back, its month is open and no tax return is filed for it: discard_draft this bill (if a request is pending, the Human rejects it first); ask for the cancel of the original goods receipt by itself (request_approval, action cancel) and wait for it; if it is refused, stop, and tell the Human that the bill isn't in the books now and that the accountant decides; then enter the receipt again with its own date at the invoice's price, and make the bill from that one with draft_invoice_from_receipt, with the same date, invoiceSeries, invoiceNumber, invoiceDate and lineTaxes. If one of these isn't so, change nothing of the goods receipt: check the bill against the supplier's invoice, go on only if they match, and tell the Human to show the amount to the accountant. After a refused cancel, don't go on. ${AGAIN}`,
   };
 }
 
@@ -240,14 +249,22 @@ export async function otherPricesLeft(
   options: {
     limit: number;
     isYearEnd: boolean;
-    isSaid: (receipt: string) => boolean;
+    /**
+     * Whether another list has it. `hasAmount`: this one gives an amount, and
+     * not of what stock movements have left, which the other can't tell.
+     */
+    isSaid: (receipt: string, hasAmount: boolean) => boolean;
     read?: typeof receivedNotBilled;
   }
 ): Promise<OtherPricesLeft | null> {
   const found = await leftAtOtherPrice(fyo, toDate, options.read);
   const its =
-    found?.receipts.filter((x) => !x.receipt.receipts.some(options.isSaid)) ??
-    [];
+    found?.receipts.filter(
+      (x) =>
+        !x.receipt.receipts.some((r) =>
+          options.isSaid(r, !x.isUnsure && !x.moves.length)
+        )
+    ) ?? [];
   if (!found || !its.length) return null;
   const { account, unnamed } = found;
   const listed = its.slice(0, options.limit);
@@ -258,13 +275,10 @@ export async function otherPricesLeft(
       filters: { name: ['in', x.receipt.invoices] },
     })) as { name: string; currency?: string; vatPostedTo?: string }[])
       bills.set(b.name, b);
-  const sum = its.reduce((a, x) => a.add(abs(x.amount)), fyo.pesa(0));
   const isInCost = (x: LeftAtOtherPrice) =>
     x.receipt.invoices.some((name) => bills.get(name)?.vatPostedTo === 'Cost');
-  const after = (x: LeftAtOtherPrice) => [...x.entries, ...x.moves];
-  const isUnsure = its.some((x) => x.isUnsure);
   const leftWords = (x: LeftAtOtherPrice) => {
-    if (x.isUnsure) return MOVED;
+    if (x.isUnsure) return unsureWords(x);
     if (x.amount.isZero() && !after(x).length) return LEFT_EVEN;
     if (isInCost(x)) return WITH_VAT[after(x).length ? 'after' : 'open'];
     return after(x).length ? OPEN_AFTER : OPEN;
@@ -277,26 +291,81 @@ export async function otherPricesLeft(
         .filter((c): c is string => !!c && c !== own)
     ),
   ];
-  const many = its.length === 1 ? 'one' : 'more';
-  return {
-    count: its.length,
-    account,
-    amount: isUnsure ? null : moneyToString(sum),
-    isYearEnd: options.isYearEnd,
-    summary: fillReturnWords(COUNT[many], {
-      count: String(its.length),
-      amount:
-        isUnsure || sum.isZero()
-          ? NONE
-          : fillReturnWords(SUM[many], { amount: amountIn(fyo, sum) }),
-    }),
+  return leftList(fyo, {
+    ...{ its, listed, account, isYearEnd: options.isYearEnd },
+    summary: (many, sum) =>
+      fillReturnWords(COUNT[many], {
+        count: String(its.length),
+        amount:
+          !sum || sum.isZero()
+            ? NONE
+            : fillReturnWords(SUM[many], { amount: amountIn(fyo, sum) }),
+      }),
     todo: joinWords([
       fillReturnWords(TODO, { close: options.isYearEnd ? CLOSE : NONE }),
-      ...(unnamed
-        ? [fillReturnWords(UNNAMED, { amount: amountIn(fyo, abs(unnamed)) })]
-        : []),
+      ...unnamedWords(fyo, unnamed),
     ]),
-    receipts: listed.map((x) => ({
+    words: (x) => [
+      ...x.receipt.byPrice!.differences.map((d) =>
+        fillReturnWords(LEFT, {
+          item: d.item,
+          units: quantityText(d.quantity),
+          came: amountIn(fyo, d.receiptRate),
+          billed: amountIn(fyo, d.invoiceRate),
+          bill: d.invoice,
+        })
+      ),
+      fillReturnWords(leftWords(x), {
+        amount: amountIn(fyo, abs(x.amount)),
+        account,
+        entries: namedBy(x),
+      }),
+      ...currenciesOf(x).map((currency) =>
+        fillReturnWords(FOREIGN, { currency })
+      ),
+    ],
+  });
+}
+
+/** What `entries` is in the words for one of them. */
+export const namedBy = (x: LeftAtOtherPrice) =>
+  (!x.isUnsure ? after(x) : x.moves.length ? x.moves : x.notes).join(', ');
+
+/** What put a part of it right. */
+export const after = (x: LeftAtOtherPrice) => [...x.entries, ...x.moves];
+
+/** What entries that name none of them have on the account, if any. */
+export const unnamedWords = (fyo: Fyo, unnamed: Money | null) =>
+  unnamed
+    ? [fillReturnWords(UNNAMED, { amount: amountIn(fyo, abs(unnamed)) })]
+    : [];
+
+/** One of Month end's lists of goods receipts, as the page shows it. */
+export function leftList(
+  fyo: Fyo,
+  of: {
+    its: LeftAtOtherPrice[];
+    listed: LeftAtOtherPrice[];
+    account: string;
+    isYearEnd: boolean;
+    /** `sum`: null when it can't be told of one of them. */
+    summary: (many: 'one' | 'more', sum: Money | null) => HouseholdWords;
+    todo: HouseholdWords;
+    /** After the goods receipts and the supplier. */
+    words: (x: LeftAtOtherPrice) => HouseholdWords[];
+  }
+): OtherPricesLeft {
+  const sum = of.its.some((x) => x.isUnsure)
+    ? null
+    : of.its.reduce((a, x) => a.add(abs(x.amount)), fyo.pesa(0));
+  return {
+    count: of.its.length,
+    account: of.account,
+    amount: sum && moneyToString(sum),
+    isYearEnd: of.isYearEnd,
+    summary: of.summary(of.its.length === 1 ? 'one' : 'more', sum),
+    todo: of.todo,
+    receipts: of.listed.map((x) => ({
       receipt: x.receipt.receipt,
       receipts: x.receipt.receipts,
       invoices: x.receipt.invoices,
@@ -308,7 +377,7 @@ export async function otherPricesLeft(
           schemaName: PurchaseReceipt as string,
           name,
         })),
-        ...x.receipt.invoices.map((name) => ({
+        ...[...x.receipt.invoices, ...x.notes].map((name) => ({
           schemaName: PurchaseInvoice as string,
           name,
         })),
@@ -330,23 +399,7 @@ export async function otherPricesLeft(
           },
           { names: x.receipt.receipts.join(', '), party: x.receipt.party }
         ),
-        ...x.receipt.byPrice!.differences.map((d) =>
-          fillReturnWords(LEFT, {
-            item: d.item,
-            units: quantityText(d.quantity),
-            came: amountIn(fyo, d.receiptRate),
-            billed: amountIn(fyo, d.invoiceRate),
-            bill: d.invoice,
-          })
-        ),
-        fillReturnWords(leftWords(x), {
-          amount: amountIn(fyo, abs(x.amount)),
-          account,
-          entries: (x.isUnsure ? x.moves : after(x)).join(', '),
-        }),
-        ...currenciesOf(x).map((currency) =>
-          fillReturnWords(FOREIGN, { currency })
-        ),
+        ...of.words(x),
       ]),
     })),
   };

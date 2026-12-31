@@ -13941,6 +13941,9 @@ export default language({
     'otherPrice.each': 'Với từng hóa đơn trên:',
     'otherPrice.show': 'Xem các phiếu nhập kho',
     'otherPrice.more': 'Và {count} phiếu nữa.',
+    'orderVat.title': 'Hóa đơn của cùng đơn mua hàng đã có số hàng này',
+    'orderVat.above': 'Hãy đọc cách xử lý trước khi duyệt: {receipts}.',
+    'orderVat.each': 'Với từng phiếu nhập kho trên:',
     'freeGoods.title': 'Hàng tặng không có trên hóa đơn',
     'freeGoods.left':
       'Số hóa đơn thiếu hàng tặng đã nhập kho: {count}. Bạn vẫn làm tiếp được.',

@@ -111,6 +111,42 @@ export interface OfOrders {
   toCome: Set<string>;
   /** All that came for them, by goods receipt. */
   came: { receipt: string; item: string; rate: Money }[];
+  /** What came of it is the bills': new goods for those that went back. */
+  isSure?: boolean;
+}
+
+/** Of a bill, units that went back and wait for their debit note. */
+export interface Waiting {
+  invoice: string;
+  item: string;
+  units: number;
+}
+
+/**
+ * The billed units without those that wait for a debit note, and these. The
+ * goods that came for the rest of an order aren't theirs, so they aren't
+ * compared with each other. Of their bill first, its last lines first.
+ */
+export function withoutWaiting(
+  billed: BilledLine[],
+  waiting: Waiting[]
+): { billed: BilledLine[]; waits: BilledLine[] } {
+  const left = billed.map((l) => ({ ...l }));
+  const waits: BilledLine[] = [];
+  for (const w of waiting) {
+    let units = w.units;
+    const its = left.filter((l) => l.item === w.item).reverse();
+    for (const isOwn of [true, false])
+      for (const l of its) {
+        if ((l.invoice === w.invoice) !== isOwn) continue;
+        const off = Math.min(units, l.quantity);
+        if (off <= LEAST) continue;
+        waits.push({ ...l, quantity: off });
+        l.quantity = round(l.quantity - off);
+        units = round(units - off);
+      }
+  }
+  return { billed: left.filter((l) => l.quantity > LEAST), waits };
 }
 
 /**
@@ -126,6 +162,7 @@ export function isUnsure(
   receipts: string[],
   of: OfOrders
 ): boolean {
+  if (of.isSure) return false;
   if (of.toCome.has(item)) return true;
   const its = of.came.filter((l) => l.item === item);
   const rates = [...came.filter((l) => l.item === item), ...its];
@@ -230,6 +267,9 @@ function differencesOfItem(
     c.quantity = round(c.quantity - units);
     return units;
   };
+  // Goods that were received from a bill are its own before any others.
+  for (const b of billed)
+    for (const c of came) if (ownOf(b, c) && isAt(b, c)) use(b, c);
   for (const b of billed)
     for (const c of came) if (c.rate.eq(b.rate) && !ownOf(b, c)) use(b, c);
   for (const b of billed) for (const c of came) if (isAt(b, c)) use(b, c);
