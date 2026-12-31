@@ -6,9 +6,12 @@
  */
 import test from 'tape';
 import { handleApprovalsRequest } from '../approverHttp';
+import { vndRateMoments } from 'models/regionalModels/vn/vndFigures';
 import { invokeAgentTool } from '../invoke';
 import { dateFromISO } from '../money';
 import { toStore } from '../vat/filedAnswers';
+import { ratesChanged } from '../vat/filedRates';
+import { filedReturns } from '../vat/filedReturns';
 import { vatFiledPage } from '../vat/setVatFiled';
 import { vndRatesView } from '../vndRateOwner';
 import {
@@ -444,6 +447,206 @@ test('issue 470: the document is cancelled after the answer: all of its VAT goes
     (await c.fyo.doc.getDoc('SalesInvoice', sale)).cancel()
   );
   t.deepEqual((await says()).late, [-2600000, 0], '2,500,000 and 100,000');
+  t.end();
+});
+
+/** September has the 100,000 in [37]; then August is filed again. */
+async function onBoth(t: test.Test, figures: Record<string, number>) {
+  const its = await answered(t);
+  await at(LATER, async () => {
+    const page = (await vatFiledPage(its.c.fyo, '2026-08')) as Any;
+    its.ok(
+      await fileSaid(its.c, '2026-08', figures, {
+        ...{ kind: 'supplementary', record: page.record.record },
+        filedOn: '2026-11-02',
+      })
+    );
+  });
+  return its;
+}
+
+test('issue 470: in [37] of a later return, and then in a supplementary one as well', async (t) => {
+  const { c, sale, ok, says } = await onBoth(t, { '40': 1.6, '43': 0 });
+  t.deepEqual((await says()).periods, ['2026-08'], 'a later page says it');
+  const own = await says('2026-08');
+  t.deepEqual(own.changed, [[sale, 26000, 26000, 0, 0]], 'the document');
+  t.ok(
+    own.message.includes(
+      `${sale} — The exchange rate adjustment of 100000.00 VND appears twice, in box [37] for 2026-09 and in the return for 2026-08 recorded afterwards. Show both returns`
+    ),
+    own.message
+  );
+  t.equal(own.late, undefined, 'and no other notice has the amount');
+  // October takes it back in [38]: then it is declared once.
+  await at('2026-11-21T03:00:00.000Z', async () => {
+    const { now } = (await vatFiledPage(c.fyo, '2026-10')) as Any;
+    const of = `rate/SalesInvoice/${sale}`;
+    const item = now.canBe.find((x: Any) => x.of === of);
+    t.deepEqual(
+      [item?.way, Number(item?.left)],
+      ['favour', 100000],
+      'for [38]'
+    );
+    const part = { of, period: '2026-08', way: 'favour', vat: '100000' };
+    ok(
+      await file(
+        c,
+        '2026-10',
+        { '38': 0.1, '40': 0, '43': 0.1 },
+        { answers: { '38': [part] } }
+      )
+    );
+  });
+  for (const [page, name] of [
+    ['2026-08', 'its own page'],
+    ['2026-11', 'later pages'],
+  ]) {
+    const { changed, periods } = await says(page);
+    t.deepEqual([changed, periods], [[], []], `settled: ${name}`);
+  }
+  t.end();
+});
+
+test('issue 470: a supplementary return filed without what [37] has: nothing to say', async (t) => {
+  const { says } = await onBoth(t, { '40': 1.5, '43': 0 });
+  t.deepEqual((await says('2026-08')).changed, [], 'on its own page');
+  t.deepEqual((await says()).periods, [], 'and on later ones');
+  t.end();
+});
+
+for (const [what, net, isTwice] of [
+  ['with it as well: deducted twice', 1.46, true],
+  ['filed without it', 1.5, false],
+] as const)
+  test(`issue 470: a bill in [38], then a supplementary return ${what}`, async (t) => {
+    const { c, bill, rate, ok, says } = await filed(t);
+    await at(CHANGED, () => rate(false, bill, '26000'));
+    const of = `rate/PurchaseInvoice/${bill}`;
+    const part = { of, period: '2026-08', way: 'favour', vat: '40000' };
+    await at(OCTOBER, async () =>
+      ok(
+        await file(
+          c,
+          '2026-09',
+          { '38': 0.04, '40': 0, '43': 0.04 },
+          { answers: { '38': [part] } }
+        )
+      )
+    );
+    await at(LATER, async () => {
+      const page = (await vatFiledPage(c.fyo, '2026-08')) as Any;
+      const more = { kind: 'supplementary', record: page.record.record };
+      ok(
+        await fileSaid(
+          c,
+          '2026-08',
+          { '40': net, '43': 0 },
+          { ...more, filedOn: '2026-11-02' }
+        )
+      );
+    });
+    const own = await says('2026-08', LATER);
+    t.deepEqual(own.changed.length, isTwice ? 1 : 0, 'its own page');
+    t.equal(
+      /of 40000\.00 VND appears twice, in box \[38\]/.test(own.message),
+      isTwice
+    );
+    const { periods } = await says('2026-10', LATER);
+    t.deepEqual(periods, isTwice ? ['2026-08'] : [], 'later pages');
+    t.end();
+  });
+
+test('issue 470: the rate went back before the supplementary return: not called twice', async (t) => {
+  const { c, sale, rate, ok, says } = await answered(t);
+  await at(LATER, async () => {
+    await rate(true, sale, '25000');
+    const page = (await vatFiledPage(c.fyo, '2026-08')) as Any;
+    const more = { kind: 'supplementary', record: page.record.record };
+    ok(
+      await fileSaid(
+        c,
+        '2026-08',
+        { '40': 1.5, '43': 0 },
+        { ...more, filedOn: '2026-11-02' }
+      )
+    );
+  });
+  const { message } = await says('2026-08');
+  t.ok(/has the same rate again/.test(message), message);
+  t.notOk(/appears twice/.test(message), 'the August return has none of it');
+  t.end();
+});
+
+test('issue 470: Month end says which return to open, or what two returns have', async (t) => {
+  const close = async (c: Any, toDate: string) => {
+    const { result } = await invokeAgentTool(c.fyo, 'get_period_close_check', {
+      fromDate: `${toDate.slice(0, 8)}01`,
+      toDate,
+    });
+    const { ratesAfterReturn, ready } = result as Any;
+    return {
+      ready,
+      said: (ratesAfterReturn ?? []).map((x: Any) => [x.period, x.message]),
+    };
+  };
+  const one = await filed(t);
+  const before = await close(one.c, '2026-09-30');
+  t.deepEqual(before.said, [], 'nothing changed');
+  await at(CHANGED, () => one.rate(true, one.sale, '26000'));
+  for (const day of ['2026-08-31', '2026-09-30']) {
+    const { said, ready } = await close(one.c, day);
+    t.deepEqual(
+      said,
+      [
+        [
+          '2026-08',
+          'A VND exchange rate changed after the return for 2026-08 was recorded. Open that return and check any later adjustments before filing.',
+        ],
+      ],
+      day
+    );
+    if (day === '2026-09-30') t.equal(ready, before.ready, 'a reminder only');
+  }
+  t.deepEqual((await close(one.c, '2026-07-31')).said, [], 'not earlier');
+  const both = await onBoth(t, { '40': 1.6, '43': 0 });
+  const { said } = await close(both.c, '2026-10-31');
+  t.equal(said.length, 1);
+  t.ok(/appears twice, in box \[37\] for 2026-09/.test(said[0][1]), said[0][1]);
+  t.notOk(/Open that return/.test(said[0][1]), 'not both sentences');
+  const done = await answered(t);
+  t.deepEqual((await close(done.c, '2026-10-31')).said, [], 'answered: none');
+  t.end();
+});
+
+test('issue 470: without a changed rate, no ledger is read for one', async (t) => {
+  const { c, sale, dollars, rate } = await filed(t);
+  const { fyo } = c;
+  await at(CHANGED, async () => {
+    // A document of the next month gets its first rate, as each one does.
+    await rate(true, await dollars(true, '2026-09-10', 10), '26000');
+  });
+  const books = { output: [], inputs: [], foreign: true };
+  const filedAll = (await filedReturns(fyo)).all;
+  const readsOf = async () => {
+    const real = fyo.db.getAllRaw;
+    let reads = 0;
+    fyo.db.getAllRaw = function (this: Any, table: string, ...rest: Any[]) {
+      if (table === 'AccountingLedgerEntry') reads++;
+      return real.call(this, table, ...rest);
+    };
+    try {
+      const moments = await vndRateMoments(fyo);
+      for (const one of filedAll)
+        await ratesChanged(fyo, one, books, new Map(), moments);
+    } finally {
+      fyo.db.getAllRaw = real;
+    }
+    return reads;
+  };
+  t.equal(filedAll.length, 1, 'one return is recorded');
+  t.equal(await readsOf(), 0, 'nothing to look for');
+  await at(THEN, () => rate(true, sale, '26000'));
+  t.ok((await readsOf()) > 0, 'once one changed, it looks');
   t.end();
 });
 

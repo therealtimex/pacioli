@@ -9950,6 +9950,8 @@ export default language({
       'Ca bán hàng còn mở: hãy hủy phiếu trả hàng trong ca đó rồi ghi nhận lại. Đã đếm tiền nhưng ca chưa được duyệt: hãy nhờ người duyệt từ chối yêu cầu duyệt của ca, hủy phiếu trả hàng, đóng ca lại với đúng số tiền đã đếm, rồi duyệt và ghi sổ. Sau đó ghi nhận hàng trả lại ở ca sau, và không trả tiền cho khách lần nữa. Khi đó ca đầu thiếu tiền và ca sau thừa tiền: cộng lại chỉ còn đúng số tiền đã trả thừa. Ca đã được duyệt: hãy ghi sổ ca đó, rồi làm như với ca đã ghi sổ.',
     'close.eachLine.nextPosted':
       'Ca đã ghi sổ: đừng tự nhập gì thêm. Hãy đưa phiếu trả hàng cho kế toán xem trước khi nộp tờ khai thuế, hoặc ngay bây giờ nếu đã nộp. Hóa đơn điện tử của phiếu này cũng có thể phải điều chỉnh. Bạn đã tự sửa sổ, chẳng hạn bán lại phần hàng thừa? Hãy báo kế toán bạn đã nhập gì, để không bị sửa hai lần.',
+    'close.ratesMoved.title':
+      'Tỷ giá VND và tờ khai thuế GTGT đã ghi nhận',
     'close.noGoods.title':
       'Phiếu trả hàng tại quầy mà hàng chưa nhập lại kho: {count}',
     'close.noGoods.line':
@@ -19080,6 +19082,8 @@ export default language({
       'Còn {count} chứng từ.',
     'rates.filed.title':
       'Trước khi lưu, hãy kiểm tra tỷ giá trên các hóa đơn điện tử liên quan.',
+    'rates.filed.single':
+      'Số thuế GTGT của {period} trong Pacioli sẽ thay đổi; tờ khai đã ghi nhận là đã nộp thì không. Tỷ giá này dùng cho 1 chứng từ. Hóa đơn điện tử có ghi tỷ giá mới không? Hãy kiểm tra. Nếu trên hóa đơn là tỷ giá cũ thì giữ nguyên.',
     'rates.filed.body.other':
       'Số thuế GTGT của {period} trong Pacioli sẽ thay đổi; tờ khai đã ghi nhận là đã nộp thì không. Các hóa đơn điện tử có ghi tỷ giá mới không? Tỷ giá này dùng cho {count} chứng từ: hãy kiểm tra từng chứng từ. Nếu trên hóa đơn là tỷ giá cũ thì giữ nguyên. Chỉ một số hóa đơn có tỷ giá mới? Hãy yêu cầu agent ghi tỷ giá riêng cho từng chứng từ.',
     'rates.changes.other':

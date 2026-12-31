@@ -10160,6 +10160,8 @@ export default language({
       'The till session is still open: discard the return there and record it again. The drawer is counted, but the session isn’t approved: have the approver reject it, discard the return, close the session again with the same count, and have it posted. Then record the return in the next session, and don’t pay the customer again. The first session then shows too little cash and the next one too much: together that is only what was paid too much. The session is approved already: post it, and do as for a posted one.',
     'close.eachLine.nextPosted':
       'The session is posted: enter nothing yourself. Show the return to your accountant before you file the tax return, or now if it is filed. An e-invoice for it may have to be corrected too. Did you already correct it yourself, for example by selling the extra goods again? Tell your accountant what you entered, so that it isn’t corrected twice.',
+    'close.ratesMoved.title':
+      'VND exchange rates and recorded VAT returns',
     'close.noGoods.title':
       'Returns at the till whose goods aren’t back in stock: {count}',
     'close.noGoods.line':
@@ -19436,8 +19438,10 @@ export default language({
       '{count} documents are left.',
     'rates.filed.title':
       'Check the rate on the affected e-invoices before you save.',
+    'rates.filed.single':
+      'Pacioli’s VAT figure for {period} will change; the return recorded as filed will not. Does the e-invoice have the new rate? This rate is for 1 document: check it. If it has the old rate, leave it as it is.',
     'rates.filed.body.one':
-      'Pacioli’s VAT figure for {period} will change; the return recorded as filed will not. Do the e-invoices have the new rate? This rate is for {count} document: check each one. If they have the old rate, leave it as it is. Do only some have the new rate? Then have your agent record the rate of each document by itself.',
+      'Pacioli’s VAT figure for {period} will change; the return recorded as filed will not. Does the e-invoice have the new rate? This rate is for {count} document: check it. If it has the old rate, leave it as it is.',
     'rates.filed.body.other':
       'Pacioli’s VAT figure for {period} will change; the return recorded as filed will not. Do the e-invoices have the new rate? This rate is for {count} documents: check each one. If they have the old rate, leave it as it is. Do only some have the new rate? Then have your agent record the rate of each document by itself.',
     'rates.changes.one':

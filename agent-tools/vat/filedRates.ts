@@ -6,6 +6,7 @@
 import type { Fyo } from 'fyo';
 import {
   DocRef,
+  DocumentVnd,
   refKey,
   VND_RATE_DOCUMENTS,
   vndFiguresFor,
@@ -36,13 +37,29 @@ const momentOf = (row: FiledRow): string | null =>
 type Books = Pick<VatBooks, 'inputs' | 'output' | 'takenBack' | 'foreign'>;
 type Filed = Pick<FiledReturn, 'from' | 'to' | 'last'>;
 
+/** When the rates of each document were recorded (vndRateMoments). */
+type Moments = Map<string, number[]>;
+const keysOf = (
+  moments: Moments,
+  isOf: (x: number[], key: string) => boolean
+) =>
+  new Set([...moments].filter(([key, x]) => isOf(x, key)).map(([key]) => key));
+
 /**
- * The documents with VAT that were in the books when the last return of a
- * period was recorded and still are, and that moment.
+ * Of the documents asked for, those with VAT that were in the books when the
+ * last return of a period was recorded and still are, and that moment. With
+ * none to ask for, no ledger is read: that is so in most books.
  */
-async function onRecord(fyo: Fyo, one: Filed, books: Books) {
+async function onRecord(
+  fyo: Fyo,
+  one: Filed,
+  books: Books,
+  askedFor: (at: number) => Set<string>
+) {
   const at = books.foreign ? momentOf(one.last) : null;
   if (!at) return null;
+  const asked = askedFor(Date.parse(at));
+  if (!asked.size) return null;
   const { ledgerUpTo } = one.last;
   const key = (x: { type: string; name: string }) =>
     refKey({ referenceType: x.type, referenceName: x.name });
@@ -51,6 +68,7 @@ async function onRecord(fyo: Fyo, one: Filed, books: Books) {
   const refs = (await enteredBetween(fyo, one, 0, ledgerUpTo, books))
     .filter(
       (x) =>
+        asked.has(key(x)) &&
         !moved.has(key(x)) &&
         (x.input !== ZERO || x.output !== ZERO) &&
         (VND_RATE_DOCUMENTS as readonly string[]).includes(x.type)
@@ -63,11 +81,14 @@ async function onRecord(fyo: Fyo, one: Filed, books: Books) {
 export async function ratesOnRecord(
   fyo: Fyo,
   filed: (Filed & Pick<FiledReturn, 'period'>)[],
-  books: Books
+  books: Books,
+  moments: Moments
 ): Promise<Map<string, { period: string; rate: string }>> {
   const out = new Map<string, { period: string; rate: string }>();
   for (const one of filed) {
-    const its = await onRecord(fyo, one, books);
+    const its = await onRecord(fyo, one, books, (at) =>
+      keysOf(moments, (x) => x.some((y) => y <= at))
+    );
     if (!its) continue;
     const { documents } = await vndFiguresFor(fyo, its.refs, its.at);
     for (const [key, x] of documents)
@@ -79,23 +100,66 @@ export async function ratesOnRecord(
 
 /**
  * The documents of a filed period that were in the books when its last return
- * was recorded, still are, and have another VND rate since then.
+ * was recorded, still are, and have another VND rate since then; and those of
+ * which a later return has something on top of that one (ratesHad).
  */
 export async function ratesChanged(
   fyo: Fyo,
   one: Filed,
   books: Books,
-  hadBy = new Map<string, RateHad>()
+  hadBy: Map<string, RateHad>,
+  moments: Moments
 ): Promise<RateChange[]> {
-  const its = await onRecord(fyo, one, books);
+  const isOnTop = (ref: DocRef) =>
+    !!hadBy
+      .get(`${ref.referenceType}/${ref.referenceName}`)
+      ?.on.some((x) => x.before);
+  const onTop = [...hadBy.keys()].map(refOfHad).filter(isOnTop).map(refKey);
+  // A new document's first rate is no change. An entry can have had one of its
+  // own, by its lines, before any was recorded.
+  const entry = refKey({ referenceType: 'JournalEntry', referenceName: '' });
+  const its = await onRecord(
+    fyo,
+    one,
+    books,
+    (at) =>
+      new Set([
+        ...onTop,
+        ...keysOf(
+          moments,
+          (x, key) =>
+            x.some((y) => y > at) &&
+            (key.startsWith(entry) || x.some((y) => y <= at))
+        ),
+      ])
+  );
   if (!its) return [];
   const { at, refs } = its;
   const now = (await vndFiguresFor(fyo, refs)).documents;
   const isLater = (day: string) => Date.parse(day) > Date.parse(at);
-  const changed = refs.filter((r) =>
-    now.get(refKey(r))?.history.some((x) => isLater(x.recordedAt))
+  const changed = refs.filter(
+    (r) =>
+      isOnTop(r) ||
+      now.get(refKey(r))?.history.some((x) => isLater(x.recordedAt))
   );
   const then = (await vndFiguresFor(fyo, changed, at)).documents;
+  const net = (x: DocumentVnd) => {
+    const of = (accounts: string[]) =>
+      accounts.reduce((n, k) => n + u(x.byAccount[k] ?? 0), ZERO);
+    return -of(books.output) - of(books.inputs);
+  };
+  // On both only if the rate changed between the record that the later return
+  // was made with and the last one. Else it went back: that return is too high.
+  for (const ref of changed.filter(isOnTop))
+    for (const y of hadBy.get(`${ref.referenceType}/${ref.referenceName}`)!
+      .on) {
+      const before = y.before && momentOf(y.before);
+      if (!before) continue;
+      const { documents } = await vndFiguresFor(fyo, [ref], before);
+      const [old, last] = [documents.get(refKey(ref)), then.get(refKey(ref))];
+      const more = old && last ? net(last) - net(old) : ZERO;
+      y.twice = y.net > ZERO ? more >= y.net - WHOLE : more <= y.net + WHOLE;
+    }
   return changed.flatMap((ref) => {
     const its = [then.get(refKey(ref)), now.get(refKey(ref))];
     const [a, b] = its;
@@ -117,6 +181,12 @@ export async function ratesChanged(
       ? [{ ...ref, was: a.rate, rate: b.rate, output, input, had, left }]
       : [];
   });
+}
+
+/** A document by its name in an answer: type/name, and a name can have a /. */
+function refOfHad(of: string): DocRef {
+  const at = of.indexOf('/');
+  return { referenceType: of.slice(0, at), referenceName: of.slice(at + 1) };
 }
 
 const W: Record<string, Words> = {
@@ -145,6 +215,17 @@ const W: Record<string, Words> = {
     en: '{document} has the same rate again as when the return for {period} was recorded. But the return for {later} has {amount} đồng in {line} because of the change. If the rate is right now, that amount was wrong. Show both returns to your accountant before you file the next one.',
     vi: 'Tỷ giá của {document} đã trở lại như khi ghi nhận tờ khai của {period}. Nhưng tờ khai của {later} có {amount} đồng ở chỉ tiêu {line} do lần thay đổi đó. Nếu tỷ giá hiện nay là đúng thì số tiền đó đã khai sai. Hãy cho kế toán xem cả hai tờ khai trước khi nộp tờ khai tiếp theo.',
     pl: '{document} ma znowu taki kurs jak przy zapisaniu deklaracji za {period}. Ale deklaracja za {later} ma z powodu tamtej zmiany {amount} đongów w polu {line}. Jeśli obecny kurs jest właściwy, ta kwota była błędna. Pokaż obie deklaracje księgowemu, zanim złożysz następną.',
+  },
+  // finance-architect's words: which of the two to change, nobody can tell.
+  twice: {
+    en: '{document} — The exchange rate adjustment of {amount} VND appears twice, in box {line} for {later} and in the return for {period} recorded afterwards. Show both returns to your accountant before making another adjustment or filing.',
+    vi: '{document} — Khoản điều chỉnh {amount} đồng do thay đổi tỷ giá xuất hiện hai lần, ở chỉ tiêu {line} của kỳ {later} và trên tờ khai kỳ {period} được ghi nhận sau đó. Hãy cho kế toán xem cả hai tờ khai trước khi điều chỉnh tiếp hoặc nộp tờ khai.',
+    pl: '{document} — Korekta o {amount} VND z tytułu zmiany kursu występuje dwa razy, w polu {line} za okres {later} oraz w zapisanej później deklaracji za okres {period}. Pokaż obie deklaracje księgowemu przed kolejną korektą lub złożeniem deklaracji.',
+  },
+  monthEnd: {
+    en: 'A VND exchange rate changed after the return for {period} was recorded. Open that return and check any later adjustments before filing.',
+    vi: 'Tỷ giá quy đổi sang VND đã thay đổi sau khi ghi nhận tờ khai kỳ {period}. Hãy mở tờ khai đó và kiểm tra các điều chỉnh sau đó trước khi nộp.',
+    pl: 'Po zapisaniu deklaracji za okres {period} zmienił się kurs przeliczenia na VND. Przed złożeniem deklaracji otwórz tamtą deklarację i sprawdź późniejsze korekty.',
   },
   hadMore: {
     en: 'Counting what later returns have for it in [37] and [38], {left} đồng is still missing from the tax declared.',
@@ -224,6 +305,45 @@ export const rateItems = (period: string, changes: RateChange[]): LateItem[] =>
         ];
   });
 
+/** Its rate is as on the record, but a later return has something for it. */
+const isAsItWas = (x: RateChange) =>
+  SIDES.every((side) => abs(x[side].more) < WHOLE);
+const isTwice = (x: RateChange) =>
+  isAsItWas(x) && x.had.on.some((y) => y.twice);
+const onLater = (period: string, x: RateChange) =>
+  x.had.on.map(
+    (y): Said => ({
+      words: y.twice ? W.twice : W.back,
+      names: {
+        ...{ document: x.referenceName, period, later: y.period },
+        line: y.net > ZERO ? '[37]' : '[38]',
+      },
+      amounts: { amount: money(abs(y.net)) },
+      apart: true,
+    })
+  );
+
+/** At month end: which return to open, or what two returns have. */
+export function ratesAtMonthEnd(period: string, all: RateChange[]) {
+  const changes = all.filter(isOpen);
+  if (!changes.length) return [];
+  const twice = changes.filter(isTwice);
+  const say = [
+    ...(twice.length < changes.length
+      ? [
+          {
+            words: W.monthEnd,
+            names: { period },
+            amounts: {},
+            apart: true as const,
+          },
+        ]
+      : []),
+    ...twice.flatMap((x) => onLater(period, x)),
+  ];
+  return [issueOf(say, { period })];
+}
+
 /** On the page of the recorded return itself: each document, by its VAT. */
 export function ratesOwn(period: string, all: RateChange[]) {
   const changes = all.filter(isOpen);
@@ -250,22 +370,7 @@ export function ratesOwn(period: string, all: RateChange[]) {
           ]),
     ]);
   });
-  // Its rate is as it was, but a later return has something for the other one.
-  const back = changes
-    .filter((x) => SIDES.every((side) => abs(x[side].more) < WHOLE))
-    .flatMap((x) =>
-      x.had.on.map(
-        (y): Said => ({
-          words: W.back,
-          names: {
-            ...{ document: x.referenceName, period, later: y.period },
-            line: y.net > ZERO ? '[37]' : '[38]',
-          },
-          amounts: { amount: money(abs(y.net)) },
-          apart: true,
-        })
-      )
-    );
+  const back = changes.filter(isAsItWas).flatMap((x) => onLater(period, x));
   const plain = (words: Words, apart?: true): Said => ({
     words,
     names: { period },

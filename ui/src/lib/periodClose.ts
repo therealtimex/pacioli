@@ -16,6 +16,7 @@ import type {
 import type { NotReady } from '../../../agent-tools/closeReasons';
 import type { RestStaysView } from '../../../agent-tools/viewTypes';
 import type { AllocationsView } from './assets';
+import type { SaidSentence } from './vatReturn';
 import type { ForeignPaidBefore } from './view';
 import type {
   FreeGoods,
@@ -246,6 +247,8 @@ export interface PeriodCloseCheck {
   returnsSentForEachLine?: SentForEachLineList;
   /** Issue 468: goods brought back at the till that aren't in stock again. */
   returnsWithoutGoods?: ReturnsWithoutGoodsList;
+  /** Issue 470: a VND rate changed after a VAT return was recorded. */
+  ratesAfterReturn?: RatesAfterReturn;
   /** Posted in another currency at a rate of 1 (agent-tools/ratesOfOne.ts). */
   ratesOfOne?: {
     count: number;
@@ -396,6 +399,7 @@ export function readFirst(c: PeriodCloseCheck): boolean {
     !!c.returnsSentForEachLine?.count ||
     !!c.returnsWithoutGoods?.count ||
     !!c.ratesOfOne?.count ||
+    !!c.ratesAfterReturn?.length ||
     notes.length + ask.length > 0
   );
 }
@@ -526,6 +530,9 @@ export interface SentForEachLineList {
     goods: { item: string; typed: number; recorded: number }[];
   }[];
 }
+
+/** agent-tools/vat/filedRates.ts: by return, what to say about it. */
+export type RatesAfterReturn = { period: string; say: SaidSentence[] }[];
 
 /** agent-tools/till/returnsWithoutGoods.ts. */
 export interface ReturnsWithoutGoodsList {

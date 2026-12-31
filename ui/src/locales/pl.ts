@@ -10678,6 +10678,8 @@ export default language({
       'Zmiana jest jeszcze otwarta: odrzuć w niej zwrot i zapisz go ponownie. Kasa jest policzona, ale zmiana nie jest zatwierdzona: poproś osobę zatwierdzającą o jej odrzucenie, odrzuć zwrot, zamknij zmianę ponownie z tą samą policzoną kwotą i zaksięguj ją po zatwierdzeniu. Potem zapisz zwrot w następnej zmianie i nie wypłacaj klientowi pieniędzy drugi raz. Pierwsza zmiana wykaże wtedy za mało gotówki, a następna za dużo: razem to tylko to, co wypłacono za dużo. Zmiana jest już zatwierdzona: zaksięguj ją i postąp jak z zaksięgowaną.',
     'close.eachLine.nextPosted':
       'Zmiana jest zaksięgowana: nic nie wpisuj samodzielnie. Pokaż zwrot księgowemu przed złożeniem deklaracji podatkowej albo od razu, jeśli jest już złożona. E-faktura tego zwrotu też może wymagać korekty. Poprawiono to już samodzielnie, na przykład sprzedając ponownie nadmiarowy towar? Powiedz księgowemu, co wpisano, żeby nie poprawić tego dwa razy.',
+    'close.ratesMoved.title':
+      'Kursy VND a zapisane deklaracje VAT',
     'close.noGoods.title':
       'Zwroty w kasie, z których towar nie wrócił do magazynu: {count}',
     'close.noGoods.line':
@@ -20280,8 +20282,10 @@ export default language({
       'Pozostało {count} dokumentu.',
     'rates.filed.title':
       'Zanim zapiszesz, sprawdź kurs na e-fakturach, których to dotyczy.',
+    'rates.filed.single':
+      'Kwota VAT za {period} w Pacioli się zmieni, a deklaracja zapisana jako złożona nie. Czy na e-fakturze jest nowy kurs? Ten kurs dotyczy 1 dokumentu: sprawdź go. Jeśli jest na nim stary kurs, nie zmieniaj go.',
     'rates.filed.body.one':
-      'Kwota VAT za {period} w Pacioli się zmieni, a deklaracja zapisana jako złożona nie. Czy na e-fakturach jest nowy kurs? Ten kurs dotyczy dokumentów: {count}. Sprawdź każdy z nich. Jeśli jest na nich stary kurs, nie zmieniaj go. Tylko niektóre mają nowy kurs? Poproś agenta, żeby zapisał kurs każdego dokumentu osobno.',
+      'Kwota VAT za {period} w Pacioli się zmieni, a deklaracja zapisana jako złożona nie. Czy na e-fakturze jest nowy kurs? Ten kurs dotyczy {count} dokumentu: sprawdź go. Jeśli jest na nim stary kurs, nie zmieniaj go.',
     'rates.filed.body.few':
       'Kwota VAT za {period} w Pacioli się zmieni, a deklaracja zapisana jako złożona nie. Czy na e-fakturach jest nowy kurs? Ten kurs dotyczy dokumentów: {count}. Sprawdź każdy z nich. Jeśli jest na nich stary kurs, nie zmieniaj go. Tylko niektóre mają nowy kurs? Poproś agenta, żeby zapisał kurs każdego dokumentu osobno.',
     'rates.filed.body.many':

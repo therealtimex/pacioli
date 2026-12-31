@@ -24,7 +24,7 @@ import { ModelNameEnum } from 'models/types';
 import { dayBefore } from 'models/vatMethod';
 import { vatPeriod } from '../tools/taxPeriod';
 import { above, least } from '../contractorTaxPaid';
-import { abs, formatUnits, parseUnits, Units, ZERO } from '../decimal';
+import { abs, formatUnits, parseUnits, Units, WHOLE, ZERO } from '../decimal';
 import { dongFigures } from '../finance/tax/dong';
 import { addDays, dateToISO, ledgerDateToISO } from '../money';
 import {
@@ -252,7 +252,14 @@ export const returnLines = (ret: ReturnRead): ReturnLines => ({
 /** More to pay by [37], less [38], and the returns that have it. */
 export interface RateHad {
   net: Units;
-  on: { period: string; net: Units }[];
+  on: {
+    period: string;
+    net: Units;
+    /** Recorded before the period's own last one: its record of then. */
+    before?: FiledRow;
+    /** And that last one has the changed rate as well (filedRates.ts). */
+    twice?: boolean;
+  }[];
 }
 
 export interface VatBooks {
@@ -2966,14 +2973,44 @@ export async function filedLater(
 }
 
 /**
- * Issue 470: by document of a period, what the returns recorded after its last
- * one have in [37], less [38], for another VND rate, as the owner says. A
- * record's `root` is the number of its first act: a lower one came before.
+ * Issue 470: by document of a period, what later returns have in [37], less
+ * [38], for another VND rate, as the owner says. A record's `root` is the
+ * number of its first act: a lower one came before.
+ *
+ * The period's last return has all of a document's VAT, so also what a later
+ * one had before it is on top of that; unless it was filed without it.
  */
 export function ratesHad(all: FiledReturn[], one: FiledReturn) {
+  const after = ratesIn(all, one, (x) => x.last.root >= one.last.root);
+  const before = ratesIn(all, one, (x) => x.last.root < one.last.root);
+  const had = sum([...before.values()].map((x) => x.net));
+  const off = filedDifference(one.last)?.net ?? ZERO;
+  const isLeftOut =
+    had > ZERO ? off <= WHOLE - had : had < ZERO && off >= -had - WHOLE;
+  if (isLeftOut) return after;
+  for (const [of, x] of before) {
+    const its = after.get(of) ?? { net: ZERO, on: [] };
+    after.set(of, {
+      net: its.net + x.net,
+      on: [...x.on, ...its.on],
+    });
+  }
+  return after;
+}
+
+function ratesIn(
+  all: FiledReturn[],
+  one: FiledReturn,
+  isOf: (later: FiledReturn) => boolean
+) {
+  const then = (later: FiledReturn) => {
+    if (later.last.root >= one.last.root) return {};
+    const rows = one.rows.filter((x) => x.root < later.last.root);
+    return { before: rows[rows.length - 1] ?? one.first };
+  };
   const out = new Map<string, RateHad>();
   for (const later of all) {
-    if (later.from <= one.from || later.last.root < one.last.root) continue;
+    if (later.from <= one.from || !isOf(later)) continue;
     const by = told(later);
     for (const way of WAYS)
       for (const x of by[way].rates)
@@ -2983,7 +3020,7 @@ export function ratesHad(all: FiledReturn[], one: FiledReturn) {
           const its = out.get(of) ?? { net: ZERO, on: [] };
           const here = its.on.find((y) => y.period === later.period);
           if (here) here.net += vat;
-          else its.on.push({ period: later.period, net: vat });
+          else its.on.push({ period: later.period, net: vat, ...then(later) });
           out.set(of, { net: its.net + vat, on: its.on });
         }
   }

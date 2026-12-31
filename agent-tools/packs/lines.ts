@@ -583,7 +583,7 @@ const QUOTED_WORDS: Record<string, Words> = {
   },
   'late charges as amounts: only the rates and their sources are given': {
     en: 'Late charges as amounts: only the rates and where they come from are given',
-    vi: 'Số tiền phạt nộp chậm: chỉ có mức phạt và căn cứ của mức phạt',
+    vi: 'Số tiền chậm nộp: chỉ có mức phạt và căn cứ của mức phạt',
   },
   // Vietnam's (tax/vn.ts).
   'public holidays (Tết, 30 April, 1 May, compensated days): each moves a due day later; the day given is never too late':

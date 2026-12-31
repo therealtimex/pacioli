@@ -195,6 +195,7 @@ import {
   RateChange,
   isOpen as isRateOpen,
   rateItems,
+  ratesAtMonthEnd,
   ratesBefore,
   ratesChanged,
   ratesOnRecord,
@@ -266,9 +267,11 @@ import {
   withoutBills,
 } from '../vatContractorBills';
 import {
+  DocRef,
   DocumentVnd,
   MissingVnd,
   refKey,
+  vndRateMoments,
 } from 'models/regionalModels/vn/vndFigures';
 import {
   contractorSpec,
@@ -1673,22 +1676,52 @@ export async function returnNow(
  * Issue 470: by document of these days, the recorded VAT return that it is on
  * and the VND rate it had then: a new rate changes what Pacioli has for it.
  */
-export async function ratesFiled(fyo: Fyo, from: string, to: string) {
-  const out = await getAccountByCode(fyo, OUTPUT_VAT_ACCOUNT);
-  const inp = await getAccountByCode(fyo, INPUT_VAT_ACCOUNT);
+export async function ratesFiled(
+  fyo: Fyo,
+  from: string,
+  to: string,
+  /** Only of these documents; else of all. */
+  refs?: DocRef[]
+) {
   const { all } = await filedReturns(fyo);
   const its = all.filter((x) => x.from <= to && x.to >= from);
-  if (!out || !inp || !its.length || companyCurrency(fyo) === 'VND')
-    return new Map<string, { period: string; rate: string }>();
+  const books = its.length ? await rateBooks(fyo) : null;
+  return books
+    ? ratesOnRecord(fyo, its, books, await vndRateMoments(fyo, refs))
+    : new Map<string, { period: string; rate: string }>();
+}
+
+/** Issue 470: Month end, by the returns recorded up to the end of it. */
+export async function ratesAfterReturn(fyo: Fyo, toDate: string) {
+  const { all } = await filedReturns(fyo);
+  const its = all.filter((x) => x.from <= toDate);
+  const books = its.length ? await rateBooks(fyo) : null;
+  if (!books) return [];
+  const moments = await vndRateMoments(fyo);
+  const said = its.map(async (one) =>
+    ratesAtMonthEnd(
+      one.period,
+      await ratesChanged(fyo, one, books, ratesHad(all, one), moments)
+    )
+  );
+  return (await Promise.all(said)).flat();
+}
+
+/** The VAT accounts by which a changed rate is seen; null: books in đồng. */
+async function rateBooks(fyo: Fyo) {
+  if (companyCurrency(fyo) === 'VND') return null;
+  const out = await getAccountByCode(fyo, OUTPUT_VAT_ACCOUNT);
+  const inp = await getAccountByCode(fyo, INPUT_VAT_ACCOUNT);
+  if (!out || !inp) return null;
   const output = await outputVatAccounts(fyo, out.name);
   const inputs = await inputVatAccounts(fyo, inp.name);
   const held = heldBesides(await heldTaxRows(fyo), [...output, ...inputs]);
   const isOut = (r: HeldTaxRow) => output.includes(r.releasedTo);
-  return ratesOnRecord(fyo, its, {
+  return {
     output: [...output, ...held.filter(isOut).map((r) => r.holding)],
     inputs: [...inputs, ...held.filter((r) => !isOut(r)).map((r) => r.holding)],
     foreign: true,
-  });
+  };
 }
 
 /** The return was filed with what an earlier version showed: that is why. */
@@ -3670,6 +3703,7 @@ export const getVatReturnTool: ReadTool & {
     const higher = higherOf(filed);
     // Issue 403: what the owner recorded as filed, beside the books.
     const rates = new Map<string, Promise<RateChange[]>>();
+    let moments: ReturnType<typeof vndRateMoments> | null = null;
     const vatBooks = {
       output: [...outputs, ...heldOut.map((r) => r.holding)],
       inputs: [...inputs, ...held.map((r) => r.holding)],
@@ -3683,7 +3717,9 @@ export const getVatReturnTool: ReadTool & {
       ratesChanged: (one: FiledReturn) => {
         const known = rates.get(one.period);
         if (known) return known;
-        const its = ratesChanged(fyo, one, vatBooks, ratesHad(filed.all, one));
+        const its = (moments ??= vndRateMoments(fyo)).then((x) =>
+          ratesChanged(fyo, one, vatBooks, ratesHad(filed.all, one), x)
+        );
         rates.set(one.period, its);
         return its;
       },
