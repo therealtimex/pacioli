@@ -60,6 +60,12 @@ const OTHERS: HouseholdWords = {
   vi: 'Hàng chưa có trên hóa đơn nào thì vẫn để trên phiếu nhập kho lập từ đơn mua hàng.',
   pl: 'Towar, którego nie ma jeszcze na żadnej fakturze, zostaje na przyjęciu z zamówienia.',
 };
+/** Two ways on one draft: `{bills}` are those of the second. */
+const APART: HouseholdWords = {
+  en: 'The goods of bill {bills} go on a new goods receipt from the order, by themselves. What follows is about that one.',
+  vi: 'Hàng của hóa đơn {bills} được ghi trên một phiếu nhập kho mới lập từ đơn mua hàng, riêng với hàng khác. Phần dưới đây nói về phiếu đó.',
+  pl: 'Towar z faktury {bills} trafia na nowe przyjęcie z zamówienia, osobno. To, co poniżej, dotyczy tego przyjęcia.',
+};
 const REBILL: HouseholdWords = {
   en: 'Some goods of bill {bills} came in before, so a goods receipt made from it could bring them in twice. Cancel nothing, and ask your accountant first, if a month or year of these documents or of the payment is closed, a tax return is filed for one, some of this VAT has been put right already, the goods receipts don’t have all that the bill has, or the bill has a discount. If a debit note is posted against this bill, or you’re unsure you can restore every payment and how it was split between bills, cancel nothing and ask your accountant first. Otherwise approve this goods receipt only for goods that are here and not recorded yet. Then have your agent cancel the bill, its payment first if there is one, and make one bill from each goods receipt, with the same date, invoice number and VAT, the later ones as part of the same VAT invoice. Only change the records in Pacioli. Restore the original payment against the replacement bills, with the same date, amount and account. Do not pay again. Then check that the bills come to the supplier’s invoice, and that what you owe is the same as before.',
   vi: 'Một phần hàng của hóa đơn {bills} đã nhập kho trước đó, nên phiếu nhập kho lập từ hóa đơn này có thể nhập trùng. Đừng hủy gì, và hãy hỏi kế toán trước, nếu một tháng hoặc năm của các chứng từ này hay của khoản thanh toán đã khóa sổ, đã nộp tờ khai thuế cho kỳ đó, một phần số thuế GTGT này đã được điều chỉnh, các phiếu nhập kho không có đủ hàng trên hóa đơn, hoặc hóa đơn có chiết khấu. Nếu đã ghi sổ chứng từ trả lại hàng mua cho hóa đơn này, hoặc bạn không chắc có thể ghi nhận lại từng khoản thanh toán và cách phân bổ cho từng hóa đơn, đừng hủy gì và hãy hỏi kế toán trước. Nếu không, chỉ duyệt phiếu nhập kho này cho hàng đã về và chưa được ghi nhận. Sau đó yêu cầu agent hủy hóa đơn (nếu đã có thanh toán thì hủy thanh toán trước), rồi lập một hóa đơn từ mỗi phiếu nhập kho, cùng ngày, số hóa đơn và thuế GTGT, các hóa đơn sau ghi là một phần của cùng hóa đơn GTGT. Chỉ sửa sổ trong Pacioli. Ghi nhận lại khoản đã thanh toán cho các hóa đơn lập lại, cùng ngày, số tiền và tài khoản. Đừng trả tiền lần nữa. Sau đó kiểm tra tổng các hóa đơn có khớp với hóa đơn của nhà cung cấp không, và số tiền bạn nợ có như trước không.',
@@ -152,6 +158,7 @@ export async function orderVatNote(
     found.filter((x) => x.way === way);
   const [receive, rebill, ask] = [its('receive'), its('rebill'), its('ask')];
   const isLater = receive.some((x) => x.isDraft);
+  const others = receive.length ? [...rebill, ...ask] : [];
   const all = ((doc.items ?? []) as Doc[]).reduce(
     (a, l) => a + Number(l.quantity ?? 0),
     0
@@ -182,6 +189,9 @@ export async function orderVatNote(
             ]),
           ]
         : []),
+      ...(others.length
+        ? [fillReturnWords(APART, { bills: named(others) })]
+        : []),
       ...(rebill.length
         ? [fillReturnWords(REBILL, { bills: named(rebill) })]
         : []),
@@ -195,6 +205,13 @@ export async function orderVatNote(
             )} with draft_receipt_from_invoice${
               isLater ? ', once the bill is posted' : ''
             }, with the same date and location. Change the quantities there to what came in (update_draft_stock_document). Goods that no bill has yet stay on a goods receipt from the order.`,
+          ]
+        : []),
+      ...(others.length
+        ? [
+            `The goods of ${named(
+              others
+            )} go on a new goods receipt from the order (draft_receipt_from_order with \`lines\`), by themselves. What follows is about that one.`,
           ]
         : []),
       ...(rebill.length
@@ -249,21 +266,24 @@ export async function orderVatLeft(
   if (!found || !its.length) return null;
   const { account, unnamed } = found;
   const listed = its.slice(0, options.limit);
-  const { from, notes, backs, short } = await cancelStops(fyo, listed);
+  const { from, billFrom, notes, backs } = await cancelStops(fyo, listed);
   /** What to do with it, where its bill can't be cancelled. */
   const instead = ({ receipt: { receipts, invoices } }: LeftAtOtherPrice) => {
     const noted = invoices.flatMap((name) => notes.get(name) ?? []);
     if (noted.length)
       return [fillReturnWords(NOTED, { notes: noted.join(', ') })];
-    const gone = [
-      ...invoices.flatMap((name) => backs.get(name) ?? []),
-      ...(short.get(receipts[0]) ?? []),
-    ];
-    if (gone.length)
-      return [fillReturnWords(SENT_BACK, { backs: gone.join(', ') })];
     const own = receipts.filter((name) =>
       invoices.includes(from.get(name) ?? '')
     );
+    // Goods of a receipt made from the bill can come from it again.
+    const gone = receipts
+      .filter(
+        (name) =>
+          !own.length || invoices.some((bill) => billFrom.get(bill) === name)
+      )
+      .flatMap((name) => backs.get(name) ?? []);
+    if (gone.length)
+      return [fillReturnWords(SENT_BACK, { backs: gone.join(', ') })];
     const others = receipts.filter((name) => !own.includes(name));
     return own.length && others.length
       ? [
@@ -303,10 +323,8 @@ export async function orderVatLeft(
 }
 
 /**
- * The bills that goods receipts were made from, bills' debit notes, and what
- * went back from the goods receipts that bills were made from. `short`: what
- * went back of others, by the first receipt, where they have less than the bills
- * since: bills made again from them wouldn't have all of it.
+ * The bills that goods receipts were made from, the goods receipts that bills
+ * were made from, bills' debit notes, and by goods receipt what went back.
  */
 async function cancelStops(fyo: Fyo, its: LeftAtOtherPrice[]) {
   const { PurchaseReceipt, PurchaseInvoice } = ModelNameEnum;
@@ -333,42 +351,14 @@ async function cancelStops(fyo: Fyo, its: LeftAtOtherPrice[]) {
     return out;
   };
   const sent = by(await read(PurchaseReceipt, 'returnAgainst', receipts));
-  const unitsOf = async (schemaName: string, names: string[]) => {
-    const out = new Map<string, number>();
-    for (const l of (await fyo.db.getAllRaw(`${schemaName}Item`, {
-      fields: ['item', 'quantity'],
-      filters: { parent: ['in', names] },
-    })) as Record<string, unknown>[]) {
-      const item = String(l.item);
-      out.set(item, (out.get(item) ?? 0) + Number(l.quantity ?? 0));
-    }
-    return out;
-  };
-  const short = new Map<string, string[]>();
-  for (const { receipt: x } of its) {
-    const gone = x.receipts.flatMap((name) => sent.get(name) ?? []);
-    const isOwn = [...made, ...bills].some(
-      (d) =>
-        [...x.receipts, ...x.invoices].includes(String(d.name)) &&
-        [...x.receipts, ...x.invoices].includes(String(d.backReference))
-    );
-    if (!gone.length || isOwn) continue;
-    const here = await unitsOf(PurchaseReceipt, [...x.receipts, ...gone]);
-    const billed = await unitsOf(PurchaseInvoice, x.invoices);
-    if ([...billed].some(([item, n]) => n - (here.get(item) ?? 0) > 1e-6))
-      short.set(x.receipts[0], gone);
-  }
   return {
-    short,
     from: new Map(
       made.map((r) => [String(r.name), String(r.backReference ?? '')])
     ),
     notes: by(await read(PurchaseInvoice, 'returnAgainst', invoices)),
-    backs: new Map(
-      bills.map((b) => [
-        String(b.name),
-        sent.get(String(b.backReference ?? '')) ?? [],
-      ])
+    billFrom: new Map(
+      bills.map((b) => [String(b.name), String(b.backReference ?? '')])
     ),
+    backs: sent,
   };
 }

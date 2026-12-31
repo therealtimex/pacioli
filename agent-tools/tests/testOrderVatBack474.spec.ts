@@ -350,15 +350,74 @@ test('goods of a receipt from the order went back: no bill made again from it', 
   const { words, vat } = await h.seen();
   t.deepEqual(vat, [-20000]);
   t.match(words[0], new RegExp(`went back \\(${back}\\)\\. Cancel nothing`));
-  // With enough left for the bill, it can be made again from it.
+  // The accountant decides also with enough left for the bill (known limits).
   const c = await company('household', 'MovingAverage');
   const y = await c.ordered(6);
   const its = await c.write('draft_invoice_from_order', y.its(3));
   await (await c.fyo.doc.getDoc(PI, its.draft.name)).submit();
-  await c.back(await y.receive(6), 2);
+  const gone = await c.back(await y.receive(6), 2);
   const { words: other } = await c.seen();
   t.equal(other.length, 1);
-  t.notOk(/went back/.test(other[0]), 'the list says how');
+  t.match(other[0], new RegExp(`went back \\(${gone}\\)\\. Cancel nothing`));
+
+  // And on the draft: the bill isn't to be made again.
+  const d = await company('household', 'MovingAverage');
+  const z = await d.ordered(6);
+  const all = await d.write('draft_invoice_from_order', z.its(6));
+  await (await d.fyo.doc.getDoc(PI, all.draft.name)).submit();
+  const some = await z.receive(4);
+  const ways = async () =>
+    (await z.drafted(1)).orderVat.goods.map((g: Any) => [g.units, g.way]);
+  t.deepEqual(await ways(), [[1, 'rebill']]);
+  await d.back(some, 1);
+  t.deepEqual(await ways(), [[1, 'ask']]);
+  await closeAll();
+  t.end();
+});
+
+test('goods of two bills on one draft, each its own way', async (t) => {
+  const h = await company('household', 'MovingAverage');
+  const x = await h.ordered(10);
+  const bill = async (units: number) => {
+    const { draft } = await h.write('draft_invoice_from_order', x.its(units));
+    await (await h.fyo.doc.getDoc(PI, draft.name)).submit();
+    return draft.name;
+  };
+  const [a, b] = [await bill(6), await bill(4)];
+  await x.receive(3);
+  const { orderVat } = await x.drafted(7);
+  t.deepEqual(
+    orderVat.goods.map((g: Any) => [g.bill, g.units, g.way]),
+    [
+      [a, 3, 'rebill'],
+      [b, 4, 'receive'],
+    ]
+  );
+  const order = (text: string, parts: string[]) =>
+    parts.map((p) => text.indexOf(p));
+  // First b's own goods receipt, then where a's go, then what holds for that.
+  const { next, words } = orderVat;
+  for (const at of [
+    order(next, [
+      `make it from ${b}`,
+      `The goods of ${a} go on`,
+      `of ${a} came`,
+    ]),
+    order(words.en, [`bill ${b}`, `goods of bill ${a} go`, `bill ${a} came`]),
+  ])
+    t.ok(at[1] > 0 && at[1] < at[2], `where they go, before how: ${at}`);
+  t.ok(next.indexOf(`make it from ${b}`) < next.indexOf(`goods of ${a} go`));
+  for (const lang of ['en', 'vi', 'pl'])
+    t.notOk(/[{}]/.test(words[lang]), `${lang}: filled in`);
+
+  // One way only: nothing of another goods receipt.
+  const c = await company('household', 'MovingAverage');
+  const y = await c.ordered(6);
+  const { draft } = await c.write('draft_invoice_from_order', y.its(6));
+  await (await c.fyo.doc.getDoc(PI, draft.name)).submit();
+  await y.receive(3);
+  const one = (await y.drafted(3)).orderVat;
+  t.notOk(/by themselves/.test(one.next + one.words.en));
   await closeAll();
   t.end();
 });
