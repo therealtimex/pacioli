@@ -177,13 +177,25 @@ test('issue 440: at Month end other sales fold too, with the year end in sight',
 
 test('issue 480: the stop comes first, the steps come last', (t) => {
   const STOP = { en: 'Don’t cancel', vi: 'Đừng hủy', pl: 'Niczego nie' };
+  const CREDIT = {
+    en: 'If the supplier hasn’t credited all those units',
+    vi: 'Nếu nhà cung cấp chưa điều chỉnh giảm',
+    pl: 'Jeśli dostawca nie objął korektą',
+  };
+  const NEVER = {
+    en: 'only for units the supplier never billed.',
+    vi: 'chỉ áp dụng cho hàng chưa từng có hóa đơn.',
+    pl: 'którego dostawca nigdy nie zafakturował.',
+  };
   for (const lang of LANGS) {
     const stop = MADE_STAYS.stop[lang].split('\n');
     const route = MADE_STAYS.route[lang].split('\n');
-    t.deepEqual([stop.length, route.length], [4, 4], lang);
+    t.deepEqual([stop.length, route.length], [4, 5], lang);
     t.deepEqual(stop.slice(1), route.slice(0, 3), 'the same cautions');
     t.ok(stop[0].startsWith(STOP[lang]), stop[0].slice(0, 40));
-    t.ok(route[3].includes('{return}'), 'the goods return to cancel');
+    t.ok(route[3].includes(CREDIT[lang]), 'the credit before the steps');
+    t.ok(route[3].endsWith(NEVER[lang]), 'and what they are for');
+    t.ok(route[4].includes('{return}'), 'the goods return to cancel');
   }
   t.end();
 });

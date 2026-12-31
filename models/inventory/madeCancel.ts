@@ -146,6 +146,8 @@ export async function assertMadeCancel(doc: Doc): Promise<void> {
     [
       why,
       "If you've filed a tax return for any affected period or already made a correction, ask your accountant before cancelling anything.",
+      // Billed goods can be sent back again only for a debit note.
+      "Before cancelling anything, check which units sent back to the supplier were billed and whether the supplier credited all of those units. To record the return of billed units again, you'll need a debit note covering them. If any credit is missing or you're unsure, cancel nothing and ask your accountant. If you can't confirm that you can re-enter each return as shown, cancel nothing and ask your accountant first.",
       `Otherwise, first cancel ${steps
         .map(named)
         .join(', then ')}. Then cancel ${name}.`,

@@ -440,9 +440,21 @@ const MADE_STOP: Words = {
   vi: 'Đừng hủy chứng từ nào. Hãy nhờ kế toán kiểm tra các chứng từ nêu trên, giá vốn hàng đã bán và chi phí của hàng đã sử dụng.',
   pl: 'Niczego nie anuluj. Poproś księgowego o sprawdzenie wymienionych dokumentów oraz kosztu sprzedanych lub zużytych wyrobów.',
 };
+/** Billed goods can be sent back again only for a debit note. */
+const MADE_CREDIT: Words = {
+  en: 'Check which units on goods return {return} the supplier billed. To enter the return again, you’ll need a debit note for the billed units. If the supplier hasn’t credited all those units or you’re unsure, don’t cancel the return. Ask your accountant first.',
+  vi: 'Hãy kiểm tra xem nhà cung cấp đã lập hóa đơn cho phần hàng nào trên phiếu trả hàng {return}. Để lập lại phiếu, bạn cần chứng từ trả lại hàng mua cho phần hàng đã có hóa đơn. Nếu nhà cung cấp chưa điều chỉnh giảm cho toàn bộ phần hàng đó hoặc bạn chưa chắc chắn, đừng hủy phiếu. Hãy hỏi kế toán trước.',
+  pl: 'Sprawdź, które sztuki ze zwrotu {return} dostawca ujął na fakturze. Do ponownego wprowadzenia zwrotu potrzebna będzie faktura korygująca za te sztuki. Jeśli dostawca nie objął korektą wszystkich tych sztuk lub masz wątpliwości, nie anuluj zwrotu. Najpierw zapytaj księgowego.',
+};
+/** Also with a debit note: against the receipt alone they can't go again. */
+const MADE_BILLED: Words = {
+  en: 'If the supplier billed any of those units, stop here and ask your accountant before cancelling anything, even if a debit note already covers them. The steps below are only for units the supplier never billed.',
+  vi: 'Nếu nhà cung cấp đã lập hóa đơn cho bất kỳ phần hàng nào trong số đó, hãy dừng lại và hỏi kế toán trước khi hủy bất cứ chứng từ nào, kể cả khi đã có chứng từ trả lại hàng mua cho phần hàng đó. Các bước dưới đây chỉ áp dụng cho hàng chưa từng có hóa đơn.',
+  pl: 'Jeśli dostawca zafakturował choć część tego towaru, zatrzymaj się i zapytaj księgowego przed anulowaniem jakiegokolwiek dokumentu, nawet jeśli jest już do niego faktura korygująca. Poniższe kroki dotyczą tylko towaru, którego dostawca nigdy nie zafakturował.',
+};
 const MADE_ROUTE: Words = {
   en: 'If none of these apply, have your agent cancel only goods return {return} and re-enter it once against the same receipt, using the original date, lines, quantities and prices. Leave any existing debit note in place. Then check both stock values again.',
-  vi: 'Nếu không thuộc trường hợp nào ở trên, hãy nhờ agent chỉ hủy phiếu trả hàng cho nhà cung cấp {return}, rồi lập lại phiếu đó đúng một lần từ cùng phiếu nhập kho, giữ nguyên ngày, các dòng hàng, số lượng và đơn giá. Giữ nguyên chứng từ điều chỉnh giảm của nhà cung cấp nếu có. Sau đó kiểm tra lại giá trị tồn kho của cả thành phẩm và nguyên vật liệu.',
+  vi: 'Nếu không thuộc trường hợp nào ở trên, hãy nhờ agent chỉ hủy phiếu trả hàng cho nhà cung cấp {return}, rồi lập lại phiếu đó đúng một lần từ cùng phiếu nhập kho, giữ nguyên ngày, các dòng hàng, số lượng và đơn giá. Giữ nguyên chứng từ trả lại hàng mua nếu có. Sau đó kiểm tra lại giá trị tồn kho của cả thành phẩm và nguyên vật liệu.',
   pl: 'Jeśli żaden z tych przypadków nie zachodzi, poproś agenta, aby anulował tylko zwrot do dostawcy {return} i wprowadził go ponownie jeden raz na podstawie tego samego dokumentu przyjęcia, zachowując pierwotną datę, pozycje, ilości i ceny. Pozostaw ewentualną korektę faktury zakupu bez zmian. Następnie sprawdź ponownie wartość zapasów materiału i wyrobów gotowych.',
 };
 const MADE_CARE = [[MADE_NOT_SO], [MADE_ASK], [MADE_ALREADY]];
@@ -452,5 +464,5 @@ const MADE_CARE = [[MADE_NOT_SO], [MADE_ASK], [MADE_ALREADY]];
  */
 export const MADE_STAYS = {
   stop: paragraphs([MADE_STOP], ...MADE_CARE),
-  route: paragraphs(...MADE_CARE, [MADE_ROUTE]),
+  route: paragraphs(...MADE_CARE, [MADE_CREDIT, MADE_BILLED], [MADE_ROUTE]),
 };

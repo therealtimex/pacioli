@@ -67,7 +67,8 @@ const showMade = (end: keyof typeof MADE_STAYS, items = ['Bàn gỗ mẫu']) => 
     s
       .replace('{movement}', 'SMOV-1001')
       .replace('{documents}', i ? 'PREC-1004, PREC-1005' : 'PREC-1004')
-      .replace('{return}', 'PREC-1004')
+      .split('{return}')
+      .join('PREC-1004')
       .split('{finished}')
       .join(item)
       .split('{material}')

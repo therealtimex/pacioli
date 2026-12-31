@@ -471,6 +471,15 @@ test('480: Month end names what a cancelled production left', async (t) => {
         said.words.en.includes(`cancel only goods return ${back.name!}`),
         'the way out'
       );
+      for (const lang of ['en', 'vi', 'pl'] as const) {
+        const words = said.words[lang].split('\n');
+        t.equal(
+          words.filter((w: string) => w.includes(back.name!)).length,
+          2,
+          `${lang}: the credit of this return, then the way out`
+        );
+        t.notOk(said.words[lang].includes('{'), `${lang}: filled in`);
+      }
       t.notOk(
         JSON.stringify(stockOffValue ?? {}).includes(c.made),
         'not the advice on a value without goods'
@@ -707,6 +716,12 @@ test('480: goods that went out between the production and the return', async (t)
         `${label}: ${isHeld ? 'names what went out' : 'has steps'}`
       );
       t.equal(why.includes('first cancel'), !isHeld, `${label}: steps`);
+      const check = why.indexOf('confirm that you can re-enter each return');
+      if (!isHeld)
+        t.ok(
+          check > 0 && check < why.indexOf('first cancel'),
+          `${label}: the credit before them`
+        );
       // Month end, once it was cancelled as before.
       const rows = (
         (await fyo.db.getAllRaw('StockLedgerEntry', {
