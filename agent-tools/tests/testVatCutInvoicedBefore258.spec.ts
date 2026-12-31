@@ -138,7 +138,7 @@ test('sold by an order: the January shipment names the sale and its lines', asyn
   );
   t.match(
     said?.message ?? '',
-    /^SHPM-\d+ is posted\. SINV-\d+ was posted before: it is dated 31\/12\/2026 and charges 8% VAT on line 2, Tủ\. These goods left on 04\/01\/2027, after that rate ended on 31\/12\/2026 \(.+\)\. What normally counts for goods is the day the buyer takes ownership or gets the right to use them \(Decree 254\/2026\/NĐ-CP, Article 9\(1\)\); no accountant has confirmed that for us yet\. So 10% may apply to the part transferred after 31\/12\/2026, unless the rate is extended\. Tell the Human: their accountant has to check the transfer date, any invoice already issued and any return already filed before anything is changed\. An invoice that the customer has already must be corrected itself: .* If the company pays VAT on its revenue, /
+    /^SHPM-\d+ is posted\. SINV-\d+ was posted before: it is dated 31\/12\/2026 and charges 8% VAT on line 2, Tủ\. These goods left on 04\/01\/2027, after that rate ended on 31\/12\/2026 \(.+\)\. What normally counts for goods is the day the buyer takes ownership or gets the right to use them \(Decree 254\/2026\/NĐ-CP, Article 9\(1\)\); no accountant has confirmed that for us yet\. So 10% may apply to the part transferred after 31\/12\/2026, unless the rate is extended\. Tell the Human: their accountant has to check the transfer date, any invoice already issued and any return already filed before anything is changed\. If an invoice that the customer has already is confirmed to be wrong, it must be corrected itself: .* If the company pays VAT on its revenue, /
   );
   t.deepEqual(
     (await ships(own, JAN))?.invoices,

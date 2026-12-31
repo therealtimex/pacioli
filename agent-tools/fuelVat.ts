@@ -330,17 +330,17 @@ function doWords(l: Reading, isIssued: boolean, before: string | null): Words {
     };
   if (l.delivered === 'part')
     return {
-      en: `If it is fuel, don’t approve it: ask your agent for one invoice from each shipment, first for what left by ${last} (VAT-KKKNT-OUT), and only after that is posted for the rest at 10%. ${other.en}`,
-      vi: `Nếu là xăng dầu, đừng duyệt: hãy bảo agent của bạn lập một hóa đơn từ mỗi phiếu giao hàng, trước hết cho phần đã xuất đến hết ngày ${last} (VAT-KKKNT-OUT), sau khi hóa đơn đó đã ghi sổ mới lập cho phần còn lại với thuế 10%. ${other.vi}`,
-      pl: `Jeśli to paliwo, nie zatwierdzaj: poproś agenta o jedną fakturę z każdego wydania, najpierw na to, co wydano najpóźniej ${last} (VAT-KKKNT-OUT), a dopiero po jej zaksięgowaniu na resztę z 10%. ${other.pl}`,
+      en: `If it is fuel, don’t approve it. Ask your accountant first. If they agree, have your agent make one invoice from each shipment, first for what left by ${last} (VAT-KKKNT-OUT), and only after that is posted for the rest at 10%. ${other.en}`,
+      vi: `Nếu là xăng dầu, đừng duyệt. Hãy hỏi kế toán trước. Nếu kế toán đồng ý, hãy bảo agent của bạn lập một hóa đơn từ mỗi phiếu giao hàng, trước hết cho phần đã xuất đến hết ngày ${last} (VAT-KKKNT-OUT), sau khi hóa đơn đó đã ghi sổ mới lập cho phần còn lại với thuế 10%. ${other.vi}`,
+      pl: `Jeśli to paliwo, nie zatwierdzaj. Najpierw zapytaj księgowego. Jeśli się zgodzi, poproś agenta o jedną fakturę z każdego wydania, najpierw na to, co wydano najpóźniej ${last} (VAT-KKKNT-OUT), a dopiero po jej zaksięgowaniu na resztę z 10%. ${other.pl}`,
     };
   const hasVat =
     l.tax !== null && l.tax !== NOT_DECLARED && l.tax !== NOT_SUBJECT;
   if (hasVat)
     return {
-      en: `If it is fuel, don’t approve it: the customer would pay VAT that isn’t due. Ask your agent to give this line VAT-KKKNT-OUT. If it isn’t fuel, leave it as it is. An invoice made after the delivery can be fined as late.`,
-      vi: `Nếu là xăng dầu, đừng duyệt: khách sẽ phải trả khoản thuế GTGT không phải nộp. Hãy bảo agent của bạn đặt VAT-KKKNT-OUT cho dòng này. Nếu không phải xăng dầu, hãy giữ nguyên. Hóa đơn lập sau khi giao hàng có thể bị phạt vì lập muộn.`,
-      pl: `Jeśli to paliwo, nie zatwierdzaj: klient zapłaciłby nienależny VAT. Poproś agenta, żeby dał temu wierszowi VAT-KKKNT-OUT. Jeśli to nie paliwo, zostaw bez zmian. Za fakturę wystawioną po dostawie może grozić kara.`,
+      en: `If it is fuel, don’t approve it yet: the customer may pay VAT that isn’t due. Ask your accountant first. If they agree, have your agent give this line VAT-KKKNT-OUT. If it isn’t fuel, leave it as it is. An invoice made after the delivery can be fined as late.`,
+      vi: `Nếu là xăng dầu, đừng duyệt vội: khách có thể phải trả khoản thuế GTGT không phải nộp. Hãy hỏi kế toán trước. Nếu kế toán đồng ý, hãy bảo agent của bạn đặt VAT-KKKNT-OUT cho dòng này. Nếu không phải xăng dầu, hãy giữ nguyên. Hóa đơn lập sau khi giao hàng có thể bị phạt vì lập muộn.`,
+      pl: `Jeśli to paliwo, jeszcze nie zatwierdzaj: klient może zapłacić nienależny VAT. Najpierw zapytaj księgowego. Jeśli się zgodzi, poproś agenta, żeby dał temu wierszowi VAT-KKKNT-OUT. Jeśli to nie paliwo, zostaw bez zmian. Za fakturę wystawioną po dostawie może grozić kara.`,
     };
   if (l.of === 'shipment')
     return {
@@ -366,9 +366,9 @@ function aboutWords(vatUnknown: boolean): Words {
       }
     : { en: '', vi: '', pl: '' };
   return {
-    en: `Pacioli can’t tell: is any of this petrol, diesel, kerosene, fuel oil or aviation fuel? What normally counts is the day the buyer takes ownership or gets the right to use it, usually the day of delivery. Fuel delivered by ${last} has no VAT declared (${basis}), also when it is invoiced later. Fuel delivered after that day normally has 10%, unless a new resolution says otherwise.${unless.en}`,
-    vi: `Pacioli không biết được: ở đây có xăng, dầu diesel, dầu hỏa, dầu mazut hoặc nhiên liệu bay không? Thông thường, ngày được tính là ngày bên mua nhận quyền sở hữu hoặc quyền sử dụng hàng hóa, thường là ngày giao hàng. Xăng dầu giao đến hết ngày ${last} không phải kê khai, tính nộp thuế GTGT (${basis}), kể cả khi lập hóa đơn sau đó. Xăng dầu giao sau ngày đó thông thường chịu thuế 10%, trừ khi có nghị quyết mới.${unless.vi}`,
-    pl: `Pacioli tego nie wie: czy jest tu benzyna, olej napędowy, nafta, olej opałowy lub paliwo lotnicze? Zwykle liczy się dzień, w którym nabywca uzyskuje własność towaru lub prawo do korzystania z niego, na ogół dzień dostawy. Od paliwa dostarczonego do ${last} nie deklaruje się VAT (${basis}), także gdy faktura jest późniejsza. Paliwo dostarczone po tym dniu ma zwykle 10%, chyba że nowa uchwała stanowi inaczej.${unless.pl}`,
+    en: `Pacioli can’t tell: is any of this petrol, diesel, kerosene, fuel oil or aviation fuel? Check when the buyer took ownership or got the right to use it, usually at handover; at a fuel station, the end of each sale. Through ${last} the usual treatment is “not declared” (${basis}). After that day it is normally 10%, unless a new resolution says otherwise. If transfer and invoicing fall on opposite sides of that day, ask your accountant first.${unless.en}`,
+    vi: `Pacioli không biết được: ở đây có xăng, dầu diesel, dầu hỏa, dầu mazut hoặc nhiên liệu bay không? Hãy kiểm tra khi nào bên mua nhận quyền sở hữu hoặc quyền sử dụng, thường là lúc giao hàng; ở cửa hàng bán lẻ xăng dầu là khi kết thúc từng lần bán. Đến hết ngày ${last}, thông thường là “không phải kê khai, tính nộp” (${basis}). Sau ngày đó thông thường là 10%, trừ khi có nghị quyết mới. Nếu ngày chuyển giao và ngày lập hóa đơn nằm ở hai phía của ngày này, hãy hỏi kế toán trước.${unless.vi}`,
+    pl: `Pacioli tego nie wie: czy jest tu benzyna, olej napędowy, nafta, olej opałowy lub paliwo lotnicze? Sprawdź, kiedy nabywca uzyskał własność lub prawo do korzystania z niego, zwykle przy wydaniu; na stacji paliw liczy się koniec każdej sprzedaży. Do ${last} zwykle nie deklaruje się VAT (${basis}). Po tym dniu stawka to zwykle 10%, chyba że nowa uchwała stanowi inaczej. Jeśli przekazanie i faktura wypadają po dwóch stronach tego dnia, najpierw zapytaj księgowego.${unless.pl}`,
   };
 }
 
@@ -570,7 +570,7 @@ export async function assertNotDeclaredStated(
       field: 'lineTaxes',
       message: `line ${l.line}, ${
         l.item
-      }: ${copied} on ${NOT_DECLARED}, no VAT declared, but the item is on ${ten} now. No VAT is declared on fuel delivered by ${through} (${basis}), and the day of delivery normally counts, not the invoice's. Name the tax in lineTaxes { line: ${
+      }: ${copied} on ${NOT_DECLARED}, no VAT declared, but the item is on ${ten} now. No VAT is declared on fuel delivered by ${through} (${basis}), and the day of delivery normally counts; if the invoice is on the other side of that day, their accountant comes first. Name the tax in lineTaxes { line: ${
         l.line
       }, tax }: ${day}. For goods that aren't fuel and have no VAT declared, give "${NOT_DECLARED}". With VAT the customer pays it on top of the price agreed: tell the Human.${
         i === old.length - 1 ? ' Nothing was saved.' : ''
