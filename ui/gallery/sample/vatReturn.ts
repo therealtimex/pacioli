@@ -777,9 +777,9 @@ export const VAT_RETURN_IMPORTS: VatReturn = {
           { bill: 'PINV-1031' }
         ),
         customs({
-          en: 'To correct a bill, cancel it and enter it again without that tax. If the bill is paid, or its month is closed or filed, ask your accountant first.',
-          vi: 'Để sửa hóa đơn, hãy hủy và nhập lại không có mẫu thuế đó. Nếu hóa đơn đã thanh toán, hoặc tháng của hóa đơn đã khóa sổ hay đã nộp tờ khai, hãy hỏi kế toán trước.',
-          pl: 'Aby poprawić fakturę, anuluj ją i wprowadź ponownie bez tego podatku. Jeśli faktura jest zapłacona albo jej miesiąc zamknięto lub rozliczono, najpierw zapytaj księgowego.',
+          en: 'Have any goods on this bill been sold or used since it was posted? If so, ask your accountant before cancelling it. To correct a bill, cancel it and enter it again without that tax. If the bill is paid, or its month is closed or filed, ask your accountant first.',
+          vi: 'Từ khi ghi sổ hóa đơn này, bạn đã bán hoặc sử dụng phần nào của số hàng trên hóa đơn chưa? Nếu có, hãy hỏi kế toán trước khi hủy hóa đơn. Để sửa hóa đơn, hãy hủy và nhập lại không có mẫu thuế đó. Nếu hóa đơn đã thanh toán, hoặc tháng của hóa đơn đã khóa sổ hay đã nộp tờ khai, hãy hỏi kế toán trước.',
+          pl: 'Czy od zaksięgowania tej faktury sprzedano lub zużyto choć część towarów z tej faktury? Jeśli tak, przed jej anulowaniem zapytaj księgowego. Aby poprawić fakturę, anuluj ją i wprowadź ponownie bez tego podatku. Jeśli faktura jest zapłacona albo jej miesiąc zamknięto lub rozliczono, najpierw zapytaj księgowego.',
         }),
         customs({
           en: 'Then book the VAT with an entry: debit 1331, credit 33312.',

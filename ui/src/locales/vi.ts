@@ -1659,9 +1659,9 @@ export default language({
       'Tài khoản 133 còn có thuế GTGT của thời gian trước ngày {date}, nên số dư không cho biết khoản nào đã được chuyển. Hãy tìm các bút toán chưa liên kết với chứng từ mua để không chuyển hai lần.',
     'purchaseVat.steps': 'Cách xử lý',
     'purchaseVat.askFirst':
-      'Trước hết, ba câu hỏi: đã nộp tờ khai thuế GTGT của tháng hoặc quý đó chưa? Tháng đó đã khóa sổ chưa? Đã nộp quyết toán thuế thu nhập của năm đó chưa? Nếu có một câu trả lời là “rồi”, kế toán quyết định và không hủy chứng từ nào.',
+      'Trước hết, bốn câu hỏi: đã nộp tờ khai thuế GTGT của tháng hoặc quý đó chưa? Tháng đó đã khóa sổ chưa? Đã nộp quyết toán thuế thu nhập của năm đó chưa? Từ khi ghi sổ hóa đơn này, bạn đã bán hoặc sử dụng phần nào của số hàng trên hóa đơn chưa? Nếu có một câu trả lời là “rồi”, kế toán quyết định và không hủy chứng từ nào.',
     'purchaseVat.again':
-      'Nếu cả ba đều chưa: hủy hóa đơn (hủy thanh toán và chứng từ trả lại hàng mua trước; phiếu nhập kho giữ nguyên), rồi ghi lại đúng như hóa đơn của nhà cung cấp, với ngày của nó. Thuế GTGT khi đó vào chi phí hoặc giá gốc.',
+      'Nếu cả bốn đều chưa: hủy hóa đơn (hủy thanh toán và chứng từ trả lại hàng mua trước; phiếu nhập kho giữ nguyên), rồi ghi lại đúng như hóa đơn của nhà cung cấp, với ngày của nó. Thuế GTGT khi đó vào chi phí hoặc giá gốc.',
     'purchaseVat.entry':
       'Trường hợp còn lại, kế toán ghi một bút toán vào tháng chưa khóa sổ: ghi Có 1331 và liên kết với chứng từ mua. Chứng từ đó sẽ ra khỏi danh sách.',
     'purchaseVat.earlierYear':
@@ -1683,12 +1683,12 @@ export default language({
     'purchaseVat.toDeduct':
       'Thuế GTGT cần chuyển ra khỏi chi phí',
     'purchaseVat.deductAgain':
-      'Các hóa đơn này được ghi khi đang lưu phương pháp khác. Nếu cả ba đều chưa: hủy từng hóa đơn rồi ghi lại. Thuế GTGT khi đó vào tài khoản 133. Trường hợp còn lại, kế toán quyết định thuế này còn được khấu trừ hay không và ghi một bút toán vào tháng chưa khóa sổ: ghi Nợ 1331 và liên kết với chứng từ mua. Chứng từ đó sẽ ra khỏi danh sách.',
+      'Các hóa đơn này được ghi khi đang lưu phương pháp khác. Nếu cả bốn đều chưa: hủy từng hóa đơn rồi ghi lại. Thuế GTGT khi đó vào tài khoản 133. Trường hợp còn lại, kế toán quyết định thuế này còn được khấu trừ hay không và ghi một bút toán vào tháng chưa khóa sổ: ghi Nợ 1331 và liên kết với chứng từ mua. Chứng từ đó sẽ ra khỏi danh sách.',
     'purchaseVat.tooMuch': 'đã chuyển thừa',
     'purchaseVat.debitBack':
-      'Với bút toán ghi “đã chuyển thừa”: bút toán đã chuyển nhiều hơn số thuế nay cần chuyển của các chứng từ mua liên kết, ví dụ vì đã trả lại hàng. Trước hết, hãy xem bút toán có chuyển cả thuế của chứng từ mua chưa liên kết không. Nếu có, chưa thay đổi gì, kể cả với chứng từ mua đó, và báo kế toán: cần liên kết cả hai chứng từ. Nếu không, và cả ba câu trả lời cho tháng của bút toán đều là “chưa”, hủy bút toán, rồi ghi lại nếu vẫn còn thuế cần chuyển. Trường hợp còn lại, kế toán ghi bút toán ngược lại vào tháng chưa khóa sổ, theo đúng số tiền hiển thị và trên tài khoản mà bút toán đó đã dùng: ghi Nợ 1331 và liên kết với bút toán đó. Khi đó, bút toán không còn trong danh sách. Hàng đã xuất kho rồi nhập lại theo giá có thuế không có trong danh sách này. Nếu phương pháp tính thuế GTGT hoặc nhóm thuế đã được sửa lại sau đó, hãy báo kế toán về số hàng này.',
+      'Với bút toán ghi “đã chuyển thừa”: bút toán đã chuyển nhiều hơn số thuế nay cần chuyển của các chứng từ mua liên kết, ví dụ vì đã trả lại hàng. Trước hết, hãy xem bút toán có chuyển cả thuế của chứng từ mua chưa liên kết không. Nếu có, chưa thay đổi gì, kể cả với chứng từ mua đó, và báo kế toán: cần liên kết cả hai chứng từ. Nếu không, và cả ba câu trả lời đầu tiên cho tháng của bút toán đều là “chưa”, hủy bút toán, rồi ghi lại nếu vẫn còn thuế cần chuyển. Trường hợp còn lại, kế toán ghi bút toán ngược lại vào tháng chưa khóa sổ, theo đúng số tiền hiển thị và trên tài khoản mà bút toán đó đã dùng: ghi Nợ 1331 và liên kết với bút toán đó. Khi đó, bút toán không còn trong danh sách. Hàng đã xuất kho rồi nhập lại theo giá có thuế không có trong danh sách này. Nếu phương pháp tính thuế GTGT hoặc nhóm thuế đã được sửa lại sau đó, hãy báo kế toán về số hàng này.',
     'purchaseVat.creditBack':
-      'Với bút toán ghi “đã chuyển thừa”: bút toán đã chuyển nhiều hơn số thuế nay cần chuyển của các chứng từ mua liên kết, ví dụ vì đã trả lại hàng. Trước hết, hãy xem bút toán có chuyển cả thuế của chứng từ mua chưa liên kết không. Nếu có, chưa thay đổi gì, kể cả với chứng từ mua đó, và báo kế toán: cần liên kết cả hai chứng từ. Nếu không, và cả ba câu trả lời cho tháng của bút toán đều là “chưa”, hủy bút toán, rồi ghi lại nếu vẫn còn thuế cần chuyển. Trường hợp còn lại, kế toán ghi bút toán ngược lại vào tháng chưa khóa sổ, theo đúng số tiền hiển thị và trên tài khoản mà bút toán đó đã dùng: ghi Có 1331 và liên kết với bút toán đó. Khi đó, bút toán không còn trong danh sách.',
+      'Với bút toán ghi “đã chuyển thừa”: bút toán đã chuyển nhiều hơn số thuế nay cần chuyển của các chứng từ mua liên kết, ví dụ vì đã trả lại hàng. Trước hết, hãy xem bút toán có chuyển cả thuế của chứng từ mua chưa liên kết không. Nếu có, chưa thay đổi gì, kể cả với chứng từ mua đó, và báo kế toán: cần liên kết cả hai chứng từ. Nếu không, và cả ba câu trả lời đầu tiên cho tháng của bút toán đều là “chưa”, hủy bút toán, rồi ghi lại nếu vẫn còn thuế cần chuyển. Trường hợp còn lại, kế toán ghi bút toán ngược lại vào tháng chưa khóa sổ, theo đúng số tiền hiển thị và trên tài khoản mà bút toán đó đã dùng: ghi Có 1331 và liên kết với bút toán đó. Khi đó, bút toán không còn trong danh sách.',
     'purchaseVat.document': 'Chứng từ',
     'purchaseVat.date': 'Ngày',
     'purchaseVat.supplier': 'Nhà cung cấp',
@@ -4111,7 +4111,7 @@ export default language({
     'vatReturn.formula.positive': 'ghi số dương',
     'vatReturn.notOver': 'Kỳ này kết thúc ngày {date}; số liệu còn có thể thay đổi.',
     'vatReturn.issue.BILLS_ON_SALES_VAT':
-      'Các hóa đơn mua này ghi thuế GTGT đầu vào sang {account}, nên chỉ tiêu [24] và [25] thiếu {vat}, còn chỉ tiêu [23] thừa {vat}. Nếu chưa nộp tờ khai này, hãy hủy từng hóa đơn và ghi lại với mẫu thuế mua vào. Hóa đơn nào đã thanh toán thì hủy các khoản thanh toán trước và ghi lại sau. Nếu đã nộp tờ khai hoặc đã khóa kỳ, hãy hỏi kế toán trước khi thay đổi.',
+      'Các hóa đơn mua này ghi thuế GTGT đầu vào sang {account}, nên chỉ tiêu [24] và [25] thiếu {vat}, còn chỉ tiêu [23] thừa {vat}. Từ khi ghi sổ từng hóa đơn này, bạn đã bán hoặc sử dụng phần nào của số hàng trên hóa đơn đó chưa? Nếu có, hãy hỏi kế toán trước khi hủy hóa đơn đó. Nếu chưa, và chưa nộp tờ khai này, hãy hủy từng hóa đơn và ghi lại với mẫu thuế mua vào. Hóa đơn nào đã thanh toán thì hủy các khoản thanh toán trước và ghi lại sau. Nếu đã nộp tờ khai hoặc đã khóa kỳ, hãy hỏi kế toán trước khi thay đổi.',
     'vatReturn.issue.BILLS_ON_SALES_VAT.notes':
       'Các chứng từ trả lại hàng mua này ghi thuế GTGT đầu vào sang {account}, nên chỉ tiêu [24] và [25] thừa {vat}, còn chỉ tiêu [23] thiếu {vat}. Chúng trả lại hàng của hóa đơn kỳ khác có cùng mẫu thuế, nên hãy hỏi kế toán trước khi thay đổi.',
     'vatReturn.issue.BILLS_VAT_HELD':

@@ -14,9 +14,9 @@ import { vatMethodSettings } from '../vatMethod';
 import { csvLine } from './vnReports';
 
 const ASK_FIRST =
-  "Ask the owner first: was the VAT return of its month or quarter filed? Is the month closed? Is that year's income tax return filed? With one yes, or if it can't be cancelled, the accountant decides, and nothing is cancelled.";
+  "Ask the owner first: was the VAT return of its month or quarter filed? Is the month closed? Is that year's income tax return filed? Have any goods on this bill been sold or used since it was posted? With one yes, or if it can't be cancelled, the accountant decides, and nothing is cancelled.";
 const AGAIN =
-  'If all three are no: cancel the bill (its payments and debit notes first, and its receipt stays), and record it again as the supplier printed it, with its own dates. Pacioli then puts the VAT where it belongs.';
+  'If all four are no: cancel the bill (its payments and debit notes first, and its receipt stays), and record it again as the supplier printed it, with its own dates. Pacioli then puts the VAT where it belongs.';
 const ENTRY =
   "Else the accountant's entry, dated in an open month: each credits 1331, also when the bill isn't paid yet and its VAT is held, and links the bill (`links`), which takes it off this list.";
 
@@ -31,10 +31,10 @@ const STEPS: Record<PurchaseKind, string> = {
     'Debit the account its cost went to, and link that entry. For goods (VAT paid at customs), follow the step for goods.',
 };
 const DEDUCT_AGAIN =
-  'The VAT of these bills is in their cost, and the day now counts as deduction. If all three are no: cancel each bill and record it again, and its VAT goes to 133. Else the accountant decides whether it can still be deducted, and makes an entry in an open month: it debits 1331, and links the bill (`links`), which takes it off this list.';
+  'The VAT of these bills is in their cost, and the day now counts as deduction. If all four are no: cancel each bill and record it again, and its VAT goes to 133. Else the accountant decides whether it can still be deducted, and makes an entry in an open month: it debits 1331, and links the bill (`links`), which takes it off this list.';
 /** By the account the opposite entry has VAT on: `toDeduct`, `toCost`. */
 const tooMuch = (side: 'debits' | 'credits') =>
-  `For an entry with \`tooMuch\`: it moved this much more than the purchases it links have to move now, for example because one was sent back since. First see whether it also moved the VAT of a purchase it doesn't link. If so, the books may be right: follow no step for that purchase either, and tell the accountant. They cancel the entry and make it again with both links, or, with one yes, make two entries in an open month that cancel out: the opposite one linked to the entry, the other to that purchase. If not, and all three are no for the entry's own month: cancel the entry, and make it again if something is still to be moved. With one yes, the accountant makes the opposite entry in an open month, for \`amount\` and on the account that entry used: it ${side} 1331, and links that entry (\`links\`), which takes it off this list. If that account is 242 or an asset, its schedule doesn't change by itself: say so.`;
+  `For an entry with \`tooMuch\`: it moved this much more than the purchases it links have to move now, for example because one was sent back since. First see whether it also moved the VAT of a purchase it doesn't link. If so, the books may be right: follow no step for that purchase either, and tell the accountant. They cancel the entry and make it again with both links, or, with one yes, make two entries in an open month that cancel out: the opposite one linked to the entry, the other to that purchase. If not, and the first three are no for the entry's own month: cancel the entry, and make it again if something is still to be moved. With one yes, the accountant makes the opposite entry in an open month, for \`amount\` and on the account that entry used: it ${side} 1331, and links that entry (\`links\`), which takes it off this list. If that account is 242 or an asset, its schedule doesn't change by itself: say so.`;
 const GOODS_REVALUED =
   "Goods that were taken out of stock and brought in again at the price with VAT aren't listed: if the VAT method or tax group was put right since, they have to go out and in again at the price without VAT, both against 1331.";
 const EARLIER_YEAR =

@@ -36,6 +36,10 @@ import { valuedEntries } from './valuation';
 export const RECEIPT_DISCOUNT_CORRECTION_TOOL =
   'draft_receipt_discount_correction';
 
+/** What such a sale kept can stay when the bill is entered again (issue 330). */
+const SOLD_SINCE =
+  'Have any goods on this invoice been sold or used since it was posted? If so, ask your accountant before cancelling it.';
+
 /** JournalEntry's link to the invoice it corrects. */
 export const CORRECTION_LINK = 'discountCorrectionOf';
 
@@ -611,7 +615,7 @@ async function refuseWhileReturnsStand(
       'RETURN_STANDS',
       `${String(what.name)} can't be cancelled while ${names.join(
         ', '
-      )} stands: this invoice said which goods of ${receipt} went back before it, and that return came after. Cancel the return first (and its debit note, if any), then cancel the invoice.`,
+      )} stands: this invoice said which goods of ${receipt} went back before it, and that return came after. ${SOLD_SINCE} Cancel the return first (and its debit note, if any), then cancel the invoice.`,
       { returns: names }
     );
   const whose =
@@ -624,7 +628,9 @@ async function refuseWhileReturnsStand(
     'RETURN_STANDS',
     `${String(what.name)} can't be cancelled while ${names.join(
       ', '
-    )} stands: that return of ${receipt} went back at the price less ${whose}. Cancel the return first (and its debit note, if any), then cancel the ${
+    )} stands: that return of ${receipt} went back at the price less ${whose}. ${
+      kind === 'invoice' ? `${SOLD_SINCE} ` : ''
+    }Cancel the return first (and its debit note, if any), then cancel the ${
       kind === 'invoice' ? 'invoice' : 'entry'
     }.`,
     { returns: names }

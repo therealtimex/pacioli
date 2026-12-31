@@ -1902,9 +1902,9 @@ export default language({
       'Na koncie 133 jest też VAT sprzed {date}, więc saldo nie pokazuje, co już przeniesiono. Poszukaj zapisów niepowiązanych z zakupem, aby niczego nie przenieść dwa razy.',
     'purchaseVat.steps': 'Co zrobić',
     'purchaseVat.askFirst':
-      'Najpierw trzy pytania: czy złożono deklarację VAT za ten miesiąc lub kwartał? Czy miesiąc jest zamknięty? Czy złożono zeznanie podatkowe za ten rok? Jeśli choć raz odpowiedź brzmi „tak”, decyduje księgowy i niczego się nie anuluje.',
+      'Najpierw cztery pytania: czy złożono deklarację VAT za ten miesiąc lub kwartał? Czy miesiąc jest zamknięty? Czy złożono zeznanie podatkowe za ten rok? Czy od zaksięgowania tej faktury sprzedano lub zużyto choć część towarów z tej faktury? Jeśli choć raz odpowiedź brzmi „tak”, decyduje księgowy i niczego się nie anuluje.',
     'purchaseVat.again':
-      'Trzy razy „nie”: anuluj fakturę (najpierw jej płatności i faktury korygujące; przyjęcie zostaje) i zapisz ją ponownie tak, jak wystawił ją dostawca, z jej datami. VAT trafi wtedy w koszt.',
+      'Cztery razy „nie”: anuluj fakturę (najpierw jej płatności i faktury korygujące; przyjęcie zostaje) i zapisz ją ponownie tak, jak wystawił ją dostawca, z jej datami. VAT trafi wtedy w koszt.',
     'purchaseVat.entry':
       'W przeciwnym razie księgowy robi zapis w otwartym miesiącu: po stronie Ma konta 1331, powiązany z zakupem, który wtedy znika z listy.',
     'purchaseVat.earlierYear':
@@ -1926,12 +1926,12 @@ export default language({
     'purchaseVat.kind.entry': 'Zapis księgowy',
     'purchaseVat.toDeduct': 'VAT do przeniesienia z kosztu',
     'purchaseVat.deductAgain':
-      'Te faktury zaksięgowano, gdy zapisana była inna metoda. Trzy razy „nie”: anuluj każdą i zapisz ją ponownie. VAT trafi wtedy na konto 133. W przeciwnym razie księgowy decyduje, czy ten VAT można jeszcze odliczyć, i robi zapis w otwartym miesiącu: po stronie Wn konta 1331, powiązany z zakupem, który wtedy znika z listy.',
+      'Te faktury zaksięgowano, gdy zapisana była inna metoda. Cztery razy „nie”: anuluj każdą i zapisz ją ponownie. VAT trafi wtedy na konto 133. W przeciwnym razie księgowy decyduje, czy ten VAT można jeszcze odliczyć, i robi zapis w otwartym miesiącu: po stronie Wn konta 1331, powiązany z zakupem, który wtedy znika z listy.',
     'purchaseVat.tooMuch': 'przeniesiono za dużo',
     'purchaseVat.debitBack':
-      'Zapis oznaczony „przeniesiono za dużo”: przeniósł o tyle więcej, niż wymagają teraz powiązane z nim zakupy, na przykład dlatego, że jeden z nich zwrócono. Najpierw sprawdź, czy zapis nie przeniósł też VAT z zakupu, z którym nie jest powiązany. Jeśli tak, niczego nie zmieniaj, także przy tamtym zakupie, i powiedz o tym księgowemu: trzeba powiązać oba zakupy. Jeśli nie, a trzy odpowiedzi dla miesiąca tego zapisu brzmią „nie”, anuluj zapis i zrób go ponownie, jeśli nadal jest coś do przeniesienia. W przeciwnym razie księgowy robi zapis odwrotny w otwartym miesiącu, na pokazaną kwotę i na koncie użytym w tamtym zapisie: po stronie Wn konta 1331, powiązany z tamtym zapisem, który wtedy znika z listy. Lista nie pokazuje towarów wydanych z magazynu i przyjętych ponownie po cenie z VAT. Jeśli metodę VAT lub grupę podatkową później poprawiono, powiedz o nich księgowemu.',
+      'Zapis oznaczony „przeniesiono za dużo”: przeniósł o tyle więcej, niż wymagają teraz powiązane z nim zakupy, na przykład dlatego, że jeden z nich zwrócono. Najpierw sprawdź, czy zapis nie przeniósł też VAT z zakupu, z którym nie jest powiązany. Jeśli tak, niczego nie zmieniaj, także przy tamtym zakupie, i powiedz o tym księgowemu: trzeba powiązać oba zakupy. Jeśli nie, a trzy pierwsze odpowiedzi dla miesiąca tego zapisu brzmią „nie”, anuluj zapis i zrób go ponownie, jeśli nadal jest coś do przeniesienia. W przeciwnym razie księgowy robi zapis odwrotny w otwartym miesiącu, na pokazaną kwotę i na koncie użytym w tamtym zapisie: po stronie Wn konta 1331, powiązany z tamtym zapisem, który wtedy znika z listy. Lista nie pokazuje towarów wydanych z magazynu i przyjętych ponownie po cenie z VAT. Jeśli metodę VAT lub grupę podatkową później poprawiono, powiedz o nich księgowemu.',
     'purchaseVat.creditBack':
-      'Zapis oznaczony „przeniesiono za dużo”: przeniósł o tyle więcej, niż wymagają teraz powiązane z nim zakupy, na przykład dlatego, że jeden z nich zwrócono. Najpierw sprawdź, czy zapis nie przeniósł też VAT z zakupu, z którym nie jest powiązany. Jeśli tak, niczego nie zmieniaj, także przy tamtym zakupie, i powiedz o tym księgowemu: trzeba powiązać oba zakupy. Jeśli nie, a trzy odpowiedzi dla miesiąca tego zapisu brzmią „nie”, anuluj zapis i zrób go ponownie, jeśli nadal jest coś do przeniesienia. W przeciwnym razie księgowy robi zapis odwrotny w otwartym miesiącu, na pokazaną kwotę i na koncie użytym w tamtym zapisie: po stronie Ma konta 1331, powiązany z tamtym zapisem, który wtedy znika z listy.',
+      'Zapis oznaczony „przeniesiono za dużo”: przeniósł o tyle więcej, niż wymagają teraz powiązane z nim zakupy, na przykład dlatego, że jeden z nich zwrócono. Najpierw sprawdź, czy zapis nie przeniósł też VAT z zakupu, z którym nie jest powiązany. Jeśli tak, niczego nie zmieniaj, także przy tamtym zakupie, i powiedz o tym księgowemu: trzeba powiązać oba zakupy. Jeśli nie, a trzy pierwsze odpowiedzi dla miesiąca tego zapisu brzmią „nie”, anuluj zapis i zrób go ponownie, jeśli nadal jest coś do przeniesienia. W przeciwnym razie księgowy robi zapis odwrotny w otwartym miesiącu, na pokazaną kwotę i na koncie użytym w tamtym zapisie: po stronie Ma konta 1331, powiązany z tamtym zapisem, który wtedy znika z listy.',
     'purchaseVat.document': 'Dokument',
     'purchaseVat.date': 'Data',
     'purchaseVat.supplier': 'Dostawca',
@@ -4475,7 +4475,7 @@ export default language({
     'vatReturn.formula.positive': 'podane jako kwota dodatnia',
     'vatReturn.notOver': 'Ten okres kończy się {date}; liczby mogą się jeszcze zmienić.',
     'vatReturn.issue.BILLS_ON_SALES_VAT':
-      'Te faktury zakupu księgują VAT naliczony na {account}, więc [24] i [25] są za niskie o {vat}, a [23] za wysokie o {vat}. Jeśli ta deklaracja nie jest jeszcze złożona, zleć anulowanie każdej z nich i ponowne ujęcie z podatkiem zakupu. Jeśli któraś jest zapłacona, najpierw anuluje się jej płatności, a potem ujmuje je ponownie. Jeśli deklaracja jest złożona albo miesiąc zamknięty, zapytaj księgowego, zanim cokolwiek zmienisz.',
+      'Te faktury zakupu księgują VAT naliczony na {account}, więc [24] i [25] są za niskie o {vat}, a [23] za wysokie o {vat}. Czy od zaksięgowania którejś z tych faktur sprzedano lub zużyto choć część towarów z tej faktury? Jeśli tak, przed jej anulowaniem zapytaj księgowego. Jeśli nie, a ta deklaracja nie jest jeszcze złożona, zleć anulowanie każdej z nich i ponowne ujęcie z podatkiem zakupu. Jeśli któraś jest zapłacona, najpierw anuluje się jej płatności, a potem ujmuje je ponownie. Jeśli deklaracja jest złożona albo miesiąc zamknięty, zapytaj księgowego, zanim cokolwiek zmienisz.',
     'vatReturn.issue.BILLS_ON_SALES_VAT.notes':
       'Te korekty zakupu księgują VAT naliczony na {account}, więc [24] i [25] są za wysokie o {vat}, a [23] za niskie o {vat}. Dotyczą faktur z innego okresu z tym samym podatkiem, więc zapytaj księgowego, zanim cokolwiek zmienisz.',
     'vatReturn.issue.BILLS_VAT_HELD':

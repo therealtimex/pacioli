@@ -347,6 +347,38 @@ test('the list: each purchase, one step per kind, and the balance of 133', async
   t.end();
 });
 
+test('were goods sold since: asked before the cancel, in each language (issue 330)', (t) => {
+  const said: Record<string, [RegExp, RegExp, RegExp]> = {
+    en: [
+      /^First four questions: .*sold or used since/,
+      /^Four times no: /,
+      /sold or used since.* cancelled and recorded/,
+    ],
+    vi: [
+      /^Trước hết, bốn câu hỏi: .*đã bán hoặc sử dụng/,
+      /^Nếu cả bốn đều chưa: /,
+      /đã bán hoặc sử dụng.* hãy hủy từng/,
+    ],
+    pl: [
+      /^Najpierw cztery pytania: .*sprzedano lub zużyto/,
+      /^Cztery razy „nie”: /,
+      /sprzedano lub zużyto.* zleć anulowanie/,
+    ],
+  };
+  for (const { code, messages } of LANGUAGES) {
+    const all = messages as Record<string, string>;
+    const [ask, again, wrongTax] = said[code];
+    t.match(all['purchaseVat.askFirst'], ask, `${code}: four questions`);
+    t.match(all['purchaseVat.again'], again, `${code}: four answers`);
+    t.match(
+      all['vatReturn.issue.BILLS_ON_SALES_VAT'],
+      wrongTax,
+      `${code}: return`
+    );
+  }
+  t.end();
+});
+
 test('teardown', (t) => {
   t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');
   t.end();
