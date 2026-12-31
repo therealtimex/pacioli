@@ -68,6 +68,7 @@ import {
 } from '../batchRest';
 import { customerExemptNow } from '../exemptionMoved';
 import { taxSetSince } from '../taxLeftOut';
+import { invoicedBeforeField, leftLaterField } from '../fuelVat';
 import { postedWithoutTax } from '../itemTaxNow';
 import { recordSubmitRefusal } from '../lapse';
 import { assertAnswersKnown, openInBatch } from '../asking/beside';
@@ -81,6 +82,7 @@ import { batchCountAsPaid } from '../countsAsPaid';
 import { batchOpensOnlyIn } from '../opensOnlyIn';
 import { batchForeignPaidBefore } from '../foreignPaidBefore';
 import { batchHeldTaxNotes } from '../heldTaxNotes';
+import { vatCutInvoicedBeforeField } from '../vatCutInvoicedBefore';
 import { batchPointsSpent } from '../pointsSpent';
 import { withNotesShown } from '../notesShown';
 import { batchPayrollMonths } from '../payroll/olderRules';
@@ -677,13 +679,29 @@ export async function postApprovedBatch(
     [];
   const taxesSince: { name: string; message: string }[] = [];
   const noTaxes: { name: string; message: string }[] = [];
+  const leftLater: { name: string; message: string }[] = [];
+  const before: { name: string; message: string }[] = [];
+  const cutBefore: { name: string; message: string }[] = [];
   for (const d of posted) {
+    if (d.schemaName === ModelNameEnum.Shipment) {
+      const shipment = await loadDoc(fyo, d.schemaName, d.name, 'name');
+      const { fuelInvoicedBefore: its } = await invoicedBeforeField(shipment);
+      // A sale of this same batch is told by its own name.
+      if (its?.invoices.some((i) => !posted.some((p) => p.name === i.name)))
+        before.push({ name: d.name, ...its });
+      const { vatCutInvoicedBefore: at8 } = await vatCutInvoicedBeforeField(
+        shipment
+      );
+      if (at8) cutBefore.push({ name: d.name, ...at8 });
+    }
     const isSale = d.schemaName === ModelNameEnum.SalesInvoice;
     if (!isSale && d.schemaName !== ModelNameEnum.PurchaseInvoice) continue;
     const doc = await loadDoc(fyo, d.schemaName, d.name, 'name');
     const { postedWithoutTax: bare } = await postedWithoutTax(doc);
     if (bare) noTaxes.push({ name: d.name, ...bare });
     if (isSale) {
+      const { fuelLeftLater: later } = await leftLaterField(doc);
+      if (later) leftLater.push({ name: d.name, ...later });
       const { customerExemptNow: said } = await customerExemptNow(doc);
       if (said) exemptNow.push({ name: d.name, ...said });
       const { usualTaxSince: since } = await taxSetSince(doc, batch.id);
@@ -723,6 +741,9 @@ export async function postApprovedBatch(
     ...(pricesPaid.length ? { pricesPaid } : {}),
     ...(exemptNow.length ? { customersExemptNow: exemptNow } : {}),
     ...(noTaxes.length ? { postedWithoutTax: noTaxes } : {}),
+    ...(leftLater.length ? { fuelLeftLater: leftLater } : {}),
+    ...(before.length ? { fuelInvoicedBefore: before } : {}),
+    ...(cutBefore.length ? { vatCutInvoicedBefore: cutBefore } : {}),
     ...(taxesSince.length ? { usualTaxesSince: taxesSince } : {}),
   };
 }

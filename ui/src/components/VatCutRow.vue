@@ -210,7 +210,15 @@ async function save(reason: string) {
         <p class="text-sm font-medium">{{ t('vatCutRow.still') }}</p>
         <NamedLists :lists="lists" id-base="vat-cut" />
         <p class="text-sm text-text-muted" data-test="vat-cut-next">
-          {{ t(value.inForce ? 'vatCutRow.next' : 'vatCutRow.nextEnded') }}
+          {{
+            t(
+              value.onRevenue
+                ? 'vatCutRow.onRevenue'
+                : value.inForce
+                ? 'vatCutRow.next'
+                : 'vatCutRow.nextEnded'
+            )
+          }}
         </p>
       </template>
     </template>

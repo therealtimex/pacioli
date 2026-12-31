@@ -2059,9 +2059,9 @@ export default language({
     'fuelVatRow.ended':
       'Do {date} od benzyny, oleju napędowego, nafty, oleju opałowego i paliwa lotniczego nie deklarowało się VAT ({basis}). Od tego czasu znów mają 10%, chyba że nowa uchwała to przedłużyła: najpierw to sprawdź. Pacioli nie wie, które towary to paliwo.',
     'fuelVatRow.next':
-      'Powiedz agentowi, które z nich to paliwo, i poproś o zmianę po {date}, nie wcześniej. Ceny w Pacioli są bez VAT: podaj mu też nowe, także dla kasy. Zamówienia i oferty zostają bez zmian. Liczy się dzień dostawy: paliwo dostarczone po tym dniu wymaga 10%, także ze starszego zamówienia, a dostarczone do tego dnia nie wymaga VAT, także na późniejszej fakturze. Pacioli pyta Cię przed zatwierdzeniem sprzedaży towaru, od którego nie deklaruje się VAT, teraz lub wcześniej, gdy podatek może nie pasować do tego dnia, ale nie przy kasie. Paliwa bez podatku lub oznaczonego jako niepodlegające VAT (KCT) tu nie ma: powiedz o nim agentowi także. To, co nie jest paliwem, zostaw bez zmian.',
+      'Powiedz agentowi, które z nich to paliwo, i poproś o zmianę po {date}, nie wcześniej. Ceny w Pacioli są bez VAT: podaj mu też nowe, także dla kasy. Zamówienia i oferty zostają bez zmian. Sprawdź, kiedy nabywca uzyskuje własność paliwa lub prawo do korzystania z niego, zwykle przy wydaniu; na stacji paliw liczy się koniec każdej sprzedaży. Do {date} włącznie zwykle nie wykazuje się VAT od tych paliw, a po tym dniu stawka to zwykle 10%, także przy starszym zamówieniu. Jeśli przekazanie paliwa nastąpiło do {date} włącznie, a fakturę wystawiono później lub odwrotnie, najpierw zapytaj księgowego. Pacioli pyta Cię przed zatwierdzeniem sprzedaży towaru, od którego nie deklaruje się VAT, teraz lub wcześniej, gdy podatek może nie pasować do tego dnia, ale nie przy kasie. Paliwa bez podatku lub oznaczonego jako niepodlegające VAT (KCT) tu nie ma: powiedz o nim agentowi także. To, co nie jest paliwem, zostaw bez zmian.',
     'fuelVatRow.nextEnded':
-      'Powiedz agentowi, które z nich to paliwo, żeby teraz je zmienił. Ceny w Pacioli są bez VAT: podaj mu też nowe, także dla kasy. Zamówienia i oferty zostają bez zmian. Liczy się dzień dostawy: paliwo dostarczone od tego czasu wymaga 10%, także ze starszego zamówienia, a dostarczone do tego dnia nie wymaga VAT, także na późniejszej fakturze. Pacioli pyta Cię przed zatwierdzeniem sprzedaży towaru, od którego nie deklaruje się VAT, teraz lub wcześniej, gdy podatek może nie pasować do tego dnia, ale nie przy kasie. Paliwa bez podatku lub oznaczonego jako niepodlegające VAT (KCT) tu nie ma: powiedz o nim agentowi także. To, co nie jest paliwem, zostaw bez zmian. Paliwo było od tego czasu sprzedawane bez VAT? Zapytaj księgowego, zanim zmienisz cokolwiek zaksięgowanego.',
+      'Powiedz agentowi, które z nich to paliwo, żeby teraz je zmienił. Ceny w Pacioli są bez VAT: podaj mu też nowe, także dla kasy. Zamówienia i oferty zostają bez zmian. Sprawdź, kiedy nabywca uzyskuje własność paliwa lub prawo do korzystania z niego, zwykle przy wydaniu; na stacji paliw liczy się koniec każdej sprzedaży. Do {date} włącznie zwykle nie wykazuje się VAT od tych paliw, a po tym dniu stawka to zwykle 10%, także przy starszym zamówieniu. Jeśli przekazanie paliwa nastąpiło do {date} włącznie, a fakturę wystawiono później lub odwrotnie, najpierw zapytaj księgowego. Pacioli pyta Cię przed zatwierdzeniem sprzedaży towaru, od którego nie deklaruje się VAT, teraz lub wcześniej, gdy podatek może nie pasować do tego dnia, ale nie przy kasie. Paliwa bez podatku lub oznaczonego jako niepodlegające VAT (KCT) tu nie ma: powiedz o nim agentowi także. To, co nie jest paliwem, zostaw bez zmian. Paliwo było od tego czasu sprzedawane bez VAT? Zapytaj księgowego przed zmianą zaksięgowanej sprzedaży lub wystawionej już faktury.',
     'fuelVatRow.onRevenue':
       'Płacisz VAT jako procent przychodu i nie doliczasz go do sprzedaży, więc nie ustawiaj 10% na to, co sprzedajesz. Kupujesz paliwo? Powiedz agentowi, które z nich to paliwo, i sprawdź, czy każda faktura dostawcy po {date} jest wprowadzona z podanym na niej VAT.',
     'fuelVatRow.unknown':
@@ -2070,6 +2070,8 @@ export default language({
       'Zapisano niższą stawkę VAT, która obowiązuje po tym dniu. Zapytaj księgowego, czy obejmuje paliwo, zanim użyjesz 10%.',
     'fuelVatRow.these':
       'Bez deklarowanego VAT są:',
+    'fuelVatRow.itemGroups':
+      'Grupy pozycji ({n}):',
     'fuelVatRow.drafts':
       'Szkice z datą po {date} ({n}):',
     'vatCutRow.more':
@@ -2078,6 +2080,8 @@ export default language({
       'Zapytaj księgowego, jaką stawkę dostanie każda pozycja (zwykle 10%), a potem poproś agenta o zmianę, gdy 8% się skończy.',
     'vatCutRow.nextEnded':
       'Zapytaj księgowego, jaką stawkę ma teraz każda pozycja (zwykle 10%), a potem poproś agenta o zmianę.',
+    'vatCutRow.onRevenue':
+      'Płacisz VAT od przychodu. Zanim zlecisz tu jakąkolwiek zmianę, zapytaj księgowego, czy po tym dniu nadal można obliczać VAT według obniżonego procentu przychodu.',
     'vatCutRow.again':
       'Obowiązuje ponownie od {from} do {through} ({basis})',
     'vatCutRow.formHelp':
@@ -18240,7 +18244,7 @@ export default language({
     'draft.lineRefusal.itemTaxOnRevenue':
       'Pozycja {item} ma własny szablon podatku {tax}, ale płacisz VAT jako procent od przychodu, więc faktura sprzedaży nie ma wiersza VAT. Nie wybieraj innego podatku. Poproś agenta, aby usunął podatek z tej pozycji i ustawił jej cenę na kwotę, którą płaci klient. Zmienia to także cenę w kasie.',
     'draft.lineRefusal.itemTaxOnRevenueGroup':
-      'Pozycja {item} jest sprzedawana z szablonem podatku {tax}, a jej grupa {group} ma podatek, którego agent nie może zmienić, ale płacisz VAT jako procent od przychodu, więc faktura sprzedaży nie ma wiersza VAT. Nie wybieraj innego podatku. Poproś agenta, aby utworzył tę pozycję ponownie bez grupy, w cenie, którą płaci klient.',
+      'Pozycja {item} jest sprzedawana z szablonem podatku {tax}, a jej grupa {group} ma podatek, którego agent nie może zmienić, ale płacisz VAT jako procent od przychodu, więc faktura sprzedaży nie ma wiersza VAT. Nie wybieraj innego podatku. Jeśli to towar, przed zmianą pozycji lub sprzedażą, także przy kasie, zatrzymaj się i zapytaj księgowego. Nie sprzedawaj zapasów pod nowym kodem. Tylko w przypadku nowej, niezależnej sprzedaży usługi bez ewidencji zapasów agent może utworzyć nową pozycję usługową bez grupy i bez podatku, z pełną uzgodnioną ceną. Przed zatwierdzeniem sprawdź łączną kwotę.',
     'draft.lineRefusal.itemDefaultTaxExempt':
       'Pozycja {item} ma domyślny szablon podatku {tax}, który księgi stosują do każdego wiersza tej pozycji. Ale {customer} ma oznaczenie zwolnienia z podatku od sprzedaży. Jeśli zwolnienie nie obejmuje tej sprzedaży, wybierz {tax}. Jeśli obejmuje, nie wybieraj szablonu 0%: zapytaj agenta, jak sprzedać tę pozycję bez podatku.',
     'draft.lineRefusal.itemDefaultTax':

@@ -1789,9 +1789,9 @@ export default language({
     'fuelVatRow.ended':
       'Đến hết ngày {date}, xăng, dầu diesel, dầu hỏa, dầu mazut và nhiên liệu bay không phải kê khai, tính nộp thuế GTGT ({basis}). Từ sau ngày đó, các mặt hàng này lại chịu thuế suất 10%, trừ khi đã có nghị quyết mới gia hạn: hãy kiểm tra điều này trước. Pacioli không biết mặt hàng nào là xăng dầu.',
     'fuelVatRow.next':
-      'Hãy cho agent của bạn biết những mục nào là xăng dầu và yêu cầu đổi sau ngày {date}, không đổi trước. Giá trong Pacioli là giá chưa có thuế GTGT: hãy cho agent biết cả giá mới, kể cả giá bán tại quầy. Đơn hàng và báo giá giữ nguyên. Ngày giao hàng quyết định: xăng dầu giao sau ngày này phải tính 10%, kể cả theo đơn hàng cũ; xăng dầu giao đến hết ngày này thì không tính, kể cả khi lập hóa đơn sau đó. Pacioli hỏi bạn trước khi duyệt hóa đơn bán mặt hàng đang hoặc đã từng đặt là “không phải kê khai, tính nộp”, khi thuế có thể không khớp với ngày giao, nhưng không hỏi tại quầy. Xăng dầu không có thuế, hoặc đang đặt là không chịu thuế GTGT (KCT), không có trong danh sách này: hãy cho agent biết cả những mục đó. Giữ nguyên những gì không phải xăng dầu.',
+      'Hãy cho agent của bạn biết những mục nào là xăng dầu và yêu cầu đổi sau ngày {date}, không đổi trước. Giá trong Pacioli là giá chưa có thuế GTGT: hãy cho agent biết cả giá mới, kể cả giá bán tại quầy. Đơn hàng và báo giá giữ nguyên. Hãy kiểm tra khi nào bên mua nhận quyền sở hữu hoặc quyền sử dụng xăng dầu, thường là lúc giao hàng; ở cửa hàng bán lẻ xăng dầu là khi kết thúc từng lần bán. Đến hết ngày {date}, xăng dầu thuộc diện này thường không phải kê khai, tính nộp thuế GTGT; sau ngày đó thông thường là 10%, kể cả theo đơn hàng cũ. Nếu ngày chuyển giao và ngày lập hóa đơn có một ngày từ {date} trở về trước và một ngày sau đó, hãy hỏi kế toán trước. Pacioli hỏi bạn trước khi duyệt hóa đơn bán mặt hàng đang hoặc đã từng đặt là “không phải kê khai, tính nộp”, khi thuế có thể không khớp với ngày giao, nhưng không hỏi tại quầy. Xăng dầu không có thuế, hoặc đang đặt là không chịu thuế GTGT (KCT), không có trong danh sách này: hãy cho agent biết cả những mục đó. Giữ nguyên những gì không phải xăng dầu.',
     'fuelVatRow.nextEnded':
-      'Hãy cho agent của bạn biết những mục nào là xăng dầu để đổi ngay. Giá trong Pacioli là giá chưa có thuế GTGT: hãy cho agent biết cả giá mới, kể cả giá bán tại quầy. Đơn hàng và báo giá giữ nguyên. Ngày giao hàng quyết định: xăng dầu giao sau ngày này phải tính 10%, kể cả theo đơn hàng cũ; xăng dầu giao đến hết ngày này thì không tính, kể cả khi lập hóa đơn sau đó. Pacioli hỏi bạn trước khi duyệt hóa đơn bán mặt hàng đang hoặc đã từng đặt là “không phải kê khai, tính nộp”, khi thuế có thể không khớp với ngày giao, nhưng không hỏi tại quầy. Xăng dầu không có thuế, hoặc đang đặt là không chịu thuế GTGT (KCT), không có trong danh sách này: hãy cho agent biết cả những mục đó. Giữ nguyên những gì không phải xăng dầu. Từ sau ngày đó bạn đã bán xăng dầu mà không có thuế GTGT? Hãy hỏi kế toán trước khi sửa bất cứ chứng từ nào đã ghi sổ.',
+      'Hãy cho agent của bạn biết những mục nào là xăng dầu để đổi ngay. Giá trong Pacioli là giá chưa có thuế GTGT: hãy cho agent biết cả giá mới, kể cả giá bán tại quầy. Đơn hàng và báo giá giữ nguyên. Hãy kiểm tra khi nào bên mua nhận quyền sở hữu hoặc quyền sử dụng xăng dầu, thường là lúc giao hàng; ở cửa hàng bán lẻ xăng dầu là khi kết thúc từng lần bán. Đến hết ngày {date}, xăng dầu thuộc diện này thường không phải kê khai, tính nộp thuế GTGT; sau ngày đó thông thường là 10%, kể cả theo đơn hàng cũ. Nếu ngày chuyển giao và ngày lập hóa đơn có một ngày từ {date} trở về trước và một ngày sau đó, hãy hỏi kế toán trước. Pacioli hỏi bạn trước khi duyệt hóa đơn bán mặt hàng đang hoặc đã từng đặt là “không phải kê khai, tính nộp”, khi thuế có thể không khớp với ngày giao, nhưng không hỏi tại quầy. Xăng dầu không có thuế, hoặc đang đặt là không chịu thuế GTGT (KCT), không có trong danh sách này: hãy cho agent biết cả những mục đó. Giữ nguyên những gì không phải xăng dầu. Từ sau ngày đó bạn đã bán xăng dầu mà không có thuế GTGT? Hãy hỏi kế toán trước khi sửa bất kỳ giao dịch bán hàng nào đã ghi sổ hoặc hóa đơn nào đã lập.',
     'fuelVatRow.onRevenue':
       'Bạn nộp thuế GTGT theo tỷ lệ trên doanh thu và không cộng thuế vào giá bán, vì vậy đừng đặt mức 10% cho hàng bạn bán. Bạn có mua xăng dầu không? Hãy cho agent của bạn biết những mục nào là xăng dầu, và kiểm tra để mọi hóa đơn của nhà cung cấp sau ngày {date} được nhập đúng số thuế GTGT ghi trên hóa đơn.',
     'fuelVatRow.unknown':
@@ -1800,6 +1800,8 @@ export default language({
       'Bạn đã ghi nhận mức thuế GTGT thấp hơn áp dụng sau ngày đó. Hãy hỏi kế toán mức này có áp dụng cho xăng dầu không trước khi dùng mức 10%.',
     'fuelVatRow.these':
       'Những mục đang đặt là “không phải kê khai, tính nộp”:',
+    'fuelVatRow.itemGroups':
+      'Nhóm mặt hàng ({n}):',
     'fuelVatRow.drafts':
       'Bản nháp ghi ngày sau {date} ({n}):',
     'vatCutRow.more':
@@ -1808,6 +1810,8 @@ export default language({
       'Hãy hỏi kế toán mỗi mặt hàng sẽ chịu thuế suất nào (thông thường là 10%), rồi bảo trợ lý đổi khi mức 8% đã hết hiệu lực.',
     'vatCutRow.nextEnded':
       'Hãy hỏi kế toán mỗi mặt hàng nay chịu thuế suất nào (thông thường là 10%), rồi bảo trợ lý đổi.',
+    'vatCutRow.onRevenue':
+      'Bạn nộp thuế GTGT theo tỷ lệ trên doanh thu. Hãy hỏi kế toán xem sau ngày đó mức giảm tỷ lệ này có còn áp dụng không, rồi mới yêu cầu đổi những mục ở đây.',
     'vatCutRow.again':
       'Áp dụng lại từ {from} đến hết {through} ({basis})',
     'vatCutRow.formHelp':
@@ -17159,7 +17163,7 @@ export default language({
     'draft.lineRefusal.itemTaxOnRevenue':
       'Mặt hàng {item} có mẫu thuế riêng {tax}, nhưng bạn nộp thuế GTGT theo tỷ lệ % trên doanh thu nên hóa đơn bán ra không có dòng thuế GTGT. Đừng chọn mẫu thuế khác. Hãy nhờ agent bỏ thuế của mặt hàng này và đặt giá bằng số tiền khách trả. Giá tại quầy cũng thay đổi theo.',
     'draft.lineRefusal.itemTaxOnRevenueGroup':
-      'Mặt hàng {item} bán với mẫu thuế {tax}, và nhóm hàng {group} có thuế mà trợ lý không đổi được, nhưng bạn nộp thuế GTGT theo tỷ lệ % trên doanh thu nên hóa đơn bán ra không có dòng thuế GTGT. Đừng chọn mẫu thuế khác. Hãy nhờ agent tạo lại mặt hàng này không thuộc nhóm nào, theo giá khách trả.',
+      'Mặt hàng {item} bán với mẫu thuế {tax}, và nhóm hàng {group} có thuế mà trợ lý không đổi được, nhưng bạn nộp thuế GTGT theo tỷ lệ % trên doanh thu nên hóa đơn bán ra không có dòng thuế GTGT. Đừng chọn mẫu thuế khác. Nếu là hàng hóa, hãy dừng lại và hỏi kế toán trước khi sửa mặt hàng hoặc bán hàng, kể cả tại quầy. Đừng dùng mã hàng mới để bán hàng đang có trong kho. Chỉ khi bán dịch vụ không theo dõi tồn kho trong một giao dịch mới, độc lập, bạn mới có thể nhờ agent tạo mục dịch vụ mới, không thuộc nhóm nào, không gắn thuế, với giá đầy đủ đã thỏa thuận. Hãy kiểm tra tổng tiền trước khi duyệt.',
     'draft.lineRefusal.itemDefaultTaxExempt':
       'Mặt hàng {item} có mẫu thuế mặc định {tax}, và sổ sách áp dụng mẫu này cho mọi dòng của mặt hàng. Nhưng {customer} được đánh dấu miễn thuế bán hàng. Nếu đơn bán này không thuộc diện miễn thuế, hãy chọn {tax}. Nếu thuộc diện miễn thuế, đừng chọn mẫu thuế 0%: hãy hỏi agent cách bán mặt hàng này mà không có thuế.',
     'draft.lineRefusal.itemDefaultTax':

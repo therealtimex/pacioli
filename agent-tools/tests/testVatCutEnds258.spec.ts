@@ -401,7 +401,7 @@ test("an order's goods: the shipment's day decides, line by line", async (t) => 
   );
   t.match(
     e.message,
-    /the last of its goods were shipped on 2027-01-03\. If part of the line left by 2026-12-31, invoice that quantity first, on its own invoice, at 8%; then the rest with VAT-10-OUT/,
+    /the last of its goods were shipped on 2027-01-03\. Nobody has said yet how this business pays VAT: .+ If part of the line left by 2026-12-31, invoice that quantity first, on its own invoice, at 8%; then the rest with VAT-10-OUT/,
     'says the last day, and to invoice the part that left in time first'
   );
   const six = await write('draft_invoice_from_order', {
@@ -645,7 +645,7 @@ test('an invoice made from a shipment', async (t) => {
       ).then((e) =>
         t.match(
           e.message,
-          /and its goods were shipped on 2027-01-01\. Use VAT-10-OUT/,
+          /and its goods were shipped on 2027-01-01\. Nobody has said yet how .+ If it uses the deduction method, use VAT-10-OUT/,
           'one shipment, one day'
         )
       );
@@ -837,7 +837,7 @@ test('a recurring sale stays due; its other periods go on', async (t) => {
   t.match(first.skipped[0].message, /update_recurring_template/, 'way out');
   t.match(
     first.skipped[0].message,
-    /delivered by 2026-12-31, draft it by hand .* "Entered another way" .* discard the second/,
+    /delivered by 2026-12-31, draft it by hand .* "Entered another way" .* discard only the second/,
     'and what to do when the Human says it was delivered in time'
   );
   const view = async () =>

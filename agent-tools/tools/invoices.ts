@@ -108,6 +108,7 @@ import {
 } from '../vatCut';
 import type { CallHandle } from '../store';
 import { WriteTool } from '../types';
+import { vatCutInvoicedBeforeField } from '../vatCutInvoicedBefore';
 import { noDeductionOn } from '../vatNotDeducted';
 import {
   ASK_ITEM,
@@ -125,6 +126,7 @@ import {
 } from '../stockLinkView';
 import { customerExemptNow } from '../exemptionMoved';
 import { taxSetSince } from '../taxLeftOut';
+import { invoicedBeforeField, leftLaterField } from '../fuelVat';
 import { postedWithoutTax } from '../itemTaxNow';
 import { recordSubmitRefusal } from '../lapse';
 import {
@@ -2842,6 +2844,8 @@ async function submitResult(fyo: Fyo, doc: Doc, approvalId: string, outstandingB
   if (isStockSchema(doc.schemaName)) {
     return {
       ...(await serializeStockDocument(fyo, doc)),
+      ...(await invoicedBeforeField(doc)),
+      ...(await vatCutInvoicedBeforeField(doc)),
       approval: approvalOut,
     };
   }
@@ -2849,6 +2853,7 @@ async function submitResult(fyo: Fyo, doc: Doc, approvalId: string, outstandingB
     ...(await serializeInvoice(fyo, doc)),
     ...(await customerExemptNow(doc)),
     ...(await postedWithoutTax(doc)),
+    ...(await leftLaterField(doc)),
     ...(await taxSetSince(doc, approvalOut && 'batchId' in approvalOut ? String(approvalOut.batchId) : approvalId)),
     approval: approvalOut,
   };

@@ -14,6 +14,7 @@ const SOON: Value = {
   vatUnknown: null,
   lowerRate: false,
   items: [{ name: 'Xăng A95' }, { name: 'Dầu diesel' }],
+  itemGroups: [{ name: 'Xăng dầu' }],
   recurring: [{ name: 'Xăng hằng tháng' }],
   orders: [{ name: 'SO-1011' }],
   quotes: [],

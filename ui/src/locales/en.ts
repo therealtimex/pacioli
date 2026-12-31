@@ -1867,9 +1867,9 @@ export default language({
     'fuelVatRow.ended':
       'No VAT was declared on petrol, diesel, kerosene, fuel oil and aviation fuel up to {date} ({basis}). Since then they carry 10% again, unless a new resolution has extended this: check that first. Pacioli can’t tell which goods are fuel.',
     'fuelVatRow.next':
-      'Tell your agent which of these are fuel, and to change them after {date}, not before. Prices in Pacioli are without VAT: tell it the new ones too, also for the till. Orders and quotes stay as they are. The day of delivery counts: fuel delivered after that day needs 10%, also from an older order, and fuel delivered up to that day needs none, also on a later invoice. Pacioli asks you before you approve a sale of goods marked “not declared”, now or before, when the tax may not fit that day, but not at the till. Fuel with no tax, or marked as not subject to VAT (KCT), isn’t listed here: tell your agent about it too. Leave what isn’t fuel as it is.',
+      'Tell your agent which of these are fuel, and to change them after {date}, not before. Prices in Pacioli are without VAT: tell it the new ones too, also for the till. Orders and quotes stay as they are. Check when the buyer takes ownership or gets the right to use the fuel, usually at handover; at a fuel station, the end of each sale. Through {date} the usual treatment for this fuel is “not declared”; after that day it is normally 10%, also on an older order. If one of the two days, the transfer and the invoice, is {date} or earlier and the other is later, ask your accountant first. Pacioli asks you before you approve a sale of goods marked “not declared”, now or before, when the tax may not fit that day, but not at the till. Fuel with no tax, or marked as not subject to VAT (KCT), isn’t listed here: tell your agent about it too. Leave what isn’t fuel as it is.',
     'fuelVatRow.nextEnded':
-      'Tell your agent which of these are fuel, so that it changes them now. Prices in Pacioli are without VAT: tell it the new ones too, also for the till. Orders and quotes stay as they are. The day of delivery counts: fuel delivered since then needs 10%, also from an older order, and fuel delivered up to that day needs none, also on a later invoice. Pacioli asks you before you approve a sale of goods marked “not declared”, now or before, when the tax may not fit that day, but not at the till. Fuel with no tax, or marked as not subject to VAT (KCT), isn’t listed here: tell your agent about it too. Leave what isn’t fuel as it is. Did you sell fuel without VAT since then? Ask your accountant before you change anything that is posted.',
+      'Tell your agent which of these are fuel, so that it changes them now. Prices in Pacioli are without VAT: tell it the new ones too, also for the till. Orders and quotes stay as they are. Check when the buyer takes ownership or gets the right to use the fuel, usually at handover; at a fuel station, the end of each sale. Through {date} the usual treatment for this fuel is “not declared”; after that day it is normally 10%, also on an older order. If one of the two days, the transfer and the invoice, is {date} or earlier and the other is later, ask your accountant first. Pacioli asks you before you approve a sale of goods marked “not declared”, now or before, when the tax may not fit that day, but not at the till. Fuel with no tax, or marked as not subject to VAT (KCT), isn’t listed here: tell your agent about it too. Leave what isn’t fuel as it is. Did you sell fuel without VAT since then? Ask your accountant before changing any posted sale or any invoice already issued.',
     'fuelVatRow.onRevenue':
       'You pay VAT as a share of your revenue and add none to your sales, so don’t set what you sell to 10%. Do you buy fuel? Tell your agent which of these are fuel, and check that every supplier’s invoice after {date} is entered with the VAT printed on it.',
     'fuelVatRow.unknown':
@@ -1878,6 +1878,8 @@ export default language({
       'You recorded a lower VAT rate that applies after that day. Ask your accountant whether it covers fuel before you use 10%.',
     'fuelVatRow.these':
       'These have no VAT declared:',
+    'fuelVatRow.itemGroups':
+      'Item groups ({n}):',
     'fuelVatRow.drafts':
       'Drafts dated after {date} ({n}):',
     'vatCutRow.more':
@@ -1886,6 +1888,8 @@ export default language({
       'Ask your accountant which rate each item takes next (10% is the usual one), then tell your agent to change them once 8% has ended.',
     'vatCutRow.nextEnded':
       'Ask your accountant which rate each item takes now (10% is the usual one), then tell your agent to change them.',
+    'vatCutRow.onRevenue':
+      'You pay VAT on revenue. Ask your accountant whether the reduction in your percentage still applies after that day, before you have anything here changed.',
     'vatCutRow.again':
       'Applies again from {from} to {through} ({basis})',
     'vatCutRow.formHelp':
@@ -17477,7 +17481,7 @@ export default language({
     'draft.lineRefusal.itemTaxOnRevenue':
       'Item {item} has the tax template {tax} of its own, but you pay VAT as a percentage of revenue, so a sale has no VAT line. Don’t choose another tax. Ask your agent to take the tax off this item and set its price to what the customer pays. That also changes its price at the till.',
     'draft.lineRefusal.itemTaxOnRevenueGroup':
-      'Item {item} sells with the tax template {tax}, and its item group {group} has a tax your agent can’t change, but you pay VAT as a percentage of revenue, so a sale has no VAT line. Don’t choose another tax. Ask your agent to make this item again without a group, at the price the customer pays.',
+      'Item {item} sells with the tax template {tax}, and its item group {group} has a tax your agent can’t change, but you pay VAT as a percentage of revenue, so a sale has no VAT line. Don’t choose another tax. For goods, stop before changing the item or selling it, including at the till. Don’t sell existing stock under a new item. Ask your accountant first. Only for a new, separate sale of a service with no stock to track, your agent can create a service item without a group or tax, at the full agreed price. Check the total before approving.',
     'draft.lineRefusal.itemDefaultTaxExempt':
       'Item {item} has the tax template {tax} by default, and the books put it on every line of this item. But {customer} is marked as exempt from sales tax. If the exemption doesn’t cover this sale, choose {tax}. If it does, don’t choose a template at 0%: ask your agent how to sell this item without tax.',
     'draft.lineRefusal.itemDefaultTax':

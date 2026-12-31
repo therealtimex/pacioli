@@ -3162,6 +3162,8 @@ export interface VatCutSettings {
     items: { name: string }[];
     recurring: { name: string }[];
   } | null;
+  /** VAT as a share of the revenue: 8 % and 10 % aren't its rates. */
+  onRevenue?: boolean;
   /** Issue 462: on "no VAT declared", as fuel was up to `through`. */
   notDeclared?: {
     through: string;
@@ -3174,6 +3176,8 @@ export interface VatCutSettings {
     /** The 8% rate, extended by the owner, applies after `through`. */
     lowerRate: boolean;
     items: { name: string }[];
+    /** Their items take the group's tax, unless they have one of their own. */
+    itemGroups: { name: string }[];
     recurring: { name: string }[];
     orders: { name: string }[];
     quotes: { name: string }[];

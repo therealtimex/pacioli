@@ -1,0 +1,3 @@
+### Added
+
+- **Vietnam, goods invoiced at 8% VAT in December that leave in January:** for goods, what normally counts is the day on which the customer gets ownership of them or the right to use them, normally the day you hand them over. So 10% may apply to what the customer gets from 1 January on, unless the rate is extended. If the sale was posted before the goods left, your agent now tells you when it posts the shipment, with the invoice and its lines, so that you can ask your accountant. Up to now nothing was said. Do you pay VAT on your revenue? Then drafts, that answer and Settings no longer speak of 10%, but of the reduction in your percentage. Nothing is refused, and no figure changes. No accountant has confirmed this rule for us yet. (Refs #258)

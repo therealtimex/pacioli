@@ -13,9 +13,11 @@ import { decideApproval } from '../approvals';
 import { handleApprovalsRequest } from '../approverHttp';
 import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
+import { IF_ON_REVENUE, WHEN_PASSED } from '../invoicedBefore';
 import { approvalsPostingGate } from '../postingGate';
 import { handleTillRequest } from '../till/tillHttp';
 import { vatCutNote } from '../vatCut';
+import { CONFIRM_METHOD } from '../vatCutMethod';
 import { accountName, setupVnTestFyo } from './vnFixture';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -170,7 +172,7 @@ test('setup, and December says nothing new (case 13)', async (t) => {
   const { whatToDo } = await read('get_vat_cut_status');
   t.match(
     whatToDo,
-    /^8% VAT applies to 2026-12-31 .*Change an item from the first day after 2026-12-31 \(update_item tax\), not before: until then 8% is right\./
+    /^8% VAT applies to 2026-12-31 .*Review the items now\. Apply the new settings from the first day after 2026-12-31 \(update_item tax\), not before; .* Check the VAT method and eligibility separately for earlier sales\./
   );
   t.end();
 });
@@ -185,7 +187,7 @@ test('the own 8% template in January: said everywhere, refused nowhere (cases 1,
   );
   t.equal(
     l.words.en,
-    `Line 1, Bàn 8: this sale charges 8% VAT with the company's own tax template ${OWN}, but that rate ended on 31/12/2026 (${d.vatCut.basis}) and the day that counts is 05/01/2027. 8% can still be right if the goods or service were delivered by 31/12/2026. If they were not, the usual rate is 10% (VAT-10-OUT) and the company owes the difference: don't approve it, and ask your agent to correct it.`
+    `Line 1, Bàn 8: this sale charges 8% VAT with the company's own tax template ${OWN}, but that rate ended on 31/12/2026 (${d.vatCut.basis}) and the day that counts is 05/01/2027. ${CONFIRM_METHOD.en} 8% can still be right if the goods or service were delivered by 31/12/2026. If they were not, the usual rate is 10% (VAT-10-OUT) and the company owes the difference: don't approve it, and ask your agent to correct it.`
   );
   t.equal(d.vatCut.message, l.words.en, 'the agent reads the same');
   t.match(
@@ -342,7 +344,7 @@ test('dated in December, but the goods left in January (cases 7, 8, 9)', async (
     );
     t.equal(
       l?.words.en,
-      `Line 1, Kệ: this sale is dated 31/12/2026 and charges 8%, but the goods left on 04/01/2027 (the posted shipment), after that rate ended on 31/12/2026 (${d.vatCut.basis}). The invoice is due when the goods are handed over, so 10% may apply. Check the date with your accountant before you approve. Don't date an invoice earlier than the day it is issued.`
+      `Line 1, Kệ: this sale is dated 31/12/2026 and charges 8%, but the goods left on 04/01/2027 (the posted shipment), after that rate ended on 31/12/2026 (${d.vatCut.basis}). 10% may apply to what passes to the buyer after that day, unless the 8% relief is extended. ${WHEN_PASSED.en}${IF_ON_REVENUE.en} Don't date an invoice earlier than the day it is issued.`
     );
     const asked = await ask('SalesInvoice', name);
     t.ok(asked.approval.vatCut, 'on the approval');
@@ -502,7 +504,7 @@ test('quotes, orders and items at 8% (case 10)', async (t) => {
   const made = await item('Ghế 8', { tax: 'VAT-8-OUT' });
   t.match(
     made.vatCutEnded.message,
-    /^8% VAT ended on 31\/12\/2026 .* New sales of this item at 8% are refused unless they were delivered by then\. The usual rate is 10% \(VAT-10-OUT\); ask the Human which rate this item takes\.$/
+    /^8% VAT ended on 31\/12\/2026 .* New sales of this item at 8% are refused unless they were delivered by then\. Nobody has said yet how .+ The usual rate is 10% \(VAT-10-OUT\); ask the Human which rate this item takes\.$/
   );
   t.match(
     (await write('update_item', { name: 'Ghế 8', tax: OWN })).vatCutEnded

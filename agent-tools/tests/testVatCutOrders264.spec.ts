@@ -135,6 +135,8 @@ async function refusal(s: State, at: number): Promise<Any | null> {
     singles: { SystemSettings: { countryCode: 'vn' } },
     schemaMap: {},
     db: {
+      // Nobody has said how the company pays VAT.
+      getSingleValues: () => Promise.resolve([]),
       exists: () => Promise.resolve(true),
       getAllRaw: (schemaName: string, { filters }: Any) =>
         Promise.resolve(

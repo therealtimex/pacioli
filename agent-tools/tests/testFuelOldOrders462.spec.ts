@@ -8,8 +8,10 @@
 import test from 'tape';
 import { pinClock } from 'tests/pinClock';
 import { VN_FUEL_VAT_RELIEF } from 'regional/vnFuelVat';
+import { decideApproval } from '../approvals';
+import { decideBatch } from '../batches';
 import { vatNotDeclaredNote } from '../fuelVat';
-import { Any, Company, closeAll, group, make } from './vatCompany287';
+import { Any, closeAll, Company, group, make, TOKEN } from './vatCompany287';
 
 const NONE = 'VAT-KKKNT-OUT';
 const KCT = 'VAT-KCT-OUT';
@@ -50,7 +52,7 @@ async function company(type = 'tt133', settings: Any = deducts) {
     const r = await c.write('create_draft_purchase_receipt', {
       party: 'NCC',
       date: '2026-12-01',
-      items: [{ item: name, quantity: 50, rate: '9000', location: c.location }],
+      items: [{ item: name, quantity: 80, rate: '9000', location: c.location }],
     });
     await c.post('PurchaseReceipt', r.name);
   };
@@ -147,7 +149,7 @@ test('an order of December, its item on 10% by now: refused, both ways out work'
   t.equal(no?.reason, 'VAT_NOT_DECLARED');
   t.match(
     no?.message ?? '',
-    /line 2, Dầu diesel: order SO-\d+ has it on VAT-KKKNT-OUT, .* the item is on VAT-10-OUT now\..* the day of delivery counts.* lineTaxes \{ line: 2, tax \}: no shipment shows when it was delivered \(this sale is dated 2027-01-05\).*Nothing was saved\./
+    /line 2, Dầu diesel: order SO-\d+ has it on VAT-KKKNT-OUT, .* the item is on VAT-10-OUT now\..* the day of delivery normally counts.* lineTaxes \{ line: 2, tax \}: no shipment shows when it was delivered \(this sale is dated 2027-01-05\).*Nothing was saved\./
   );
   t.equal(await c.count(), before, 'nothing is saved');
   const ten = await c.invoice(so, { lineTaxes: [{ line: 2, tax: TEN }] });
@@ -434,6 +436,337 @@ test('a typed sale is asked about; lubricant, a bill and a credit note are not',
   t.end();
 });
 
+test('dated in December, but a shipment shows that it left in January', async (t) => {
+  const c = await company();
+  const { ship, order } = c;
+  await c.item('Dầu diesel', NONE, true);
+  const LAST = '2026-12-31';
+  const dated = async (from: string, more: Any = {}) =>
+    (await c.invoice(from, { date: LAST, ...more })).draft.name as string;
+  const now = async (name: string) => asked(await c.asksNow(name));
+  const tenOf = () => order([c.line('Dầu diesel', NONE)]);
+  const [all, part, some, right, none] = [
+    await tenOf(),
+    await tenOf(),
+    await tenOf(),
+    await tenOf(),
+    await tenOf(),
+  ];
+  const names = {
+    all: await dated(all),
+    part: await dated(part),
+    some: await dated(some),
+    right: await dated(right),
+    none: await dated(none),
+  };
+  await ship(part, DEC, 4);
+  await ship(some, DEC, 4);
+  await ship(right, LAST);
+  for (const name of Object.values(names))
+    t.deepEqual(await now(name), [], 'nothing left in January yet');
+
+  january();
+  await ship(all, '2027-01-04');
+  await ship(part, '2027-01-02', 6);
+  await ship(some, '2027-01-02', 3);
+  const later = [1, NONE, null, 'order', 'none', '2027-01-04', 'shipment'];
+  const partly = [1, NONE, null, 'order', 'part', DEC, 'shipment'];
+  t.deepEqual(await now(names.all), [later], 'all of it');
+  t.deepEqual(await now(names.part), [partly], 'a part of it');
+  t.deepEqual(await now(names.some), [partly], 'and some not shipped at all');
+  t.deepEqual(await now(names.right), [], 'left on the last day');
+  t.deepEqual(await now(names.none), [], 'not shipped');
+  const words = async (name: string) =>
+    (await c.asksNow(name)).vatNotDeclared!.lines[0].words;
+  const said = await words(names.all);
+  t.match(
+    said.en,
+    /These goods left from 04\/01\/2027 on \(posted shipment\), but this sale is dated 31\/12\/2026\. If it isn’t fuel, .* Is it fuel\? When did the buyer take ownership .* ask your accountant first\.$/
+  );
+  t.match(said.vi, /xuất từ ngày 04\/01\/2027 .* ghi ngày 31\/12\/2026/);
+  t.match(said.pl, /wydano od 04\/01\/2027 .* ma datę 31\/12\/2026/);
+  t.match(
+    (await words(names.part)).en,
+    /Part of these goods left on 30\/12\/2026 .*, some left after 31\/12\/2026, but .* Is it fuel\? When did the buyer take ownership/
+  );
+
+  // Made now, with December's date: asked, and not refused.
+  await c.toTen('Dầu diesel');
+  await c.write('discard_draft', { schemaName: SI, name: names.all });
+  const made = await c.invoice(all, { date: LAST });
+  t.deepEqual(asked(made), [
+    [1, NONE, TEN, 'order', 'none', '2027-01-04', 'shipment'],
+  ]);
+  await c.write('discard_draft', { schemaName: SI, name: made.draft.name });
+  const ten = await c.invoice(all, {
+    date: LAST,
+    lineTaxes: [{ line: 1, tax: TEN }],
+  });
+  t.notOk(ten.vatNotDeclared, 'at 10% nothing is asked');
+  t.end();
+});
+
+test('approved before it left: the answer that posts it says so', async (t) => {
+  const c = await company();
+  await c.item('Dầu diesel', NONE, true);
+  const orders = [];
+  for (let i = 0; i < 4; i++)
+    orders.push(await c.order([c.line('Dầu diesel', NONE)]));
+  const names: string[] = [];
+  for (const so of orders)
+    names.push((await c.invoice(so, { date: '2026-12-31' })).draft.name);
+  const approve = async (id: string, isBatch = false) => {
+    const said = {
+      ...{ decision: 'approve', approverId: 'Chủ', approverKind: 'human' },
+      reason: 'ok',
+    } as Any;
+    await (isBatch ? decideBatch : decideApproval)(c.fyo, id, said, TOKEN);
+  };
+  for (const name of names.slice(0, 2)) {
+    const a = await c.write('request_approval', { schemaName: SI, name });
+    t.notOk(a.approval.vatNotDeclared, 'nothing to ask yet');
+    await approve(a.approval.id);
+  }
+  const b = await c.write('request_batch_approval', {
+    documents: names.slice(2).map((name) => ({ schemaName: SI, name })),
+  });
+  await approve(b.batch.id, true);
+  january();
+  await c.ship(orders[0], '2027-01-04');
+  await c.ship(orders[2], '2027-01-04');
+  const post = (name: string) =>
+    c.write('submit_document', { schemaName: SI, name });
+  const { fuelLeftLater } = await post(names[0]);
+  t.deepEqual(fuelLeftLater?.lines, [1]);
+  t.match(
+    fuelLeftLater?.message ?? '',
+    /is posted, as approved\. .*left from 04\/01\/2027 on .* Tell the Human, and ask whether any of it is fuel\. If it is, 10% may apply to the part transferred after 31\/12\/2026, unless the relief is extended: their accountant has to check the transfer date, .* Change nothing before they answer\.$/
+  );
+  t.notOk(
+    /don’t approve/.test(fuelLeftLater?.message ?? ''),
+    'too late for it'
+  );
+  t.equal(
+    await vatNotDeclaredNote(await c.doc(SI, names[0])),
+    null,
+    'said once: a posted sale isn’t asked about again'
+  );
+  t.notOk((await post(names[1])).fuelLeftLater, 'one not shipped');
+  const out = await c.write('submit_batch', { batchId: b.batch.id });
+  t.deepEqual(
+    out.fuelLeftLater?.map((x: Any) => [x.name, x.lines]),
+    [[names[2], [1]]],
+    'in a batch by its name'
+  );
+  t.end();
+});
+
+test('posted in December, shipped in January: the shipment says so', async (t) => {
+  const c = await company();
+  await c.item('Dầu diesel', NONE, true);
+  await c.item('Dầu nhờn', TEN, true);
+  await c.item('Dầu hỏa', NONE, true);
+  const LAST = '2026-12-31';
+  const typed = async (items: Any[]) => {
+    const d = await c.write('create_draft_sales_invoice', {
+      party: 'KH',
+      date: LAST,
+      items,
+    });
+    await c.post(SI, d.name);
+    return d.name as string;
+  };
+  const billed = async (so: string, quantity?: number) => {
+    const { order } = await c.read('get_order', { order: so });
+    const lines = [{ orderItem: order.progress.lines[0].orderItem, quantity }];
+    const d = await c.invoice(so, {
+      date: LAST,
+      ...(quantity ? { lines } : {}),
+    });
+    await c.post(SI, d.draft.name);
+    return d.draft.name as string;
+  };
+  /** The shipment of a sale or an order, posted by the tool or in a batch. */
+  const posts = async (docs: Any[], isBatch = false): Promise<Any> => {
+    const said = {
+      ...{ decision: 'approve', approverId: 'Chủ', approverKind: 'human' },
+      reason: 'ok',
+    } as Any;
+    if (isBatch) {
+      const { batch } = await c.write('request_batch_approval', {
+        documents: docs,
+      });
+      await decideBatch(c.fyo, batch.id, said, TOKEN);
+      return c.write('submit_batch', { batchId: batch.id });
+    }
+    const { approval } = await c.write('request_approval', docs[0]);
+    await decideApproval(c.fyo, approval.id, said, TOKEN);
+    return c.write('submit_document', docs[0]);
+  };
+  const ofOrder = async (
+    so: string,
+    date: string,
+    quantity?: number,
+    line = 1
+  ) => {
+    const { order } = await c.read('get_order', { order: so });
+    const { orderItem } = order.progress.lines[line - 1];
+    const lines = [{ orderItem, quantity }];
+    const { draft } = await c.write('draft_shipment_from_order', {
+      order: so,
+      date,
+      location: c.location,
+      ...(quantity ? { lines } : {}),
+    });
+    return { schemaName: 'Shipment', name: draft.name as string };
+  };
+  const ofSale = async (invoice: string, date: string, quantity?: number) => {
+    const { name } = await c.write('draft_shipment_from_invoice', {
+      invoice,
+      date,
+      location: c.location,
+    });
+    if (quantity) {
+      const s = await c.doc('Shipment', name);
+      await (s.items as Any[])[0].set('quantity', quantity);
+      await s.sync();
+    }
+    return { schemaName: 'Shipment', name: name as string };
+  };
+  const diesel = c.line('Dầu diesel', NONE);
+
+  const orders = [];
+  for (let i = 0; i < 4; i++) orders.push(await c.order([diesel]));
+  const [whole, inTime, batch, twice] = orders;
+  const sales = [];
+  for (const so of [whole, inTime, batch]) sales.push(await billed(so));
+  // Only the first 6 are invoiced in December, and they left then.
+  await billed(twice, 6);
+  await c.ship(twice, DEC, 6);
+  const both = await c.order([
+    c.line('Dầu diesel', NONE, 2),
+    c.line('Dầu hỏa', NONE, 2),
+  ]);
+  const late = await c.order([c.line('Dầu diesel', NONE, 4)]);
+  const [ofBoth, ofLate] = [await billed(both), await billed(late)];
+  const three = [c.line('Dầu diesel', NONE, 3)];
+  const [credited, partly, less, back] = [
+    await c.order(three),
+    await c.order(three),
+    await c.order(three),
+    await c.order(three),
+  ];
+  const [ofCredited, ofPartly, ofLess, ofBack] = [
+    await billed(credited),
+    await billed(partly),
+    await billed(less),
+    await billed(back),
+  ];
+  await c.ship(partly, DEC, 2);
+  await c.ship(back, DEC, 2);
+  const five = c.line('Dầu diesel', NONE, 5);
+  const own = await typed([c.line('Dầu nhờn', TEN, 2), five]);
+  const parts = await typed([five]);
+  t.notOk(
+    (await posts([await ofOrder(inTime, LAST)])).fuelInvoicedBefore,
+    'left on the last day'
+  );
+  t.notOk(
+    (await posts([await ofSale(parts, DEC, 4)])).fuelInvoicedBefore,
+    'a part in December: nothing to say'
+  );
+
+  january();
+  const first = await posts([await ofOrder(whole, '2027-01-04')]);
+  t.deepEqual(first.fuelInvoicedBefore?.invoices, [
+    { name: sales[0], lines: [1] },
+  ]);
+  t.match(
+    first.fuelInvoicedBefore?.message ?? '',
+    /is posted\. SINV-\d+ was posted before\. Pacioli can’t tell: .*left from 04\/01\/2027 on \(posted shipment\), but this sale is dated 31\/12\/2026.*Tell the Human, and ask whether any of it is fuel\./
+  );
+  const its = await posts([await ofSale(own, '2027-01-05')]);
+  t.deepEqual(
+    its.fuelInvoicedBefore?.invoices,
+    [{ name: own, lines: [2] }],
+    'made from the sale itself: its line without VAT'
+  );
+  const rest = await posts([await ofSale(parts, '2027-01-05')]);
+  t.deepEqual(rest.fuelInvoicedBefore?.invoices, [{ name: parts, lines: [1] }]);
+  t.match(
+    rest.fuelInvoicedBefore?.message ?? '',
+    /Part of these goods left on 30\/12\/2026 \(posted shipment\), some left after 31\/12\/2026/
+  );
+  t.notOk(
+    (await posts([await ofOrder(twice, '2027-01-05')])).fuelInvoicedBefore,
+    'the units that December’s invoice doesn’t have'
+  );
+  for (const [line, date] of [
+    [1, '2027-01-04'],
+    [2, '2027-01-05'],
+  ] as const)
+    t.deepEqual(
+      (await posts([await ofOrder(both, date, 2, line)])).fuelInvoicedBefore
+        ?.invoices,
+      [{ name: ofBoth, lines: [line] }],
+      `only what this shipment delivers: line ${line}`
+    );
+  t.deepEqual(
+    (await posts([await ofOrder(late, '2027-01-05', 3)])).fuelInvoicedBefore
+      ?.invoices,
+    [{ name: ofLate, lines: [1] }]
+  );
+  t.notOk(
+    (await posts([await ofOrder(late, DEC, 1)])).fuelInvoicedBefore,
+    'December’s part, entered after January’s: it left in time'
+  );
+  // Corrected before the goods leave: credited, and sold again at 10%.
+  const credits = async (invoice: string, quantity: number) => {
+    const note = await c.write('create_draft_credit_note', {
+      ...{ invoiceType: SI, invoice, date: '2027-01-04' },
+      lines: [{ item: 'Dầu diesel', quantity }],
+      returnReason: 'sai thuế',
+    });
+    await c.post(SI, note.name);
+    return note.name as string;
+  };
+  await credits(ofCredited, 3);
+  await credits(ofPartly, 1);
+  await credits(ofLess, 1);
+  t.notOk(
+    (await posts([await ofOrder(credited, '2027-01-05')])).fuelInvoicedBefore,
+    'a sale credited in full'
+  );
+  t.notOk(
+    (await posts([await ofOrder(partly, '2027-01-05', 1)])).fuelInvoicedBefore,
+    'January’s part credited: what is still billed left in time'
+  );
+  t.deepEqual(
+    (await posts([await ofOrder(less, '2027-01-05', 2)])).fuelInvoicedBefore
+      ?.invoices,
+    [{ name: ofLess, lines: [1] }],
+    'one unit credited, the others leave in January'
+  );
+  // One that left in December comes back: 2 are billed, 1 of them left in time.
+  const { drafts } = await c.write('draft_stock_return_for_note', {
+    ...{ invoiceType: SI, note: await credits(ofBack, 1) },
+  });
+  for (const d of drafts) await c.post('Shipment', d.name);
+  t.deepEqual(
+    (await posts([await ofOrder(back, '2027-01-05', 1)])).fuelInvoicedBefore
+      ?.invoices,
+    [{ name: ofBack, lines: [1] }],
+    'December goods that came back hide no January goods'
+  );
+  const out = await posts([await ofOrder(batch, '2027-01-05')], true);
+  t.deepEqual(
+    out.fuelInvoicedBefore?.map((x: Any) => x.invoices),
+    [[{ name: sales[2], lines: [1] }]],
+    'in a batch'
+  );
+  t.end();
+});
+
 test('who pays VAT on revenue is not asked; not known, only asked', async (t) => {
   for (const [name, type, settings, asks] of [
     ['a household', 'household', null, false],
@@ -457,7 +790,7 @@ test('who pays VAT on revenue is not asked; not known, only asked', async (t) =>
     if (asks)
       t.match(
         d.vatNotDeclared.message,
-        /as a share of its revenue\? Then it adds none/
+        /First confirm how you pay VAT\. If you pay it on revenue, do not add 10% to this line\. .+ If it is fuel/
       );
   }
   t.end();

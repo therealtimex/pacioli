@@ -37,15 +37,17 @@ const saidIn = computed(() =>
   )
 );
 const lists = computed(() =>
-  (['items', 'recurring', 'orders', 'quotes', 'drafts'] as const)
-    .filter((key) => props.value[key].length)
-    .map((key) => ({
-      key,
+  (['items', 'itemGroups', 'recurring', 'orders', 'quotes', 'drafts'] as const)
+    .map((key) => ({ key, names: props.value[key].map((x) => x.name) }))
+    .filter((l) => l.names.length)
+    .map((l) => ({
+      ...l,
       label: t(
-        key === 'drafts' ? 'fuelVatRow.drafts' : `vatCutRow.list.${key}`,
-        { n: String(props.value[key].length), date: date.value }
+        l.key === 'drafts' || l.key === 'itemGroups'
+          ? `fuelVatRow.${l.key}`
+          : `vatCutRow.list.${l.key}`,
+        { n: String(l.names.length), date: date.value }
       ),
-      names: props.value[key].map((x) => x.name),
     }))
 );
 </script>
