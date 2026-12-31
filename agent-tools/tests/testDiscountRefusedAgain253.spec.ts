@@ -20,6 +20,13 @@ const goesOf = async (c: C, name: string) => {
   const seen = await c.read('get_approval', { id: approval.id });
   return { asked: approval.discountGoes, read: seen.discountGoes };
 };
+/** The request to cancel this bill, also once it is cancelled. */
+const askedFor = async (c: C, name: string) =>
+  (
+    (await c.fyo.db.getAllRaw('AgentApproval', {
+      filters: { referenceName: name, action: 'cancel' },
+    })) as { name: string }[]
+  )[0].name;
 /** As in a file from elsewhere: posted by the core, then tied to `receipt`. */
 async function older(c: C, item: string, quantity: number, receipt?: Doc) {
   const bill = c.fyo.doc.getNewDoc(PI, {
@@ -61,6 +68,19 @@ for (const m of METHODS)
     t.ok((await c.doc(PI, again.name)).submitted, 'the same discount again');
     const few = await older(c, item, 9, await received(c, item, 10));
     t.notOk((await goesOf(c, few)).asked, 'fewer than came in');
+    // Two bills for one receipt, each for its half: either goes in again.
+    const both = await received(c, item, 10);
+    const halves = [
+      await older(c, item, 5, both),
+      await older(c, item, 5, both),
+    ];
+    for (const half of halves)
+      t.notOk((await goesOf(c, half)).asked, 'one of two halves');
+    await ((await c.doc(PI, halves[0])) as Any).cancel();
+    const { discountGoes: after } = await c.read('get_approval', {
+      id: await askedFor(c, halves[0]),
+    });
+    t.notOk(after, 'and nothing once it is cancelled');
   });
 
 test('one more than came in, and another item: said, and refused again', async (t) => {
