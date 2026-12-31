@@ -19,6 +19,8 @@ interface Life {
   off: 'bill' | 'line' | 'none';
   /** Units received, of four. */
   came?: number;
+  /** Received at the bill's price before its discount, as up to v0.4.32. */
+  isOld?: boolean;
   /** Off the bill, instead of 10%. */
   percent?: number;
   /** Units on the bill with the discount, of four; `rest`: on one without. */
@@ -88,7 +90,9 @@ async function start(method: Any, kind: Any, life: Life) {
     const made = await c.write('draft_receipt_from_invoice', {
       ...{ invoice: bill, date: '2026-08-10', location: c.location },
     });
-    receipt = await posted(PR, (made.draft ?? made).name);
+    receipt = await posted(PR, (made.draft ?? made).name, async (doc: Any) => {
+      if (life.isOld) await doc.items[0].set('rate', c.fyo.pesa(100000));
+    });
   }
   if (life.way === 'replaced') {
     const back = await (await c.fyo.doc.getDoc(PR, receipt)).getReturnDoc();
@@ -206,6 +210,28 @@ for (const method of METHODS)
     t.equal(Number(list?.receipts[0].amount), -9200, 'Month end names it');
     t.match(list?.receipts[0].words.en, /may be too low by this amount/);
     t.equal(await x.row(), '9200.00', 'the page has the same, without a sign');
+    await closeAll();
+    t.end();
+  });
+
+for (const [kind, left] of [
+  ['tt133', 40000],
+  ['household', 4000],
+] as [Any, number][])
+  test(`${kind}: received from the bill by an old version`, async (t) => {
+    const x = await start('FIFO', kind, {
+      way: 'bill',
+      off: 'bill',
+      isOld: true,
+    });
+    t.equal(x.open, -left, 'by hand: the discount is on 3389');
+    const { otherPrices } = await x.monthEnd();
+    t.equal(
+      Number(otherPrices?.receipts[0].amount),
+      left,
+      'Month end names it'
+    );
+    t.deepEqual(await x.asked(), [], 'and no correction that would be refused');
     await closeAll();
     t.end();
   });

@@ -21,6 +21,8 @@ interface Life {
   owed: number;
   /** One sold, on this day of August. */
   sold?: string;
+  /** The day of the goods return, instead of the 12th. */
+  backOn?: string;
   /** Another goods receipt, after the bill. */
   other?: boolean;
   /** And its bill. */
@@ -73,7 +75,7 @@ async function start(method: Any, life: Life) {
     await doc.submit();
     return doc.name as string;
   };
-  const back = await taken(PR, receipt, 2, '2026-08-12');
+  const back = await taken(PR, receipt, 2, life.backOn ?? '2026-08-12');
   if (life.sold) await c.ship(item, life.sold, 1);
   const note = (n: number) => taken(PI, name, n, '2026-08-25');
   if (life.noted) await note(life.noted);
@@ -167,12 +169,44 @@ test('what is wrong beside the note is named once that is in', async (t) => {
 });
 
 /** Ordered by four, billed for four, two back, and `came` in their place. */
-async function fromOrder(method: Any, kind: Any, off: number, came: number) {
+interface Order {
+  /** Units ordered, received and billed. */
+  units: number;
+  /** What went back: units, day. */
+  backs: [number, string][];
+}
+
+for (const method of METHODS)
+  test(`${method}: a sale entered late, and the debit note is missing`, async (t) => {
+    const life = { kind: 'household', off: 0, owed: 220000 };
+    const x = await start(method, {
+      ...{ ...life, sold: '2026-08-10', backOn: '2026-08-21' },
+    });
+    const before = await x.seen();
+    t.equal(before.open, 220000, 'by hand: two at 110,000 on 3389');
+    t.equal(before.wrong.length, 1, 'the cost of the one sold is named');
+    t.match(before.wrong[0]?.words, /10,000 đồng too low/, 'without its VAT');
+    t.deepEqual(before.missing, [[x.back, life.owed]], 'and the note as well');
+    await x.note(2);
+    const after = await x.seen();
+    t.deepEqual([after.missing, after.open], [[], 0], 'until it is in');
+    t.equal(after.wrong.length, 1, 'the cost stays');
+    await closeAll();
+    t.end();
+  });
+
+async function fromOrder(
+  method: Any,
+  kind: Any,
+  off: number,
+  came: number,
+  { units, backs }: Order = { units: 4, backs: [[2, '2026-08-12']] }
+) {
   const c = (await goods(method, kind)) as Any;
   const item = await c.item();
   const { name: order } = await c.write('create_draft_purchase_order', {
     ...{ party: 'NCC', date: '2026-08-01' },
-    items: [{ item, quantity: 4, rate: '100000', tax: VAT }],
+    items: [{ item, quantity: units, rate: '100000', tax: VAT }],
   });
   await c.write('confirm_order', { order });
   const [{ orderItem }] = (await c.read('get_order', { order })).order.lines;
@@ -184,7 +218,7 @@ async function fromOrder(method: Any, kind: Any, off: number, came: number) {
     await (await c.fyo.doc.getDoc(PR, draft.name)).submit();
     return draft.name as string;
   };
-  const receipt = await receive(4, '2026-08-02');
+  const receipt = await receive(units, '2026-08-02');
   const { name } = await c.write('draft_invoice_from_receipt', {
     ...{ receipt, date: '2026-08-20' },
   });
@@ -193,11 +227,13 @@ async function fromOrder(method: Any, kind: Any, off: number, came: number) {
   if (off) await bill.set('discountPercent', off);
   await bill.sync();
   await bill.submit();
-  const back = await (await c.fyo.doc.getDoc(PR, receipt)).getReturnDoc();
-  await back.items[0].set('quantity', -2);
-  await back.set('date', day('2026-08-12'));
-  await back.sync();
-  await back.submit();
+  for (const [n, on] of backs) {
+    const back = await (await c.fyo.doc.getDoc(PR, receipt)).getReturnDoc();
+    await back.items[0].set('quantity', -n);
+    await back.set('date', day(on));
+    await back.sync();
+    await back.submit();
+  }
   await receive(came, '2026-08-26');
   const seen = async () => {
     const p = await c.read('get_period_close_check', {
@@ -252,3 +288,37 @@ for (const method of METHODS)
       await closeAll();
       t.end();
     });
+
+for (const [what, kind, off, came, order, owed] of [
+  [
+    'one of two returns replaced',
+    ...['household', 0, 1],
+    {
+      units: 3,
+      backs: [
+        [1, '2026-08-10'],
+        [1, '2026-08-12'],
+      ],
+    },
+    110000,
+  ],
+  [
+    'one back before the bill, three on its day, three came',
+    ...['tt133', 10, 3],
+    {
+      units: 6,
+      backs: [
+        [1, '2026-08-05'],
+        [3, '2026-08-20'],
+      ],
+    },
+    99000,
+  ],
+] as [string, Any, number, number, Order, number][])
+  test(`FIFO: ${what}`, async (t) => {
+    const x = await (await fromOrder('FIFO', kind, off, came, order)).seen();
+    t.deepEqual(x.missing, [owed], 'the note for the other one is missing');
+    t.deepEqual(x.wrong, [['cantTell', 0]], 'and no amount until it is in');
+    await closeAll();
+    t.end();
+  });

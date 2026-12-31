@@ -554,20 +554,26 @@ export async function periodCloseCheck(
   const isAbove = (receipt: string) =>
     named.includes(receipt) ||
     [...openAfter, ...afterBills].some((x) => x.receipt === receipt);
-  const isSaid = (receipt: string, isNote = false) =>
+  const isSaid = (receipt: string) =>
     isAbove(receipt) ||
     !!wrong?.lines.some(
       (l) =>
         l.state !== 'cantTell' &&
-        !(isNote && ['price', 'open'].includes(l.state)) &&
+        !['price', 'open'].includes(l.state) &&
         l.receipts.includes(receipt)
     );
+  // Goods that went back without a debit note: only an amount for that account
+  // can have what the note is for in it, not one for the cost or the stock.
+  const isOpenAbove = (receipt: string) =>
+    isAbove(receipt) ||
+    byDocuments.has(receipt) ||
+    !!wrong?.lines.some((l) => l.open.some((x) => x.receipt === receipt));
   const waiting = await waitingNotes(fyo, args.toDate);
   const waitingList = <T extends { receipt: string; amount: Money }>(
     all: T[],
-    isNote = false
+    isHidden: (receipt: string) => boolean
   ) => {
-    const list = all.filter((x) => !isSaid(x.receipt, isNote));
+    const list = all.filter((x) => !isHidden(x.receipt));
     return list.length
       ? {
           count: list.length,
@@ -598,7 +604,7 @@ export async function periodCloseCheck(
       })),
     });
   }
-  const waitingFor = waitingList(waits, true);
+  const waitingFor = waitingList(waits, isSaid);
   // Issue 452: asked when such a pair came about, and once more at the end of
   // that financial year. In between, and in later years, it says nothing.
   const isFirstIn = valuationMethodOf(fyo) === 'FIFO';
@@ -616,7 +622,8 @@ export async function periodCloseCheck(
       ...x,
       owed: moneyToString(x.owed),
       ...(open ? { open: moneyToString(open) } : {}),
-    }))
+    })),
+    isOpenAbove
   );
   const asList = (list: OpenAfterReturn[]) => ({
     count: list.length,
@@ -654,17 +661,15 @@ export async function periodCloseCheck(
           l.receipts.includes(receipt)
       ) ||
       (hasAmount &&
-        !!wrong?.lines.some((l) => l.open.some((x) => x.receipt === receipt))) ||
+        !!wrong?.lines.some((l) =>
+          l.open.some((x) => x.receipt === receipt)
+        )) ||
       !!freeGoods?.bills.some((x) => x.receipt === receipt),
     read: notBilled,
   };
   const otherPrices = await otherPricesLeft(fyo, args.toDate, listOptions);
   const orderVat = await orderVatLeft(fyo, args.toDate, listOptions);
-  const orderDiscount = await orderDiscountLeft(
-    fyo,
-    args.toDate,
-    listOptions
-  );
+  const orderDiscount = await orderDiscountLeft(fyo, args.toDate, listOptions);
   const rests = await restsOn(fyo, args.toDate);
   const backBefore = await backBeforeLeft(
     fyo,
