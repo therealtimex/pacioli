@@ -32,7 +32,7 @@ import {
   writeSwaps,
 } from 'models/inventory/noteSwaps';
 import { countLeftOff } from 'models/inventory/leftOffBill';
-import { ReturnsSince } from 'models/inventory/returnsSince';
+import { ReturnsSince, SwapsSince } from 'models/inventory/returnsSince';
 import type { NoteSwap } from 'models/inventory/noteSwaps';
 import { needsOfInvoice, workOutParts } from 'models/inventory/postNeeds';
 import { needVersion } from 'models/needVersion';
@@ -192,6 +192,8 @@ export class PurchaseInvoice extends Invoice {
     await assertNoSwapStands(this, without);
     // Issue 380: nor any goods return entered after this debit note.
     await ReturnsSince.assertNone(this, without);
+    // Issue 485: nor one that told its goods by this debit note.
+    await SwapsSince.assertSame(this, without);
     await super.assertNothingStands(without);
   }
 

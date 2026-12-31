@@ -11,6 +11,7 @@
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
+import { creditFirst } from 'models/inventory/creditFirst';
 import {
   amountText,
   KeepsCost,
@@ -25,6 +26,7 @@ import { companyToday } from 'models/companyTimeZone';
 import { FiscalYear, fiscalYearOf } from 'models/fiscalYear';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
+import { withCheck } from './creditCheck';
 import { moneyToString } from './money';
 import { AgentCallStore } from './store';
 import type { CostsOff, KeepsCostRow, LaterDocumentRow } from './viewTypes';
@@ -79,7 +81,17 @@ export async function laterDocumentRows(
   documents: LaterDocument[]
 ): Promise<LaterDocumentRow[]> {
   const invoices = await invoicesBehind(fyo, documents);
-  return documents.map((d) => laterDocumentRow(d, invoices.get(labelOf(d))));
+  const credit = await creditFirst(
+    fyo,
+    documents.map((d) => ({
+      schemaName: d.referenceType,
+      name: d.referenceName,
+    }))
+  );
+  return withCheck(
+    documents.map((d) => laterDocumentRow(d, invoices.get(labelOf(d)))),
+    credit
+  );
 }
 
 type WentOut = Extract<KeepsCost, { why: 'GOODS_WENT_OUT' }>;

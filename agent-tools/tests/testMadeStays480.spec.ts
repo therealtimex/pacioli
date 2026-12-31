@@ -240,10 +240,24 @@ test('480: the goods return goes first, and all is right then', async (t) => {
       `name: ${why}`,
       `${label}: the request says the same`
     );
+    // Issue 485: billed goods, sent back without a debit note.
+    const { checkFirst, ...step } = asked?.details?.cancelFirst?.[0] ?? {};
     t.deepEqual(
-      asked?.details?.cancelFirst,
-      [{ schemaName: 'PurchaseReceipt', name: back.name }],
+      [step, asked?.details?.cancelFirst?.length],
+      [
+        {
+          ...{ schemaName: 'PurchaseReceipt', name: back.name },
+          ...(plan.bill ? { checkCredit: true } : {}),
+        },
+        1,
+      ],
       `${label}: and names it as data`
+    );
+    t.equal(!!checkFirst, !!plan.bill, `${label}: the credit, once billed`);
+    t.equal(
+      why.split('whether the supplier credited all of those').length,
+      plan.bill ? 2 : 1,
+      `${label}: in the words, once`
     );
     t.equal(await c.cancel(back), '', `${label}: the return can go`);
     t.equal(await c.cancel(production), '', `${label}: then the production`);
@@ -523,6 +537,14 @@ test('480: Month end sends to the accountant', async (t) => {
         await c.note(200000, 1);
       },
     ],
+    // It can be entered again only for a debit note.
+    [
+      'billed goods without a debit note',
+      { bill: true },
+      async (c) => {
+        await c.back();
+      },
+    ],
     [
       'two goods returns',
       {},
@@ -716,11 +738,13 @@ test('480: goods that went out between the production and the return', async (t)
         `${label}: ${isHeld ? 'names what went out' : 'has steps'}`
       );
       t.equal(why.includes('first cancel'), !isHeld, `${label}: steps`);
-      const check = why.indexOf('confirm that you can re-enter each return');
+      const check = why.search(
+        /confirm that you can re-enter each|unsure you can enter the documents/
+      );
       if (!isHeld)
         t.ok(
           check > 0 && check < why.indexOf('first cancel'),
-          `${label}: the credit before them`
+          `${label}: when to stop, before them`
         );
       // Month end, once it was cancelled as before.
       const rows = (
@@ -881,11 +905,13 @@ test('480: the receipt was made from the bill', async (t) => {
   );
   t.ok(
     why.includes(
-      `Re-enter only goods return ${back.name as string} against receipt ${
+      `Re-enter only goods return ${
+        back.name as string
+      } for the debit note that covers it, against receipt ${
         lot.name as string
       }.`
     ),
-    'against the receipt, for no debit note'
+    'issue 485: billed, so not against the receipt alone'
   );
   await closeAll();
   t.end();

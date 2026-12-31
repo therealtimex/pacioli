@@ -3476,6 +3476,10 @@ export interface LaterDocumentRow {
   via?: string[];
   /** The invoice a shipment is made again from. */
   invoice?: string;
+  /** Issue 485: a goods return, only with the supplier's credit for it. */
+  checkCredit?: true;
+  /** On the first step: what to check before any of them. */
+  checkFirst?: string;
 }
 
 /** Issue 281: one that keeps its cost, and why. */

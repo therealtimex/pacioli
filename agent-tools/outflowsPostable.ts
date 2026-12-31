@@ -28,6 +28,7 @@ import { ValidationError } from 'fyo/utils/errors';
 import { assertAllocationSourcesLive } from 'models/allocations/allocations';
 import type { Transfer } from 'models/inventory/Transfer';
 import { assertCancelCosts, KeepsCost } from 'models/inventory/costsTaken';
+import { creditFirst } from 'models/inventory/creditFirst';
 import { assertMadeCancel } from 'models/inventory/madeCancel';
 import {
   assertNoSwapStands,
@@ -46,6 +47,7 @@ import { leaveCancelWaiting } from './cancelWords';
 import { draftedBefore } from './draftedBefore';
 import { AgentToolError } from './errors';
 import { hasPostedBills } from './receiptCancelOrder';
+import { sayCreditFirst, withCheck } from './creditCheck';
 import { keepsCostRow, laterDocumentRows } from './keepsCost';
 
 /**
@@ -150,6 +152,7 @@ export async function assertCancelKeepsStockWorth(
     await assertCancelCosts(doc);
   } catch (err) {
     if (!(err instanceof ValidationError)) throw err;
+    await sayCreditFirst(doc.fyo, err);
     throw new AgentToolError(
       'BUSINESS_RULE_VIOLATION',
       what
@@ -184,7 +187,14 @@ async function laterDetails(fyo: Fyo, err: ValidationError) {
     return {
       reason: 'LATER_GOODS_COUNTED_ON_IT',
       // None where the accountant has to look first (issue 480).
-      ...(err.cancelFirst.length ? { cancelFirst: err.cancelFirst } : {}),
+      ...(err.cancelFirst.length
+        ? {
+            cancelFirst: withCheck(
+              err.cancelFirst,
+              await creditFirst(fyo, err.cancelFirst)
+            ),
+          }
+        : {}),
     };
   if (err instanceof LaterDocumentsError)
     return {
@@ -200,6 +210,7 @@ async function laterDetails(fyo: Fyo, err: ValidationError) {
  * it was approved. Any other error stays as it is.
  */
 export async function cancelRefusal(doc: Doc, err: unknown): Promise<unknown> {
+  await sayCreditFirst(doc.fyo, err);
   if (
     !(
       err instanceof LaterGoodsError ||

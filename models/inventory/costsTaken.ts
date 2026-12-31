@@ -59,9 +59,12 @@ import { storedCalendarDate } from 'utils/dates';
 import { discountGoes, losesDiscount, withLostDiscount } from './billDiscount';
 import { canGoNow } from './cancelOrder';
 import { onMadeGoods, takenSince } from './madeStays';
+import { postedOn } from './noteSwaps';
 import { isNothing, isShort, quantityText, SHORT } from './quantities';
 import type { DocumentRef } from './standsFirst';
+import { creditFirst } from './creditFirst';
 import { StandsFirstError } from './standsFirst';
+import { swapsThatStay } from './swapStays';
 import {
   addLine,
   fromTheirInvoices,
@@ -693,49 +696,82 @@ async function walkSteps(
   // that reads it (issue 287).
   const asked = new Set((await broughtIn(fyo, first)).map(idOf));
   const gone = new Set(base);
+  /** `more` go before `d`, too; none where one of them can't as it is. */
+  const withThose = async (d: Doc, more: DocumentRef[]) => {
+    // Each has to go as it is, once those before it have: else no list.
+    const ids = new Set<string>();
+    const items = new Set<string>();
+    let hasBill = false;
+    for (const m of more) {
+      const isFree = await canGoNow(fyo, m, new Set([...gone, ...ids]), asking);
+      if (!isFree) return [];
+      ids.add(sourceOf(m.schemaName, m.name));
+      const it = await fyo.doc.getDoc(m.schemaName, m.name);
+      for (const i of (it.items ?? []) as Doc[]) items.add(String(i.item));
+      hasBill ||=
+        m.schemaName === (ModelNameEnum.PurchaseInvoice as string) &&
+        !it.get('returnAgainst');
+    }
+    const taken = await takenSince(
+      fyo,
+      [...items],
+      more,
+      new Set([
+        ...[...gone, ...ids, ...first.map(idOf)],
+        ...[d, doc].map((x) => sourceOf(x.schemaName, String(x.name))),
+      ]),
+      [d, doc].map((x) => String(x.name)),
+      hasBill
+    );
+    if (taken.length) return [];
+    return laterDocuments(
+      fyo,
+      (await known.readStored(fyo, [...items])).filter(
+        (r) =>
+          ids.has(idOf(r)) &&
+          (r.quantity < 0 || r.referenceType === ModelNameEnum.PurchaseInvoice)
+      )
+    );
+  };
+  /**
+   * Issue 484: what put a difference between prices on the account of goods
+   * that `d` took out. With `d` cancelled it would stay there.
+   */
+  const putOnIts = async (d: Doc) => {
+    const { Shipment, StockMovement } = ModelNameEnum;
+    if (![Shipment, StockMovement].includes(d.schemaName as never)) return null;
+    const asked = { schemaName: d.schemaName, name: String(d.name) };
+    // All of the list but this one: a goods return can be further down in it.
+    const listed = new Set([...gone, ...first.map(idOf)]);
+    listed.delete(sourceOf(asked.schemaName, asked.name));
+    const { stays } = await swapsThatStay(fyo, {
+      asked,
+      gone: listed,
+      orShared: true,
+    });
+    const all = new Map(
+      stays.flatMap((s) =>
+        s.sources.map((x) => [sourceOf(x.schemaName, x.name), x] as const)
+      )
+    );
+    if (!all.size) return null;
+    // The latest first: an earlier one may stay for it.
+    const times = new Map<string, string>();
+    for (const [id, x] of all)
+      times.set(id, await postedOn(await fyo.doc.getDoc(x.schemaName, x.name)));
+    const ids = [...all.keys()].sort((a, b) =>
+      times.get(a)! < times.get(b)! ? 1 : -1
+    );
+    return withThose(
+      d,
+      ids.map((id) => all.get(id)!)
+    );
+  };
   const refused = async (d: Doc) => {
     try {
       // Issue 480: goods returns that have a value on the goods it made.
       const onMade = await onMadeGoods(d, gone);
-      if (onMade.length) {
-        // Each has to go as it is, once those before it have: else no list.
-        const ids = new Set<string>();
-        for (const m of onMade) {
-          const isFree = await canGoNow(
-            fyo,
-            m,
-            new Set([...gone, ...ids]),
-            asking
-          );
-          if (!isFree) return [];
-          ids.add(sourceOf(m.schemaName, m.name));
-        }
-        const items = new Set<string>();
-        for (const m of onMade)
-          for (const i of ((await fyo.doc.getDoc(m.schemaName, m.name)).items ??
-            []) as Doc[])
-            items.add(String(i.item));
-        const taken = await takenSince(
-          fyo,
-          [...items],
-          onMade,
-          new Set([
-            ...[...gone, ...ids],
-            ...[d, doc].map((x) => sourceOf(x.schemaName, String(x.name))),
-          ]),
-          [d, doc].map((x) => String(x.name))
-        );
-        if (taken.length) return [];
-        return laterDocuments(
-          fyo,
-          (await known.readStored(fyo, [...items])).filter(
-            (r) =>
-              ids.has(idOf(r)) &&
-              (r.quantity < 0 ||
-                r.referenceType === ModelNameEnum.PurchaseInvoice)
-          )
-        );
-      }
+      if (onMade.length) return await withThose(d, onMade);
       const needs = (await search(d, gone, false, known)).first;
       return needs.length ? needs : null;
     } catch (e) {
@@ -745,6 +781,8 @@ async function walkSteps(
   };
   for (const d of first) {
     const step = await fyo.doc.getDoc(d.referenceType, d.referenceName);
+    const put = await putOnIts(step);
+    if (put) return put;
     if (asked.has(idOf(d))) {
       const needs = await refused(step);
       if (needs) return needs;
@@ -760,7 +798,7 @@ async function walkSteps(
     }
     gone.add(idOf(d));
   }
-  return refused(doc);
+  return (await putOnIts(doc)) ?? refused(doc);
 }
 
 /**
@@ -1071,11 +1109,21 @@ export async function assertCancelCosts(doc: Doc): Promise<KeepsCost[]> {
   } = await search(doc, new Set(), true);
   if (!cancelFirst.length) return keeps;
   const drafts = await draftReturns(doc);
-  const before = beforeSteps(
-    doc.schemaName === ModelNameEnum.PurchaseInvoice ||
-      cancelFirst.some(isBillStep),
-    cancelFirst.length
+  const credit = await creditFirst(
+    doc.fyo,
+    cancelFirst.map((d) => ({
+      schemaName: d.referenceType,
+      name: d.referenceName,
+    }))
   );
+  const before = [
+    ...beforeSteps(
+      doc.schemaName === ModelNameEnum.PurchaseInvoice ||
+        cancelFirst.some(isBillStep),
+      cancelFirst.length
+    ),
+    ...(credit ? [credit.words] : []),
+  ];
   const first = drafts.length
     ? `Otherwise, before anything else, delete its draft return ${list(
         drafts
