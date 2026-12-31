@@ -563,7 +563,9 @@ async function dayFor(
   if (lockDate && date <= lockDate)
     throw refuse(
       'date',
-      `the books are closed up to ${lockDate}. Date the return today and give the day the goods went back as wentBackOn`,
+      `the books are closed through ${lockDate}. Keep the actual return date ${
+        input.wentBackOn ?? date
+      }. Ask your accountant whether the period needs to be reopened or a separate posting date in an open period is appropriate. If they advise a separate posting date, record the actual return date in wentBackOn`,
       { lockDate }
     );
   return date;

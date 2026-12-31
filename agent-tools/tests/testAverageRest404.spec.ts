@@ -122,7 +122,8 @@ test('goods that were used, moved, or put into an asset', async (t) => {
   const moved = await two();
   await g.move(moved.item, '2026-11-05', 10);
   const no = await c.no(() => c.send(moved.dear, [[moved.item, 10]]));
-  t.match(no, /more of .* in Kho 2.* move it to/s, 'the way on');
+  t.match(no, /shows more .* in Kho 2.* Check where the goods/s, 'the way on');
+  t.notOk(/move it|move back/.test(no), 'no transfer is asked for');
   t.equal((await c.stock(moved.item)).units, 20, 'nothing was posted');
   await backTo(moved.item, '2026-11-06', 10);
   await c.send(moved.dear, [[moved.item, 10]]);

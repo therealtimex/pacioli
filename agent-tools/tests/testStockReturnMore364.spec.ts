@@ -131,6 +131,17 @@ test('closed books, and another year', async (t) => {
   );
   t.equal(no.code, 'DATE');
   t.ok(/2026-02-28/.test(no.message), no.message);
+  t.ok(/Keep the actual return date 2026-02-10\./.test(no.message), 'its day');
+  t.ok(/Ask your accountant whether/.test(no.message), 'who decides');
+  t.notOk(/today/.test(no.message), 'and no other day is given');
+  // The day it really went back, not the one that was tried.
+  const known = await refused(() =>
+    back(receipt, [{ item: a, quantity: 1 }], {
+      date: '2026-02-20',
+      wentBackOn: '2026-02-10',
+    })
+  );
+  t.ok(/actual return date 2026-02-10\./.test(known.message), known.message);
   await post(
     S,
     (

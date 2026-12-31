@@ -136,7 +136,12 @@ test('issue 379: more than rounding is missing: refused', async (t) => {
     await c.g.ship(c.item, '2026-08-02', 1);
     const was = await c.open();
     const why = await c.back(receipt, 1, 10004);
-    t.match(why, /First move it to/, `${what}: refused, with the way on`);
+    t.match(
+      why,
+      /Check where the goods actually went back/,
+      `${what}: refused`
+    );
+    t.notOk(/[Mm]ove it|move back/.test(why), 'and no transfer is asked for');
     t.deepEqual(await c.open(), was, `${what}: nothing was posted`);
     await closeAll();
   }

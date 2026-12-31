@@ -3055,7 +3055,7 @@ async function lineValuesOf(
       );
     const way =
       rest.why === 'elsewhere'
-        ? `There is more of ${item} in ${rest.location}, and the difference is for that. First move it to ${location}, then post this return, then move it back.`
+        ? `Pacioli shows more ${item} in ${rest.location}. The difference relates to that stock. Check where the goods actually went back from. If a transfer to ${location} took place but is missing, record it once on its actual date. If the records are right, keep them and ask your accountant how to enter this return.`
         : rest.why === 'later'
         ? await dateAgain(fyo, date, rest.date, item)
         : rest.why === 'tooFew'
