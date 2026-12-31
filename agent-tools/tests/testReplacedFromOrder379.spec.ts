@@ -462,6 +462,14 @@ test('issue 475: more typed bills of the item than one question to the database 
     .where({ name: `${own}-${MANY - 1}` })
     .update({ cancelled: 1 });
   t.deepEqual(await h.owed(), [[back, 1, 110_000, 100_000]], 'but one');
+  // The copies have no entries in the ledger: they go before the books close.
+  for (const [schemaName, name] of [
+    [PI, bill],
+    [PR, own],
+  ]) {
+    await knex(`${schemaName}Item`).where('parent', 'like', `${name}-%`).del();
+    await knex(schemaName).where('name', 'like', `${name}-%`).del();
+  }
   await closeAll();
   t.end();
 });
