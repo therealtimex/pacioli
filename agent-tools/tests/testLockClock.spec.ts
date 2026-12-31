@@ -264,6 +264,12 @@ for (const [what, inForce, said] of [
       ['An', 'checked with the accountant'],
       'who and why'
     );
+    const [record] = await c.fyo.db.getAllRaw('AuditRecord', {
+      fields: ['note'],
+      filters: { name: lastChange.auditRecord },
+    });
+    const { setting: old } = JSON.parse(record.note as string) as Any;
+    t.equal(old, said, 'the record keeps what the setting said');
     t.deepEqual(await opens(c), before, 'the same dates are open and closed');
     const again = await c.confirm(inForce);
     t.equal(
