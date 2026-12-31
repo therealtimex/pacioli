@@ -783,12 +783,6 @@ test('issue 470: an older version reads the stored answer as something that isnâ
   t.end();
 });
 
-test('close', async (t) => {
-  await closeDollars();
-  await closeAll();
-  t.end();
-});
-
 for (const [what, isSale] of [
   ['a sale', true],
   ['a bill', false],
@@ -876,3 +870,9 @@ for (const [what, isSale] of [
     });
     t.end();
   });
+
+test('close', async (t) => {
+  await closeDollars();
+  await closeAll();
+  t.end();
+});
