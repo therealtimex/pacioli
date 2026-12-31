@@ -30,11 +30,11 @@ async function company(kind: string, method: Any = 'FIFO') {
   const named = (r: Any) => (r.draft ?? r).name as string;
   const submit = async (schemaName: string, name: string) =>
     (await fyo.doc.getDoc(schemaName, name)).submit();
-  /** What each goods receipt's draft was told: units, VAT, part in. */
+  /** What each goods receipt's draft was told: units, VAT, way. */
   const said: Any[] = [];
   const ask = async (name: string, before: string[] = []) =>
     (await vatOfOrderBills(await fyo.doc.getDoc(PR, name), before)).map((x) => [
-      ...[x.units, x.amount && Number(x.amount.float), x.isPartIn],
+      ...[x.units, x.amount && Number(x.amount.float), x.way],
     ]);
   const post = async (r: Any) => {
     said.push(await ask(named(r)));
@@ -124,7 +124,7 @@ const CASES: [string, (h: H) => Promise<unknown>, Any[], number, number][] = [
       await h.bill(6);
       await h.receive(6);
     },
-    [[[6, 60000, false]]],
+    [[[6, 60000, 'receive']]],
     -60000,
     60000,
   ],
@@ -145,7 +145,7 @@ const CASES: [string, (h: H) => Promise<unknown>, Any[], number, number][] = [
       await h.bill(6);
       await h.receive(3);
     },
-    [[], [[3, 30000, true]]],
+    [[], [[3, 30000, 'rebill']]],
     -60000,
     60000,
   ],
@@ -166,7 +166,7 @@ const CASES: [string, (h: H) => Promise<unknown>, Any[], number, number][] = [
       await h.receive(6);
       await h.bill(4);
     },
-    [[[2, 20000, false]]],
+    [[[2, 20000, 'receive']]],
     -60000,
     60000,
   ],
@@ -176,7 +176,7 @@ const CASES: [string, (h: H) => Promise<unknown>, Any[], number, number][] = [
       await h.bill(6);
       await h.receive(2);
     },
-    [[[2, 20000, false]]],
+    [[[2, 20000, 'receive']]],
     -20000,
     460000,
   ],
@@ -210,7 +210,7 @@ const CASES: [string, (h: H) => Promise<unknown>, Any[], number, number][] = [
       await h.noteFor(await h.bill(6), 2);
       await h.receive(4);
     },
-    [[[4, 40000, false]]],
+    [[[4, 40000, 'receive']]],
     -40000,
     40000,
   ],
@@ -221,7 +221,7 @@ const CASES: [string, (h: H) => Promise<unknown>, Any[], number, number][] = [
       await h.bill(3);
       await h.receive(3);
     },
-    [[], [[3, 30000, false]]],
+    [[], [[3, 30000, 'receive']]],
     -30000,
     30000,
   ],
@@ -243,7 +243,7 @@ const CASES: [string, (h: H) => Promise<unknown>, Any[], number, number][] = [
       await h.receive(6);
       await h.noteFor(bill, 2);
     },
-    [[[6, 60000, false]]],
+    [[[6, 60000, 'receive']]],
     -40000,
     -160000,
   ],
@@ -255,19 +255,18 @@ const CASES: [string, (h: H) => Promise<unknown>, Any[], number, number][] = [
       await h.noteFor(bill, 2);
       await h.back(receipt, 2);
     },
-    [[[6, 60000, false]]],
+    [[[6, 60000, 'receive']]],
     -40000,
     40000,
   ],
   [
-    // A known limit: the report has them on two lines, each 0 by itself.
     'half received from the bill, half from the order',
     async (h) => {
       await h.receiveFrom(await h.bill(6), 3);
       await h.receive(3);
     },
-    [[], [[3, 30000, true]]],
-    0,
+    [[], [[3, 30000, 'receive']]],
+    -30000,
     30000,
   ],
 ];
@@ -363,11 +362,11 @@ test('across two months, and before the bill is posted', async (t) => {
   t.deepEqual(await h.ask(receipt), [], 'the bill is a draft');
   t.deepEqual(
     await h.ask(receipt, [bill]),
-    [[6, 60000, false]],
+    [[6, 60000, 'receive']],
     'which a batch posts before the goods'
   );
   await h.submit(PI, bill);
-  t.deepEqual(await h.ask(receipt), [[6, 60000, false]], 'posted since');
+  t.deepEqual(await h.ask(receipt), [[6, 60000, 'receive']], 'posted since');
   await closeAll();
   t.end();
 });

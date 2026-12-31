@@ -195,7 +195,8 @@ export async function receivedNotBilled(
   const { firstOf, invoiceOwner, onlyOrder } = await together(
     fyo,
     originals,
-    invoices.filter((x) => !x.isReturn)
+    invoices.filter((x) => !x.isReturn),
+    invoices.filter((x) => x.isReturn)
   );
   const orders = await readOrders(fyo, onlyOrder.values());
   const owner = new Map<string, string>();
@@ -368,9 +369,16 @@ export async function receivedNotBilled(
 /**
  * Which goods receipts belong together, by their bills: each one's first, and
  * each bill's. Oldest first in `originals`. `onlyOrder`: the bills that have an
- * order and no goods receipt of their own, with that order.
+ * order, with that order, where goods that came from it can be the bill's: no
+ * goods receipt is of the bill itself, or those made from it have less than it.
  */
-export async function together(fyo: Fyo, originals: Row[], bills: Row[]) {
+export async function together(
+  fyo: Fyo,
+  originals: Row[],
+  bills: Row[],
+  /** Debit notes: what they took back needs no goods receipt. */
+  notes: Row[] = []
+) {
   const at = new Map(originals.map((r, i) => [String(r.name), i]));
   const parent = originals.map((_, i) => i);
   const root = (i: number): number => {
@@ -405,10 +413,16 @@ export async function together(fyo: Fyo, originals: Row[], bills: Row[]) {
   // order doesn't tell which bill is for which receipt, so two such bills for one
   // order line, and all its receipts without a bill, are one entry.
   const unlinked = bills.filter((b) => b.order && !ofBill.has(String(b.name)));
-  const orders = new Set(unlinked.map((b) => String(b.order)));
+  // A bill whose goods came partly with a goods receipt made from it, partly
+  // with one from the order (#474): only for what the bill still lacks.
+  const partly = bills.filter(
+    (b) => b.order && !b.backReference && ofBill.has(String(b.name))
+  );
+  const orders = new Set([...unlinked, ...partly].map((b) => String(b.order)));
   const waiting = originals.filter(
     (r, i) => !hasBill.has(i) && orders.has(String(r.order ?? ''))
   );
+  const lacking: Row[] = [];
   if (waiting.length) {
     const ofLine = new Map<string, number[]>();
     for (const l of await linesOf(fyo, 'PurchaseReceiptItem', waiting)) {
@@ -422,13 +436,67 @@ export async function together(fyo: Fyo, originals: Row[], bills: Row[]) {
     for (const l of await linesOf(fyo, 'PurchaseInvoiceItem', unlinked))
       for (const i of ofLine.get(String(l.orderItem ?? '')) ?? [])
         put(String(l.parent), i);
+    const its = partly.filter((b) => waiting.some((r) => r.order === b.order));
+    const lack = await lacks(fyo, its, originals, notes);
+    for (const b of its)
+      for (const line of lack.get(String(b.name)) ?? [])
+        for (const i of ofLine.get(line) ?? []) {
+          put(String(b.name), i);
+          if (!lacking.includes(b)) lacking.push(b);
+        }
   }
   const first = (i: number) => String(originals[root(i)].name);
   return {
     firstOf: new Map([...at].map(([name, i]) => [name, first(i)])),
     invoiceOwner: new Map([...ofBill].map(([name, i]) => [name, first(i)])),
-    onlyOrder: new Map(unlinked.map((b) => [String(b.name), String(b.order)])),
+    onlyOrder: new Map(
+      [...unlinked, ...lacking].map((b) => [String(b.name), String(b.order)])
+    ),
   };
+}
+
+/** By bill, the order lines of which it has more than its goods receipts. */
+async function lacks(
+  fyo: Fyo,
+  bills: Row[],
+  receipts: Row[],
+  notes: Row[]
+): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  if (!bills.length) return out;
+  const names = new Set(bills.map((b) => String(b.name)));
+  const left = new Map<string, Map<string, number>>();
+  const add = async (
+    schemaName: string,
+    docs: Row[],
+    of: 'name' | 'backReference' | 'returnAgainst',
+    sign: number
+  ) => {
+    const billOf = new Map(
+      docs
+        .filter((d) => names.has(String(d[of] ?? '')))
+        .map((d) => [String(d.name), String(d[of])])
+    );
+    const own = docs.filter((d) => billOf.has(String(d.name)));
+    for (const l of own.length ? await linesOf(fyo, schemaName, own) : []) {
+      if (!l.orderItem) continue;
+      const bill = billOf.get(String(l.parent))!;
+      const lines = left.get(bill) ?? new Map<string, number>();
+      const line = String(l.orderItem);
+      const units = Math.abs(Number(l.quantity ?? 0));
+      lines.set(line, (lines.get(line) ?? 0) + sign * units);
+      left.set(bill, lines);
+    }
+  };
+  await add('PurchaseInvoiceItem', bills, 'name', 1);
+  await add('PurchaseReceiptItem', receipts, 'backReference', -1);
+  await add('PurchaseInvoiceItem', notes, 'returnAgainst', -1);
+  for (const [bill, lines] of left)
+    out.set(
+      bill,
+      [...lines].filter(([, units]) => units > 1e-6).map(([line]) => line)
+    );
+  return out;
 }
 
 /**
@@ -536,7 +604,7 @@ async function linesOf(
   for (let i = 0; i < names.length; i += 500)
     out.push(
       ...((await fyo.db.getAllRaw(schemaName, {
-        fields: ['parent', 'orderItem'],
+        fields: ['parent', 'orderItem', 'quantity'],
         filters: { parent: ['in', names.slice(i, i + 500)] },
       })) as Row[])
     );

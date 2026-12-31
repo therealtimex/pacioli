@@ -33,8 +33,14 @@ export interface VatOfOrderBill {
   units: number;
   /** The VAT that would stay; null for a bill in another currency. */
   amount: Money | null;
-  /** Goods of this bill are in already: it can't be received as a whole. */
-  isPartIn: boolean;
+  /**
+   * How it gets into the cost instead. `receive`: from the bill, which knows
+   * what is left of it, as none of its goods are in or only by goods receipts
+   * made from it. `rebill`: all that are in came otherwise, so the bill would
+   * bring them in twice. `ask`: some of them, but the bill can't be cancelled,
+   * as a goods receipt was made from it or it has a debit note.
+   */
+  way: 'receive' | 'rebill' | 'ask';
   /** Not posted yet: the same batch posts it. */
   isDraft: boolean;
 }
@@ -44,6 +50,8 @@ interface Units {
   isDraft: boolean;
   backReference: string;
   units: number;
+  /** Debit notes, for a bill. */
+  hasReturns: boolean;
 }
 
 /**
@@ -108,16 +116,18 @@ export async function vatOfOrderBills(
         rows.reduce((a, l) => a + Math.abs(Number(l.quantity ?? 0)), 0);
       return heads
         .filter((h) => !h.returnAgainst && of(h.name).length)
-        .map((h) => ({
-          name: text(h.name),
-          isDraft: !Number(h.submitted),
-          backReference: text(h.backReference),
-          units:
-            sum(of(h.name)) -
-            heads
-              .filter((r) => r.returnAgainst === h.name)
-              .reduce((a, r) => a + sum(of(r.name)), 0),
-        }));
+        .map((h) => {
+          const returns = heads.filter((r) => r.returnAgainst === h.name);
+          return {
+            name: text(h.name),
+            isDraft: !Number(h.submitted),
+            backReference: text(h.backReference),
+            units:
+              sum(of(h.name)) -
+              returns.reduce((a, r) => a + sum(of(r.name)), 0),
+            hasReturns: !!returns.length,
+          };
+        });
     };
   };
   const lines = [...wanted.keys()];
@@ -133,7 +143,8 @@ export async function vatOfOrderBills(
     if (l.orderItem) all.add(text(l.orderItem));
   const billsOf = await read(PurchaseInvoice, PurchaseInvoiceItem, [...all]);
   const receiptsOf = await read(PurchaseReceipt, PurchaseReceiptItem, [...all]);
-  const isIn = new Set<string>();
+  /** Bills with goods in: by goods receipts made from them, and by others. */
+  const isIn = { byOwn: new Set<string>(), byOthers: new Set<string>() };
   const left = new Map<string, Units[]>();
   for (const line of all) {
     const [its, receipts] = [billsOf(line), receiptsOf(line)];
@@ -142,7 +153,8 @@ export async function vatOfOrderBills(
       if (n <= LEAST) return;
       bill.units -= n;
       receipt.units -= n;
-      isIn.add(bill.name);
+      const isOwn = receipt.backReference === bill.name;
+      (isOwn ? isIn.byOwn : isIn.byOthers).add(bill.name);
     };
     for (const b of its)
       for (const r of receipts)
@@ -162,7 +174,12 @@ export async function vatOfOrderBills(
       if (amount === undefined) continue;
       out.push({
         ...{ item, bill: b.name, units: n, amount },
-        ...{ isPartIn: isIn.has(b.name), isDraft: b.isDraft },
+        way: !isIn.byOthers.has(b.name)
+          ? 'receive'
+          : isIn.byOwn.has(b.name) || b.hasReturns
+          ? 'ask'
+          : 'rebill',
+        isDraft: b.isDraft,
       });
     }
   }

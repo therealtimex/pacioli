@@ -140,7 +140,7 @@ const MOVED: HouseholdWords = {
 /** The same for debit notes of a later day. */
 const NOTED: HouseholdWords = {
   en: 'Debit notes for these bills came later: {entries}. They may have put it right already, in full or in part. Look at them with your accountant before you correct anything.',
-  vi: 'Sau đó đã có phiếu trả hàng cho các hóa đơn này: {entries}. Có thể các phiếu đó đã điều chỉnh rồi, toàn bộ hoặc một phần. Hãy cùng kế toán xem lại trước khi điều chỉnh gì thêm.',
+  vi: 'Sau đó đã có chứng từ trả lại hàng mua cho các hóa đơn này: {entries}. Có thể các chứng từ đó đã điều chỉnh rồi, toàn bộ hoặc một phần. Hãy cùng kế toán xem lại trước khi điều chỉnh gì thêm.',
   pl: 'Później doszły korekty zakupu do tych faktur: {entries}. Mogły już to poprawić, w całości lub w części. Sprawdź je z księgowym, zanim cokolwiek poprawisz.',
 };
 /** Where the amount can't be told: why, and what to look at. */

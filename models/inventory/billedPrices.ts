@@ -230,6 +230,9 @@ function differencesOfItem(
     c.quantity = round(c.quantity - units);
     return units;
   };
+  // Goods that were received from a bill are its own before any others.
+  for (const b of billed)
+    for (const c of came) if (ownOf(b, c) && isAt(b, c)) use(b, c);
   for (const b of billed)
     for (const c of came) if (c.rate.eq(b.rate) && !ownOf(b, c)) use(b, c);
   for (const b of billed) for (const c of came) if (isAt(b, c)) use(b, c);

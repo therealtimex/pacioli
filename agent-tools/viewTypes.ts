@@ -2738,8 +2738,11 @@ export interface OrderVatView {
     units: number;
     /** The VAT that would stay; null for a bill in another currency. */
     amount: string | null;
-    /** `receive`: from that bill. `rebill`: one from each goods receipt. */
-    way: 'receive' | 'rebill';
+    /**
+     * `receive`: from that bill. `rebill`: one from each goods receipt. `ask`:
+     * the accountant, as that bill can't be cancelled.
+     */
+    way: 'receive' | 'rebill' | 'ask';
   }[];
   /** A paragraph on each line. */
   words: { en: string; vi: string; pl: string };

@@ -121,10 +121,12 @@ export async function billAtOtherPrice(
         text(a.date).localeCompare(text(b.date)) ||
         text(a.name).localeCompare(text(b.name))
     );
-  const { firstOf, invoiceOwner, onlyOrder } = await together(fyo, originals, [
-    ...bills.filter((b) => !isReturn(b)),
-    own,
-  ]);
+  const { firstOf, invoiceOwner, onlyOrder } = await together(
+    fyo,
+    originals,
+    [...bills.filter((b) => !isReturn(b)), own],
+    bills.filter(isReturn)
+  );
   const first = invoiceOwner.get(text(draft.name));
   if (!first) return null;
   const names = (all: Row[], of: (r: Row) => string | undefined) =>

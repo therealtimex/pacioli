@@ -6,6 +6,7 @@
  * Made up; the amounts are đồng.
  */
 import { leftAtOtherPrice, vatLeftByOrders } from 'models/inventory/otherPrice';
+import { receivedNotBilled } from 'models/inventory/receivedNotBilled';
 import test from 'tape';
 import { decideApproval } from '../approvals';
 import { orderVatLeft } from '../orderVatNote';
@@ -220,6 +221,146 @@ test('another of the bill’s goods came before', async (t) => {
   await h.bill(o, 6, 6);
   const made = await h.drafted(o, 0, 6);
   t.deepEqual(told(made.orderVat), [[6, 60000, 'rebill']]);
+  await closeAll();
+  t.end();
+});
+
+/** An order of 6 all billed, and `units` received from the bill. */
+async function partlyFromBill(units: number, first = 0, ordered = 6) {
+  const h = await company();
+  const o = await h.order({ item: await h.item(), quantity: ordered });
+  const before = first ? await h.receive(o, first) : '';
+  const bill = await h.bill(o, 6);
+  /** From the bill: what is left of it, or less. */
+  const fromBill = async (some?: number) => {
+    const { name } = await h.write('draft_receipt_from_invoice', {
+      ...{ invoice: bill, date: h.date(), location: h.location },
+    });
+    if (some) {
+      const doc = await h.doc(PR, name);
+      await doc.items[0].set('quantity', some);
+      await doc.sync();
+    }
+    await h.post(PR, name);
+    return name as string;
+  };
+  const own = await fromBill(units);
+  return { ...h, o, bill, before, own, fromBill };
+}
+
+test('part received from the bill: the rest from it too', async (t) => {
+  const h = await partlyFromBill(4);
+  const made = await h.drafted(h.o, 2);
+  t.deepEqual(told(made.orderVat), [[2, 20000, 'receive']]);
+  t.match(made.orderVat.words.en, /make a new one from bill/);
+  t.notOk(/cancel the bill/.test(made.orderVat.words.en));
+  isWhole(t, made.orderVat);
+  await h.write('discard_draft', { schemaName: PR, name: made.draft.name });
+  const name = await h.fromBill();
+  t.equal((await h.doc(PR, name)).items[0].quantity, 2, 'only what is left');
+  t.equal(await h.open(), 0, 'nothing stays');
+  t.equal((await h.monthEnd()).orderVatLeft, undefined, 'Month end');
+  await closeAll();
+  t.end();
+});
+
+test('posted from the order all the same: Month end names it', async (t) => {
+  const h = await partlyFromBill(4);
+  const other = await h.receive(h.o, 2);
+  t.equal(await h.open(), 20000, 'the VAT of 2 stays');
+  const { orderVatLeft: left, otherPrices } = await h.monthEnd();
+  t.equal(otherPrices, undefined, 'said once');
+  t.deepEqual([left.count, Number(left.amount)], [1, 20000]);
+  t.deepEqual(left.receipts[0].receipts, [h.own, other]);
+  t.match(
+    left.receipts[0].words.en,
+    new RegExp(
+      `Goods receipt ${h.own} was made from the bill, so don’t cancel the bill\\. .* Otherwise have your agent cancel ${other}, .* made from bill ${h.bill}, `
+    )
+  );
+  t.match(left.todo.en, /If a line below says what to do, do only that\./);
+  isWhole(t, left.receipts[0]);
+  const no = await h.post(PI, h.bill, 'cancel').catch((e: Any) => e);
+  t.ok(no instanceof Error, 'the bill’s cancel is refused');
+  // As the line says.
+  await h.post(PR, other, 'cancel');
+  await h.fromBill();
+  t.equal(await h.open(), 0, 'nothing stays');
+  t.equal((await h.monthEnd()).orderVatLeft, undefined, 'put right');
+  await closeAll();
+  t.end();
+});
+
+test('goods from the order and from the bill: the accountant', async (t) => {
+  const h = await partlyFromBill(2, 2);
+  const made = await h.drafted(h.o, 2);
+  t.deepEqual(told(made.orderVat), [[2, 20000, 'ask']]);
+  t.match(made.orderVat.words.en, /So cancel nothing\. .* ask your accountant/);
+  t.match(made.orderVat.next, /Cancel and correct nothing\./);
+  t.notOk(/Request each cancellation/.test(made.orderVat.next));
+  isWhole(t, made.orderVat);
+  await h.post(PR, made.draft.name);
+  const [its] = (await h.monthEnd()).orderVatLeft.receipts;
+  t.deepEqual([Number(its.amount), await h.open()], [-40000, 40000], 'all');
+  t.match(its.words.en, /have your agent cancel \S+, \S+, and record/);
+  await closeAll();
+  t.end();
+});
+
+test('a debit note: the bill can’t be cancelled', async (t) => {
+  const h = await company();
+  const item = await h.item();
+  const o = await h.order({ item });
+  const first = await h.receive(o, 2);
+  const bill = await h.bill(o, 6);
+  const { name: note } = await h.write('create_draft_credit_note', {
+    ...{ invoiceType: PI, invoice: bill, date: h.date() },
+    ...{ returnReason: 'thừa', lines: [{ item, quantity: 1 }] },
+  });
+  await h.post(PI, note);
+  const made = await h.drafted(o, 3);
+  t.deepEqual(told(made.orderVat), [[3, 30000, 'ask']]);
+  await h.post(PR, made.draft.name);
+  const [its] = (await h.monthEnd()).orderVatLeft.receipts;
+  t.deepEqual(its.receipts, [first, made.draft.name]);
+  t.match(
+    its.words.en,
+    new RegExp(`The bill has a debit note \\(${note}\\), .* Cancel nothing`)
+  );
+  isWhole(t, its);
+  await closeAll();
+  t.end();
+});
+
+test('credited goods lack no receipt: another one stands alone', async (t) => {
+  const h = await partlyFromBill(4);
+  const { items } = (await h.doc(PI, h.bill)) as Any;
+  const { name: note } = await h.write('create_draft_credit_note', {
+    ...{ invoiceType: PI, invoice: h.bill, date: h.date() },
+    ...{ returnReason: 'thiếu', lines: [{ item: items[0].item, quantity: 2 }] },
+  });
+  await h.post(PI, note);
+  const other = await h.receive(h.o, 2);
+  t.equal((await h.monthEnd()).orderVatLeft, undefined, 'nothing is left');
+  const { receipts } = await receivedNotBilled(h.fyo, '2026-08-31');
+  t.deepEqual(
+    receipts.map((r) => [r.receipts, r.open.float]),
+    [[[other], 200000]],
+    'the new goods wait for their bill by themselves'
+  );
+  await closeAll();
+  t.end();
+});
+
+test('goods beyond the bill: only what it left', async (t) => {
+  const h = await partlyFromBill(4, 0, 8);
+  const other = await h.receive(h.o, 2);
+  t.equal(Number((await h.monthEnd()).orderVatLeft.amount), 20000);
+  // Two more that no bill has yet.
+  await h.receive(h.o, 2);
+  const left = (await h.monthEnd()).orderVatLeft;
+  t.equal(Number(left?.amount), 20000, 'not theirs');
+  t.ok(left?.receipts[0].receipts.includes(other));
   await closeAll();
   t.end();
 });
@@ -512,7 +653,7 @@ test('stock movements that can be for either of two: no amount', async (t) => {
   isWhole(t, { words: left.summary });
   t.match(
     left.todo.en,
-    /Cancel nothing, .* some of this VAT has been put right already, .* Otherwise have your agent cancel the bill, .* same date, .* Do not pay again\./
+    /cancel nothing, .* some of this VAT has been put right already, .* Otherwise have your agent cancel the bill, .* same date, .* Do not pay again\./
   );
   isWhole(t, { words: left.todo });
   await closeAll();
