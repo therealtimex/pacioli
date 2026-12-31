@@ -14,7 +14,10 @@ import type {
   StockOffValue,
 } from '../../../agent-tools/viewTypes';
 import type { NotReady } from '../../../agent-tools/closeReasons';
-import type { RestStaysView } from '../../../agent-tools/viewTypes';
+import type {
+  RestStaysView,
+  VatShippedLaterView,
+} from '../../../agent-tools/viewTypes';
 import type { AllocationsView } from './assets';
 import type { SaidSentence } from './vatReturn';
 import type { ForeignPaidBefore } from './view';
@@ -211,6 +214,9 @@ export interface PeriodCloseCheck {
   lateBills?: { count: number; bills: LateBill[] };
   /** Issues 405, 409: at a year's end; a reminder. */
   goodsAcrossYearEnd?: GoodsAcrossYearEnd;
+  /** Issues 258, 462: sales whose goods left after a VAT rate ended. */
+  vatCutShippedLater?: VatShippedLaterView;
+  fuelShippedLater?: VatShippedLaterView;
   /** Issues 208, 404: stock that doesn't fit its value; a reminder. */
   stockOffValue?: StockOffValue;
   /** Receipts with a bill's part in the wrong place; a reminder. */
@@ -379,6 +385,9 @@ export function readFirst(c: PeriodCloseCheck): boolean {
   return (
     // Issue 405: goods to invoice, or to ship, before the year ends.
     !!c.goodsAcrossYearEnd ||
+    // Issues 258, 462: before the VAT return is filed.
+    !!c.vatCutShippedLater ||
+    !!c.fuelShippedLater ||
     // Issues 208, 404: it holds nothing up, but it is read first.
     !!c.stockOffValue ||
     !!c.wrongAmounts?.count ||

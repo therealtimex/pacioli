@@ -61,6 +61,8 @@ import { templateOf } from './vatNotDeducted';
 export const VAT_NOT_DECLARED = 'VAT_NOT_DECLARED';
 const NOT_DECLARED = 'VAT-KKKNT-OUT';
 const NOT_SUBJECT = 'VAT-KCT-OUT';
+/** What a line without VAT can have as its tax. */
+export const WITHOUT_VAT = ['', NOT_DECLARED, NOT_SUBJECT];
 
 const dmy = (iso: string) => iso.split('-').reverse().join('/');
 
@@ -162,9 +164,7 @@ async function readingOf(
   const isEarly = date <= through;
   const isLate = date > toldThrough;
   const rows = (doc.items ?? []) as Doc[];
-  const isNone = rows.map((row) =>
-    ['', NOT_DECLARED, NOT_SUBJECT].includes(String(row.tax ?? ''))
-  );
+  const isNone = rows.map((row) => WITHOUT_VAT.includes(String(row.tax ?? '')));
   if ((isLate || isEarly) && !isNone.some(Boolean)) return null;
   if (isEarly && !(await hasLeftAfter(fyo, through))) return null;
   const { vat } = await taxOnRevenueOn(fyo, date);
@@ -360,9 +360,26 @@ function doWords(l: Reading, isIssued: boolean, before: string | null): Words {
   };
 }
 
-function aboutWords(vatUnknown: boolean): Words {
+/** Whether it is fuel at all: always asked first. */
+export const FUEL_QUESTION: Words = {
+  en: 'Pacioli can’t tell: is any of this petrol, diesel, kerosene, fuel oil or aviation fuel?',
+  vi: 'Pacioli không biết được: ở đây có xăng, dầu diesel, dầu hỏa, dầu mazut hoặc nhiên liệu bay không?',
+  pl: 'Pacioli tego nie wie: czy jest tu benzyna, olej napędowy, nafta, olej opałowy lub paliwo lotnicze?',
+};
+
+/** Which day counts, and the usual treatment on both sides of the last one. */
+export function fuelRule(): Words {
   const { through, basis } = VN_FUEL_VAT_RELIEF;
   const last = dmy(through);
+  return {
+    en: `Check when the buyer took ownership or got the right to use it, usually at handover; at a fuel station, the end of each sale. Through ${last} the usual treatment is “not declared” (${basis}). After that day it is normally 10%, unless a new resolution says otherwise. If transfer and invoicing fall on opposite sides of that day, ask your accountant first.`,
+    vi: `Hãy kiểm tra khi nào bên mua nhận quyền sở hữu hoặc quyền sử dụng, thường là lúc giao hàng; ở cửa hàng bán lẻ xăng dầu là khi kết thúc từng lần bán. Đến hết ngày ${last}, thông thường là “không phải kê khai, tính nộp” (${basis}). Sau ngày đó thông thường là 10%, trừ khi có nghị quyết mới. Nếu ngày chuyển giao và ngày lập hóa đơn nằm ở hai phía của ngày này, hãy hỏi kế toán trước.`,
+    pl: `Sprawdź, kiedy nabywca uzyskał własność lub prawo do korzystania z niego, zwykle przy wydaniu; na stacji paliw liczy się koniec każdej sprzedaży. Do ${last} zwykle nie deklaruje się VAT (${basis}). Po tym dniu stawka to zwykle 10%, chyba że nowa uchwała stanowi inaczej. Jeśli przekazanie i faktura wypadają po dwóch stronach tego dnia, najpierw zapytaj księgowego.`,
+  };
+}
+
+function aboutWords(vatUnknown: boolean): Words {
+  const rule = fuelRule();
   const unless = vatUnknown
     ? {
         en: ` ${CONFIRM_METHOD.en}`,
@@ -371,9 +388,9 @@ function aboutWords(vatUnknown: boolean): Words {
       }
     : { en: '', vi: '', pl: '' };
   return {
-    en: `Pacioli can’t tell: is any of this petrol, diesel, kerosene, fuel oil or aviation fuel? Check when the buyer took ownership or got the right to use it, usually at handover; at a fuel station, the end of each sale. Through ${last} the usual treatment is “not declared” (${basis}). After that day it is normally 10%, unless a new resolution says otherwise. If transfer and invoicing fall on opposite sides of that day, ask your accountant first.${unless.en}`,
-    vi: `Pacioli không biết được: ở đây có xăng, dầu diesel, dầu hỏa, dầu mazut hoặc nhiên liệu bay không? Hãy kiểm tra khi nào bên mua nhận quyền sở hữu hoặc quyền sử dụng, thường là lúc giao hàng; ở cửa hàng bán lẻ xăng dầu là khi kết thúc từng lần bán. Đến hết ngày ${last}, thông thường là “không phải kê khai, tính nộp” (${basis}). Sau ngày đó thông thường là 10%, trừ khi có nghị quyết mới. Nếu ngày chuyển giao và ngày lập hóa đơn nằm ở hai phía của ngày này, hãy hỏi kế toán trước.${unless.vi}`,
-    pl: `Pacioli tego nie wie: czy jest tu benzyna, olej napędowy, nafta, olej opałowy lub paliwo lotnicze? Sprawdź, kiedy nabywca uzyskał własność lub prawo do korzystania z niego, zwykle przy wydaniu; na stacji paliw liczy się koniec każdej sprzedaży. Do ${last} zwykle nie deklaruje się VAT (${basis}). Po tym dniu stawka to zwykle 10%, chyba że nowa uchwała stanowi inaczej. Jeśli przekazanie i faktura wypadają po dwóch stronach tego dnia, najpierw zapytaj księgowego.${unless.pl}`,
+    en: `${FUEL_QUESTION.en} ${rule.en}${unless.en}`,
+    vi: `${FUEL_QUESTION.vi} ${rule.vi}${unless.vi}`,
+    pl: `${FUEL_QUESTION.pl} ${rule.pl}${unless.pl}`,
   };
 }
 
@@ -494,13 +511,12 @@ const toldWords = (r: ReadingOfAll) =>
   )}, unless the relief is extended: ${CHECK_FIRST}`;
 
 /**
- * For the answer that posted a shipment: the sales dated by the last day and
- * posted already, whose lines it delivers after it. Nobody could be asked when
- * they were approved, so the agent tells the Human now.
+ * The sales dated by the last day and posted already, whose lines a posted
+ * shipment delivers after it.
  */
-export async function invoicedBeforeField(
+export async function fuelInvoicedBefore(
   shipment: Doc
-): Promise<{ fuelInvoicedBefore?: InvoicedBefore }> {
+): Promise<{ sale: Doc; day: string; reading: ReadingOfAll }[]> {
   const { fyo } = shipment;
   const day = storedCalendarDate(shipment.date as string | Date) ?? '';
   if (
@@ -510,26 +526,37 @@ export async function invoicedBeforeField(
     !isVietnamCompany(fyo) ||
     day <= VN_FUEL_VAT_RELIEF.through
   )
-    return {};
-  const invoices: InvoicedBefore['invoices'] = [];
-  const said: string[] = [];
-  try {
-    for (const { sale, isDelivered } of await salesShipped(shipment)) {
-      if (vatInvoiceDate(sale) > VN_FUEL_VAT_RELIEF.through) continue;
-      const r = await readingOf(sale, undefined, true);
-      const rows = (sale.items ?? []) as Doc[];
-      const lines = (r?.lines ?? []).filter(({ line }) =>
-        isDelivered(rows[line - 1])
-      );
-      if (!r || !lines.length) continue;
-      const name = String(sale.name);
-      invoices.push({ name, lines: lines.map((l) => l.line) });
-      said.push(`${name} was posted before. ${toldWords({ ...r, lines })}`);
-    }
-  } catch {
-    // A note never undoes what has posted.
-    return {};
+    return [];
+  const out: { sale: Doc; day: string; reading: ReadingOfAll }[] = [];
+  for (const { sale, isDelivered } of await salesShipped(shipment)) {
+    if (vatInvoiceDate(sale) > VN_FUEL_VAT_RELIEF.through) continue;
+    const r = await readingOf(sale, undefined, true);
+    const rows = (sale.items ?? []) as Doc[];
+    const lines = (r?.lines ?? []).filter(({ line }) =>
+      isDelivered(rows[line - 1])
+    );
+    if (r && lines.length) out.push({ sale, day, reading: { ...r, lines } });
   }
+  return out;
+}
+
+/**
+ * For the answer that posted a shipment. Nobody could be asked when those
+ * sales were approved, so the agent tells the Human now.
+ */
+export async function invoicedBeforeField(
+  shipment: Doc
+): Promise<{ fuelInvoicedBefore?: InvoicedBefore }> {
+  // A note never undoes what has posted.
+  const found = await fuelInvoicedBefore(shipment).catch(() => []);
+  const invoices = found.map(({ sale, reading }) => ({
+    name: String(sale.name),
+    lines: reading.lines.map((l) => l.line),
+  }));
+  const said = found.map(
+    ({ sale, reading }) =>
+      `${String(sale.name)} was posted before. ${toldWords(reading)}`
+  );
   return invoices.length
     ? {
         fuelInvoicedBefore: {

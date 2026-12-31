@@ -10,6 +10,11 @@ import {
   wrongWayWords,
 } from '../../../agent-tools/restStaysWords';
 import {
+  cutShippedLaterWords,
+  fuelShippedLaterWords,
+  shippedLaterLine,
+} from '../../../agent-tools/vatShippedLaterWords';
+import {
   CLOSED_ORDER_LINE,
   NOT_AGAIN,
   WENT_BACK,
@@ -109,6 +114,45 @@ const showCancelled = (ways: (keyof typeof OFF_AFTER_CANCEL_LINE)[]) => {
     'data-test': 'off-after-cancel',
   });
 };
+const showShippedLater = (kind: 'cut' | 'fuel', count = 2) =>
+  h(RestStaysNotice, {
+    rests: {
+      lines: Array.from({ length: count }, (_, i) =>
+        shippedLaterLine({
+          ...{ kind, name: `SINV-${1001 + i}`, date: '2026-12-30' },
+          ...{ party: 'Khách Mẫu', through: '2026-12-31' },
+          lines: [
+            {
+              ...{ line: 1, isPart: i === 1 },
+              item: kind === 'cut' ? 'Tủ mẫu' : 'Dầu mẫu',
+            },
+          ],
+          shipments: [{ name: `SHPM-${1001 + i}`, date: '2027-01-04' }],
+        })
+      ),
+      words:
+        kind === 'cut'
+          ? cutShippedLaterWords('2026-12-31', 'Nghị định 174/2025/NĐ-CP', null)
+          : fuelShippedLaterWords(
+              '2026-12-31',
+              {
+                question: {
+                  en: 'Pacioli can’t tell: is any of this petrol, diesel, kerosene, fuel oil or aviation fuel?',
+                  vi: 'Pacioli không biết được: ở đây có xăng, dầu diesel, dầu hỏa, dầu mazut hoặc nhiên liệu bay không?',
+                  pl: 'Pacioli tego nie wie: czy jest tu benzyna, olej napędowy, nafta, olej opałowy lub paliwo lotnicze?',
+                },
+                rule: {
+                  en: 'Check when the buyer took ownership or got the right to use it, usually at handover. Through 31/12/2026 the usual treatment is “not declared”.',
+                  vi: 'Hãy kiểm tra khi nào bên mua nhận quyền sở hữu hoặc quyền sử dụng, thường là lúc giao hàng. Đến hết ngày 31/12/2026, thông thường là “không phải kê khai, tính nộp”.',
+                  pl: 'Sprawdź, kiedy nabywca uzyskał własność lub prawo do korzystania z niego, zwykle przy wydaniu. Do 31/12/2026 zwykle nie deklaruje się VAT.',
+                },
+              },
+              false
+            ),
+    },
+    title: t(`vatShippedLater.${kind}`),
+    'data-test': `${kind === 'cut' ? 'vat-cut' : 'fuel'}-shipped-later`,
+  });
 const show = (items: string[]) =>
   h(RestStaysNotice, {
     rests: {
@@ -125,7 +169,7 @@ export default defineEntry({
   group: 'Document',
   source: 'RestStaysNotice.vue',
   about:
-    'Issue 440, at average cost. Goods went back to the supplier, and goods sold before that come back too. Beside the customer’s return, beside the cancel of a sale, and at Month end until the goods are sold again. Issues 443, 451 and 467 use it at Month end, each with a title of its own. It gives the most that it can be, and stops nothing.',
+    'Issue 440, at average cost. Goods went back to the supplier, and goods sold before that come back too. Beside the customer’s return, beside the cancel of a sale, and at Month end until the goods are sold again. Issues 443, 451, 467, 258 and 462 use it at Month end, each with a title of its own. It gives the most that it can be, and stops nothing.',
   states: [
     {
       id: 'default',
@@ -222,6 +266,24 @@ export default defineEntry({
       label: 'Issue 467, without any amount',
       render: () => showCancelled(['late', 'changed', 'made', 'from', 'same']),
     },
+    {
+      id: 'vat-shipped-later',
+      kind: 'other',
+      label: 'Issue 258, at December’s Month end: 8% VAT, goods left later',
+      render: () => showShippedLater('cut', 7),
+    },
+    ...(['vi', 'pl'] as const).map((lang) => ({
+      id: `vat-shipped-later-${lang}`,
+      kind: 'other' as const,
+      label: `Both, 8% and fuel (issue 462), ${lang}`,
+      render: () =>
+        as({ ...SIGNED_IN.vnOwner, lang }, () =>
+          h('div', { class: 'space-y-4' }, [
+            showShippedLater('cut'),
+            showShippedLater('fuel'),
+          ])
+        ),
+    })),
     {
       id: 'long',
       kind: 'long',

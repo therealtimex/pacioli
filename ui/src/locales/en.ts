@@ -11839,6 +11839,8 @@ export default language({
     'worthOutside.title': "The value of goods left in stock doesn't fit their prices",
     'returnsWrongWay.title': "The stock account is off after a customer's return",
     'offAfterCancel.title': 'The value of goods left in stock can be off after a cancel',
+    'vatShippedLater.cut': '8% VAT, but the goods left after that rate ended',
+    'vatShippedLater.fuel': 'No VAT, and the goods left after 31 December: is any of it fuel?',
     'averageRest.title': 'The difference to the average cost',
     'averageRest.goods': '{item} at {location}',
     'averageRest.more':

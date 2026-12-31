@@ -5,7 +5,8 @@
  * the cancel of a sale, and at Month end. The words are the server's.
  * With a `title` of its own also for issue 443: goods returns that left the
  * stock a value outside its prices, for issue 451: a customer's return that
- * was posted the wrong way round, and for issue 467: a cancel after sales.
+ * was posted the wrong way round, for issue 467: a cancel after sales, and for
+ * issues 258 and 462: goods that left after a VAT rate ended.
  */
 import { computed } from 'vue';
 import type { RestStaysView } from '../../../agent-tools/viewTypes';

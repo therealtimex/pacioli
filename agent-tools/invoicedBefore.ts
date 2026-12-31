@@ -2,7 +2,8 @@
  * Goods that are invoiced first and shipped later, around the day a VAT rate
  * changes in Vietnam. When such a sale was approved, no shipment showed the
  * day its goods would leave, so nobody could be asked. The answer that posts
- * the shipment says it: about fuel (fuelVat.ts) and about 8 % (vatCut.ts).
+ * the shipment says it: about fuel (fuelVat.ts) and about 8 % (vatCut.ts); and
+ * Month end does (vatShippedLater.ts).
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
@@ -44,6 +45,17 @@ export const CHECK_FIRST =
 export interface InvoicedBefore {
   invoices: { name: string; lines: number[] }[];
   message: string;
+}
+
+/** A posted sale, and its lines whose goods left on `day`, after `through`. */
+export interface LeftAfter {
+  sale: Doc;
+  /** The sale's own. */
+  date: string;
+  day: string;
+  through: string;
+  /** `isPart`: some of the line had left in time. */
+  lines: { line: number; item: string; isPart: boolean }[];
 }
 
 /** The posted sales that a shipment delivers: its own, or its order lines'. */
