@@ -23,6 +23,7 @@ import {
 } from './receiptDiscount';
 import { billedCost, tookSince } from './tookSince';
 import { papersByOrder } from './billedByOrder';
+import type { OrderPapers } from './billedByOrder';
 import { stillMissing } from './replacedByOrder';
 import {
   billsOf,
@@ -511,10 +512,10 @@ export async function waitingNotes(fyo: Fyo, toDate: string): Promise<Waiting> {
     await allPapers(fyo, toDate)
   );
   // Issue 472: a bill and a receipt of one order, neither made from the other.
-  // Only the notes: what goods went back before, that reading doesn't tell.
   const byOrder = await papersByOrder(fyo, liveIn(fyo), toDate);
   if (!byOrder) return out;
-  const { notes } = await waitingOn(fyo, account, toDate, byOrder);
+  const { notes, backs } = await waitingOn(fyo, account, toDate, byOrder);
+  out.backs = [...out.backs, ...backs].sort(byDay);
   const billOf = new Map(
     byOrder.notes.map((n) => [n.name, String(n.returnAgainst)])
   );
@@ -547,7 +548,7 @@ async function waitingOn(
   fyo: Fyo,
   account: string,
   toDate: string,
-  papers: Papers | null
+  papers: (Papers & Partial<Pick<OrderPapers<Paper>, 'isForAll'>>) | null
 ): Promise<Waiting> {
   const pairs: MatchedPair[] = [];
   const out: Waiting = { notes: [], backs: [], before: new Map() };
@@ -616,7 +617,7 @@ async function waitingOn(
     for (const o of then.backs) {
       const on =
         o.bill && !later(o.paper, 'backs').length
-          ? await onItsBill(fyo, o)
+          ? await onItsBill(fyo, o, papers.isForAll)
           : null;
       if (on?.isLeftOff) continue;
       // An amount that is named stays named, also where Month end asks. With
@@ -685,8 +686,20 @@ async function waitingOn(
  * came and no other bill has, so it is read as one for all of them. Nobody can
  * tell new ones that come in their place; the bill's own page asks.
  */
-async function onItsBill(fyo: Fyo, { bill: name, key }: Open) {
+async function onItsBill(
+  fyo: Fyo,
+  { bill: name, key }: Open,
+  /** Issue 379: of a bill that was made from the order, and names no receipt. */
+  isForAll?: OrderPapers<Paper>['isForAll']
+) {
   const [item, batch, price] = key.split('\u0000');
+  if (isForAll) {
+    const isOnIt = isForAll(name!, item);
+    return {
+      of: `${name!}\u0000${item}`,
+      ...{ isLeftOff: false, isAsked: !isOnIt, isOnIt },
+    };
+  }
   const bill = (await fyo.doc.getDoc(PurchaseInvoice, name)) as Invoice;
   const back = (await wentBackBefore(bill)).find(
     (x) => x.item === item && x.batch === (batch ?? '')
