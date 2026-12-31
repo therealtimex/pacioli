@@ -177,6 +177,16 @@ test('less than 1% by weight is one line for all of them', async (t) => {
     [1, [less]],
     'one whole piece of 500 is named, and the small one with it'
   );
+  // At the year's end what to check stands below, and is there.
+  for (const [lang, below, check] of [
+    ['en', 'follow the advice below before', 'any part of a sale still needs'],
+    ['vi', 'theo hướng dẫn ở dưới trước khi', 'Nếu còn phần hàng đã bán cần'],
+    ['pl', 'z zaleceniami poniżej', 'Jeśli choć część sprzedaży wymaga'],
+  ] as const) {
+    const w = year.notInvoiced.words[lang];
+    t.ok(w.includes(below), `${lang}: not before the check`);
+    t.ok(w.indexOf(check) > w.indexOf(below), `${lang}: which is below`);
+  }
   for (const w of [year.notInvoiced.words, month.notInvoiced.words]) {
     t.notOk(/[{}]/.test(w.en + w.vi + w.pl), 'all filled in');
     t.ok(/invoiced only in part/.test(w.en));

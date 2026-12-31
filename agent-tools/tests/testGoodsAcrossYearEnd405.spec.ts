@@ -455,10 +455,14 @@ test('part of a shipment, discounts, and a year that isn’t over', async (t) =>
     await at('2026-01-01T03:00:00Z'),
   ];
   const { words } = yet.notInvoiced!;
-  t.ok(words.en.includes('make it by 31 Dec 2025, from'), words.en);
+  t.ok(words.en.includes('check when it’s due'), words.en);
+  t.notOk(words.en.includes('by 31 Dec 2025, from'), 'no day to wait for');
   t.ok(words.en.includes('First look whether these goods are invoiced'));
-  t.notOk(words.en.includes('today’s date'), 'not yet');
-  t.ok(over.notInvoiced!.words.en.includes('today’s date'));
+  t.ok(words.en.includes('invoice only the missing part'), 'not yet over');
+  const asks = 'ask your accountant now about the dates and any applicable tax';
+  t.notOk(words.en.includes(asks), 'before the year is over: when it’s due');
+  t.ok(over.notInvoiced!.words.en.includes(`${asks} before invoicing`));
+  t.notOk(over.notInvoiced!.words.en.includes('today’s date'), 'ask first');
   t.ok(yet.notShipped!.words.en.includes('goods that leave by 31 Dec 2025'));
   t.ok(yet.notShipped!.words.en.includes('First look whether there is a ship'));
   t.ok(over.notShipped!.words.en.includes('for example because you invoiced'));
@@ -632,7 +636,7 @@ test('the same goods in other quantities: the rest, by customer and item', async
       .split('\n')
       .filter((l: string) => l.startsWith(`${item}, `));
   t.deepEqual(await about('notInvoiced', more), [
-    `${more}, ${CUSTOMER}: 15 left, 9 are on invoices without a shipment. So even if it is the same sale, at least 6 have no invoice on this list. Look for it first. If it was a sale and there is none, have only those 6 invoiced.`,
+    `${more}, ${CUSTOMER}: 15 left, 9 are on invoices without a shipment. So even if it is the same sale, at least 6 have no invoice on this list. Look for it first. Check whether those 6 still need an invoice and follow the advice below before invoicing.`,
   ]);
   t.deepEqual(await about('notShipped', more), [], 'on the one list only');
   t.deepEqual(await about('notShipped', less), [
