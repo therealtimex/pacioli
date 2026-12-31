@@ -96,6 +96,14 @@ test('issue 425: an older first bill, and one with a debit note', async (t) => {
   const b = await c.billOf(await c.receive(2));
   await c.fyo.db.update(PI, { name: b.name, ...VAT });
   t.equal((await c.change(b.name, 2)).name, b.name, 'changed without it');
+  const words = { supplierReference: 'Kho 2' };
+  t.equal((await c.change(b.name, 2, words)).name, b.name, 'only its text');
+  const grows = await refused(() => c.change(b.name, 3));
+  t.match(
+    String(grows?.message),
+    /would become more .* never add it up from the bills/,
+    'made bigger: asked'
+  );
   await c.post(PI, a.name);
   await c.post(PI, b.name);
   const note = await c.write('create_draft_credit_note', {
@@ -160,6 +168,9 @@ test('issue 425: a draft that becomes more beside another bill', async (t) => {
 
 test('issue 425: a further bill of an invoice with a discount', async (t) => {
   const c = await company();
+  await c.fyo.singles.AccountingSettings.setAndSync({
+    ...{ enableDiscounting: true, discountAccount: c.acc('711') },
+  });
   const off = { discountPercent: '10' };
   const a = await c.billOf(await c.receive(5));
   await c.change(a.name, 5, { ...off, ...VAT, invoiceDate: DATE });
