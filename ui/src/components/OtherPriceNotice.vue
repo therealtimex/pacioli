@@ -26,6 +26,8 @@ const props = defineProps<{
   left?: OtherPricesLeft;
   /** Issue 474: what `left` is of. */
   isOrderVat?: boolean;
+  /** Issue 379: the same, for a discount. */
+  isOrderDiscount?: boolean;
 }>();
 const inLang = (w: { en: string; vi: string; pl: string }) =>
   w[session.lang] ?? w.en;
@@ -76,7 +78,13 @@ const documents = (n: OtherPrice | OrderVat) => [
     v-if="left"
     level="attention"
     :title="inLang(left.summary)"
-    :data-test="isOrderVat ? 'order-vat-left' : 'other-prices-left'"
+    :data-test="
+      isOrderVat
+        ? 'order-vat-left'
+        : isOrderDiscount
+        ? 'order-discount-left'
+        : 'other-prices-left'
+    "
   >
     <p class="break-words">{{ inLang(left.todo) }}</p>
     <details ref="fold" class="mt-2" :open="left.isYearEnd">

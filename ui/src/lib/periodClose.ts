@@ -235,6 +235,8 @@ export interface PeriodCloseCheck {
   otherPrices?: OtherPricesLeft;
   /** Issue 474: VAT that bills made from an order left; the same. */
   orderVatLeft?: OtherPricesLeft;
+  /** Issue 379: a discount that goods from an order left; the same. */
+  orderDiscountLeft?: OtherPricesLeft;
   /** Issue 440: what can stay on the cost of goods sold; a reminder. */
   restStays?: RestStaysView;
   /** The same after goods were used, or made into others. */
@@ -400,6 +402,7 @@ export function readFirst(c: PeriodCloseCheck): boolean {
     !!c.freeGoods?.count ||
     !!c.otherPrices?.count ||
     !!c.orderVatLeft?.count ||
+    !!c.orderDiscountLeft?.count ||
     !!c.restStays ||
     !!c.usedStays ||
     !!c.worthOutside ||

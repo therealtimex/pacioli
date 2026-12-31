@@ -379,6 +379,22 @@ const dateSaysIt = (v: string) => v.length >= 10 && !isIsoDate(v);
                       </td>
                     </tr>
                     <tr
+                      v-if="r.discountLeft"
+                      role="row"
+                      class="bg-surface-subtle"
+                      data-test="rnb-discount-left"
+                    >
+                      <td role="cell" colspan="7" class="text-sm">
+                        <p>
+                          {{
+                            t('rnb.discountLeft', {
+                              amount: amt(r.discountLeft),
+                            })
+                          }}
+                        </p>
+                      </td>
+                    </tr>
+                    <tr
                       v-if="r.vatLeft"
                       role="row"
                       class="bg-surface-subtle"

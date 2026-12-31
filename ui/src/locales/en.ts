@@ -795,6 +795,8 @@ export default language({
       '{item}, {invoice}: {quantity} at {invoiceRate}, received at {receiptRate}; difference {difference}',
     'rnb.evensOut':
       'The sum is 0, but the value of each of these goods is wrong. Has your accountant corrected it already? Pacioli can’t see that here: don’t correct it again.',
+    'rnb.discountLeft':
+      'The goods came in at the purchase order price. The difference to check on this row is {amount}, taking the bill discount and any VAT you can’t deduct into account. Check Month end and any earlier entries with your accountant. Don’t cancel anything or post a correction based on this row alone.',
     'rnb.vatLeft':
       '{amount} of VAT on these bills isn’t in the cost of the goods, because the goods receipt and the bill were both made from the purchase order. Month end says what to do. Cancel nothing before you have read it.',
     'rnb.vatEvensOut':

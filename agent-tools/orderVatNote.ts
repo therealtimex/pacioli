@@ -131,7 +131,7 @@ const PART: HouseholdWords = {
   vi: 'Một phần đã được điều chỉnh. Giữ nguyên hóa đơn. Hãy nhờ kế toán kiểm tra phần còn phải điều chỉnh cho hàng tồn kho và phần thuộc giá vốn hàng đã bán.',
   pl: 'Część jest już poprawiona. Zostaw fakturę bez zmian. Poproś księgowego o sprawdzenie, ile pozostało do skorygowania w zapasach, a ile w koszcie sprzedanych towarów.',
 };
-const BILLS: HouseholdWords = {
+export const BILLS: HouseholdWords = {
   en: 'billed by {bills}.',
   vi: 'hóa đơn {bills}.',
   pl: 'faktura {bills}.',
@@ -240,20 +240,22 @@ export async function orderVatField(
   return note ? { orderVat: note } : {};
 }
 
+export interface LeftListOptions {
+  limit: number;
+  isYearEnd: boolean;
+  /**
+   * Whether another list has it. `hasAmount`: this one gives an amount, and
+   * not of what stock movements have left, which the other can't tell.
+   */
+  isSaid: (receipt: string, hasAmount: boolean) => boolean;
+  read?: typeof receivedNotBilled;
+}
+
 /** Month end's list; not the goods receipts that another list has. */
 export async function orderVatLeft(
   fyo: Fyo,
   toDate: string,
-  options: {
-    limit: number;
-    isYearEnd: boolean;
-    /**
-     * Whether another list has it. `hasAmount`: this one gives an amount, and
-     * not of what stock movements have left, which the other can't tell.
-     */
-    isSaid: (receipt: string, hasAmount: boolean) => boolean;
-    read?: typeof receivedNotBilled;
-  }
+  options: LeftListOptions
 ): Promise<OtherPricesLeft | null> {
   const found = await vatLeftByOrders(fyo, toDate, options.read);
   const its =

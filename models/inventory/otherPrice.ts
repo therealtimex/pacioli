@@ -218,7 +218,7 @@ export interface AllLeftAtOtherPrice {
 }
 
 type Read = typeof receivedNotBilled;
-type Kind = 'price' | 'vat';
+type Kind = 'price' | 'vat' | 'discount';
 /** What it left, and by how many lines, as each is rounded. */
 const leftBy = (
   x: ReceiptNotBilled
@@ -229,7 +229,12 @@ const leftBy = (
         amount: x.byPrice.amount,
         lines: x.byPrice.differences.length,
       }
-    : x.vatLeft && { kind: 'vat', amount: x.vatLeft, lines: 1 };
+    : x.vatLeft
+    ? { kind: 'vat', amount: x.vatLeft, lines: 1 }
+    : // Issue 221's list has the discount of an older bill.
+    x.discountLeft && !x.discountsNotCleared.length
+    ? { kind: 'discount', amount: x.discountLeft.amount, lines: 1 }
+    : null;
 
 /** On `toDate`, the oldest first; not what has been put right since. */
 export const leftAtOtherPrice = (fyo: Fyo, toDate: string, read?: Read) =>
@@ -239,9 +244,13 @@ export const leftAtOtherPrice = (fyo: Fyo, toDate: string, read?: Read) =>
 export const vatLeftByOrders = (fyo: Fyo, toDate: string, read?: Read) =>
   leftOver(fyo, toDate, 'vat', read);
 
+/** The same for a discount, with the VAT where that is part of the cost. */
+export const discountLeftByOrders = (fyo: Fyo, toDate: string, read?: Read) =>
+  leftOver(fyo, toDate, 'discount', read);
+
 /**
- * One of the two lists. Entries and stock movements are read over both, as one
- * can be for a bill on either.
+ * One of the lists. Entries and stock movements are read over all, as one can
+ * be for a bill on any.
  */
 async function leftOver(
   fyo: Fyo,

@@ -2759,7 +2759,7 @@ export interface OrderVatView {
   next: string;
 }
 
-/** Issues 460 and 474: Month end's `otherPrices` and `orderVatLeft`. */
+/** Month end's `otherPrices`, `orderVatLeft` and `orderDiscountLeft`. */
 export interface OtherPricesLeft {
   count: number;
   account: string;
