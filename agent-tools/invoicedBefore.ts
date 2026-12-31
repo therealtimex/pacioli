@@ -8,7 +8,37 @@ import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { ShipmentDays, shipmentDays } from 'models/regionalModels/vn/vatCut';
 import { ModelNameEnum } from 'models/types';
+import type { HouseholdWords as Words } from 'regional/vnHouseholdTax';
 import { storedCalendarDate } from 'utils/dates';
+
+/**
+ * A posted shipment shows when goods left. What normally counts is when they
+ * became the buyer's (Decree 254/2026 Art. 9(1)), and the VAT law names the
+ * day of the invoice too (Art. 8(1)(a)). So people are asked.
+ */
+export const WHEN_PASSED: Words = {
+  en: 'When did the buyer take ownership or get the right to use each delivery? Check the invoice date and VAT for each part before approving. If an invoice has already been issued, ask your accountant first.',
+  vi: 'Bên mua nhận quyền sở hữu hoặc quyền sử dụng hàng hóa của từng đợt giao vào ngày nào? Hãy kiểm tra ngày hóa đơn và thuế GTGT cho từng đợt trước khi duyệt. Nếu đã xuất hóa đơn, hãy hỏi kế toán trước.',
+  pl: 'Kiedy nabywca uzyskał własność towaru lub prawo do korzystania z niego przy każdej dostawie? Przed zatwierdzeniem sprawdź datę faktury i VAT dla każdej części. Jeśli fakturę już wystawiono, najpierw zapytaj księgowego.',
+};
+
+/** Instead of 10 %, to a company that pays VAT as a share of its revenue. */
+export const ON_REVENUE: Words = {
+  en: 'You pay VAT on revenue. Ask your accountant whether the reduction in your percentage still applies to this delivery.',
+  vi: 'Bạn nộp thuế GTGT theo tỷ lệ trên doanh thu. Hãy hỏi kế toán xem mức giảm tỷ lệ này có còn áp dụng cho lần giao hàng này không.',
+  pl: 'Płacisz VAT od przychodu. Zapytaj księgowego, czy obniżka Twojego procentu nadal obejmuje tę dostawę.',
+};
+
+/** Beside 10 %, while nobody has said how the company pays VAT. */
+export const IF_ON_REVENUE: Words = {
+  en: ' Do you pay VAT on revenue? Then ask your accountant whether the reduction in your percentage still applies instead.',
+  vi: ' Bạn nộp thuế GTGT theo tỷ lệ trên doanh thu? Khi đó hãy hỏi kế toán xem mức giảm tỷ lệ này có còn áp dụng không.',
+  pl: ' Płacisz VAT od przychodu? Wtedy zapytaj księgowego, czy obniżka Twojego procentu nadal obowiązuje.',
+};
+
+/** For the agent, about what is posted: who checks what before a change. */
+export const CHECK_FIRST =
+  'ask their accountant to check the transfer date, any invoice already issued and any return already filed before changing anything. An invoice that the customer has already must be corrected itself: changing the books alone doesn’t correct it.';
 
 /** `{ invoices, message }` of an answer that posted a shipment. */
 export interface InvoicedBefore {

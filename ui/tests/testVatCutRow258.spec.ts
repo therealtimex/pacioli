@@ -163,6 +163,13 @@ test('the row: the last day, and what is still on 8 % by name', async (t) => {
     'an own template that no item uses is named, not "nothing"'
   );
   p.unmount();
+  for (const inForce of [true, false]) {
+    p = await row({ ...VALUE, inForce, onRevenue: true });
+    const text = p.text('setting');
+    t.ok(text.includes(w('vatCutRow.onRevenue')), 'VAT on its revenue');
+    t.notOk(text.includes('10%'), 'never 10%');
+    p.unmount();
+  }
   p = await row({ ...VALUE, ownTemplates });
   t.equal(p.text('vat-cut-own-templates'), own, 'also above the lists');
   t.ok(p.one('vat-cut-still-items'), 'which stay');

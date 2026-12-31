@@ -149,7 +149,7 @@ test('an order of December, its item on 10% by now: refused, both ways out work'
   t.equal(no?.reason, 'VAT_NOT_DECLARED');
   t.match(
     no?.message ?? '',
-    /line 2, Dầu diesel: order SO-\d+ has it on VAT-KKKNT-OUT, .* the item is on VAT-10-OUT now\..* the day of delivery counts.* lineTaxes \{ line: 2, tax \}: no shipment shows when it was delivered \(this sale is dated 2027-01-05\).*Nothing was saved\./
+    /line 2, Dầu diesel: order SO-\d+ has it on VAT-KKKNT-OUT, .* the item is on VAT-10-OUT now\..* the day of delivery normally counts.* lineTaxes \{ line: 2, tax \}: no shipment shows when it was delivered \(this sale is dated 2027-01-05\).*Nothing was saved\./
   );
   t.equal(await c.count(), before, 'nothing is saved');
   const ten = await c.invoice(so, { lineTaxes: [{ line: 2, tax: TEN }] });
@@ -481,13 +481,13 @@ test('dated in December, but a shipment shows that it left in January', async (t
   const said = await words(names.all);
   t.match(
     said.en,
-    /These goods left from 04\/01\/2027 on \(posted shipment\), but this sale is dated 31\/12\/2026: check its date too\. If it is fuel, .* give this line 10%/
+    /These goods left from 04\/01\/2027 on \(posted shipment\), but this sale is dated 31\/12\/2026\. If it isn’t fuel, .* Is it fuel\? When did the buyer take ownership .* ask your accountant first\.$/
   );
   t.match(said.vi, /xuất từ ngày 04\/01\/2027 .* ghi ngày 31\/12\/2026/);
   t.match(said.pl, /wydano od 04\/01\/2027 .* ma datę 31\/12\/2026/);
   t.match(
     (await words(names.part)).en,
-    /Part of these goods left on 30\/12\/2026 .*, the rest later, but .* one invoice from each shipment/
+    /Part of these goods left on 30\/12\/2026 .*, some left after 31\/12\/2026, but .* Is it fuel\? When did the buyer take ownership/
   );
 
   // Made now, with December's date: asked, and not refused.
@@ -540,7 +540,7 @@ test('approved before it left: the answer that posts it says so', async (t) => {
   t.deepEqual(fuelLeftLater?.lines, [1]);
   t.match(
     fuelLeftLater?.message ?? '',
-    /is posted, as approved\. .*left from 04\/01\/2027 on .* Tell the Human, and ask whether any of it is fuel\. Change nothing before they answer\./
+    /is posted, as approved\. .*left from 04\/01\/2027 on .* Tell the Human, and ask whether any of it is fuel\. If it is, 10% may apply to the part transferred after 31\/12\/2026, unless the relief is extended: ask their accountant to check the transfer date, .* before changing anything\./
   );
   t.notOk(
     /don’t approve/.test(fuelLeftLater?.message ?? ''),
@@ -692,7 +692,7 @@ test('posted in December, shipped in January: the shipment says so', async (t) =
   t.deepEqual(rest.fuelInvoicedBefore?.invoices, [{ name: parts, lines: [1] }]);
   t.match(
     rest.fuelInvoicedBefore?.message ?? '',
-    /Part of these goods left on 30\/12\/2026 \(posted shipment\), the rest later/
+    /Part of these goods left on 30\/12\/2026 \(posted shipment\), some left after 31\/12\/2026/
   );
   t.notOk(
     (await posts([await ofOrder(twice, '2027-01-05')])).fuelInvoicedBefore,

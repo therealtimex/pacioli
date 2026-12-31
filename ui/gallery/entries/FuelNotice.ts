@@ -6,9 +6,9 @@ import { defineEntry } from '../types';
 
 /** Issue 462: agent-tools/fuelVat.ts vatNotDeclaredNote. Made-up documents. */
 const ABOUT_FUEL = {
-  en: 'Pacioli can’t tell: is any of this petrol, diesel, kerosene, fuel oil or aviation fuel? The day of delivery decides. Fuel delivered by 31/12/2026 has no VAT declared (19/2026/QH16, 43/2026/NQ-CP), also when it is invoiced later. Fuel delivered after that day has 10%, unless a new resolution says otherwise.',
-  vi: 'Pacioli không biết được: ở đây có xăng, dầu diesel, dầu hỏa, dầu mazut hoặc nhiên liệu bay không? Ngày giao hàng quyết định. Xăng dầu giao đến hết ngày 31/12/2026 không phải kê khai, tính nộp thuế GTGT (19/2026/QH16, 43/2026/NQ-CP), kể cả khi lập hóa đơn sau đó. Xăng dầu giao sau ngày đó chịu thuế 10%, trừ khi có nghị quyết mới.',
-  pl: 'Pacioli tego nie wie: czy jest tu benzyna, olej napędowy, nafta, olej opałowy lub paliwo lotnicze? Liczy się dzień dostawy. Od paliwa dostarczonego do 31/12/2026 nie deklaruje się VAT (19/2026/QH16, 43/2026/NQ-CP), także gdy faktura jest późniejsza. Paliwo dostarczone po tym dniu ma 10%, chyba że nowa uchwała stanowi inaczej.',
+  en: 'Pacioli can’t tell: is any of this petrol, diesel, kerosene, fuel oil or aviation fuel? What normally counts is the day the buyer takes ownership or gets the right to use it, usually the day of delivery. Fuel delivered by 31/12/2026 has no VAT declared (19/2026/QH16, 43/2026/NQ-CP), also when it is invoiced later. Fuel delivered after that day normally has 10%, unless a new resolution says otherwise.',
+  vi: 'Pacioli không biết được: ở đây có xăng, dầu diesel, dầu hỏa, dầu mazut hoặc nhiên liệu bay không? Thông thường, ngày được tính là ngày bên mua nhận quyền sở hữu hoặc quyền sử dụng hàng hóa, thường là ngày giao hàng. Xăng dầu giao đến hết ngày 31/12/2026 không phải kê khai, tính nộp thuế GTGT (19/2026/QH16, 43/2026/NQ-CP), kể cả khi lập hóa đơn sau đó. Xăng dầu giao sau ngày đó thông thường chịu thuế 10%, trừ khi có nghị quyết mới.',
+  pl: 'Pacioli tego nie wie: czy jest tu benzyna, olej napędowy, nafta, olej opałowy lub paliwo lotnicze? Zwykle liczy się dzień, w którym nabywca uzyskuje własność towaru lub prawo do korzystania z niego, na ogół dzień dostawy. Od paliwa dostarczonego do 31/12/2026 nie deklaruje się VAT (19/2026/QH16, 43/2026/NQ-CP), także gdy faktura jest późniejsza. Paliwo dostarczone po tym dniu ma zwykle 10%, chyba że nowa uchwała stanowi inaczej.',
 };
 const FUEL: VatNotDeclared = {
   about: ABOUT_FUEL,

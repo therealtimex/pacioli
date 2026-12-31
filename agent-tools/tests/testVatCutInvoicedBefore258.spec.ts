@@ -12,7 +12,9 @@ import { decideApproval } from '../approvals';
 import { handleApprovalsRequest } from '../approverHttp';
 import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
+import { ON_REVENUE } from '../invoicedBefore';
 import { approvalsPostingGate } from '../postingGate';
+import { vatCutStatus } from '../vatCutStatus';
 import { accountName, setupVnTestFyo } from './vnFixture';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -136,7 +138,7 @@ test('sold by an order: the January shipment names the sale and its lines', asyn
   );
   t.match(
     said?.message ?? '',
-    /^SHPM-\d+ is posted\. SINV-\d+ was posted before: it is dated 31\/12\/2026 and charges 8% VAT on line 2, Tủ\. These goods left on 04\/01\/2027, after that rate ended on 31\/12\/2026 \(.+\)\. For goods, the day they are handed over to the customer counts \(Decree 254\/2026\/NĐ-CP, Article 9\(1\)\); no accountant has confirmed that for us yet\. So 10% may apply to them\. Tell the Human, and ask how their accountant wants it corrected\./
+    /^SHPM-\d+ is posted\. SINV-\d+ was posted before: it is dated 31\/12\/2026 and charges 8% VAT on line 2, Tủ\. These goods left on 04\/01\/2027, after that rate ended on 31\/12\/2026 \(.+\)\. What normally counts for goods is the day the buyer takes ownership or gets the right to use them \(Decree 254\/2026\/NĐ-CP, Article 9\(1\)\); no accountant has confirmed that for us yet\. So 10% may apply to the part transferred after 31\/12\/2026, unless the rate is extended\. Tell the Human, and ask their accountant to check the transfer date, any invoice already issued and any return already filed before changing anything\. An invoice that the customer has already must be corrected itself: .* If the company pays VAT on its revenue, /
   );
   t.deepEqual(
     (await ships(own, JAN))?.invoices,
@@ -183,7 +185,7 @@ test('only the goods that this shipment delivers, and that left late', async (t)
   );
   t.match(
     (await ships(parts, JAN, part(parts, 1, 1)))?.message ?? '',
-    /on line 1, Kệ \(part of it had left in time\)\. These goods left on 04\/01\/2027/
+    /on line 1, Kệ \(part shipped by 31\/12\/2026\)\. These goods left on 04\/01\/2027/
   );
   t.deepEqual(
     (await ships(shared, JAN, part(shared, 1, 3)))?.invoices,
@@ -297,6 +299,51 @@ test('made from the sale itself, and in a batch', async (t) => {
       [b, [{ name: draft.name, lines: [1] }]],
     ]
   );
+  t.end();
+});
+
+test('a company that pays VAT on its revenue: its percentage, never 10%', async (t) => {
+  pinClock('2026-12-30T10:00:00+07:00');
+  const [sold, drafted] = [
+    await order([line('Kệ', EIGHT)]),
+    await order([line('Kệ', EIGHT)]),
+  ];
+  const sale = await billed(sold);
+  pinClock('2027-01-05T10:00:00+07:00');
+  const { status } = (await handleApprovalsRequest(
+    {
+      ...{ method: 'POST', action: 'settings' },
+      headers: { authorization: `Bearer ${TOKEN}` },
+      body: {
+        ...{ approverId: 'Chủ Mẫu', approverKind: 'human' },
+        reason: 'Phương pháp mẫu',
+        vatMethod: { method: 'direct', effectiveFrom: '2026-01-01' },
+      },
+    } as Any,
+    { getFyo: () => fyo }
+  )) as Any;
+  t.equal(status, 200, 'recorded');
+  const said = await ships(sold, JAN);
+  t.deepEqual(said?.invoices, [{ name: sale, lines: [1] }], 'still told');
+  t.match(
+    said?.message ?? '',
+    /ask their accountant whether the reduction in its percentage still applies to this delivery\. Change nothing before that\.$/
+  );
+  t.notOk(/10%/.test(said?.message ?? ''), 'the shipment’s answer');
+  await ships(drafted, JAN);
+  const { draft, vatCut } = await write('draft_invoice_from_order', {
+    ...{ order: drafted.name, date: '2026-12-31' },
+  });
+  const { words } = vatCut.lines[0];
+  for (const lang of ['en', 'vi', 'pl'] as const) {
+    t.ok(words[lang].includes(ON_REVENUE[lang]), `${lang}: its percentage`);
+    t.notOk(/10%/.test(words[lang]), `${lang}: never 10%`);
+  }
+  await write('discard_draft', {
+    schemaName: 'SalesInvoice',
+    name: draft.name,
+  });
+  t.equal((await vatCutStatus(fyo))?.onRevenue, true, 'Settings');
   t.end();
 });
 

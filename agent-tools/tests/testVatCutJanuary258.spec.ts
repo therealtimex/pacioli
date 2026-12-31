@@ -13,6 +13,7 @@ import { decideApproval } from '../approvals';
 import { handleApprovalsRequest } from '../approverHttp';
 import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
+import { IF_ON_REVENUE, WHEN_PASSED } from '../invoicedBefore';
 import { approvalsPostingGate } from '../postingGate';
 import { handleTillRequest } from '../till/tillHttp';
 import { vatCutNote } from '../vatCut';
@@ -342,7 +343,7 @@ test('dated in December, but the goods left in January (cases 7, 8, 9)', async (
     );
     t.equal(
       l?.words.en,
-      `Line 1, Kệ: this sale is dated 31/12/2026 and charges 8%, but the goods left on 04/01/2027 (the posted shipment), after that rate ended on 31/12/2026 (${d.vatCut.basis}). The invoice is due when the goods are handed over, so 10% may apply. Check the date with your accountant before you approve. Don't date an invoice earlier than the day it is issued.`
+      `Line 1, Kệ: this sale is dated 31/12/2026 and charges 8%, but the goods left on 04/01/2027 (the posted shipment), after that rate ended on 31/12/2026 (${d.vatCut.basis}). 10% may apply to what passes to the buyer after that day, unless the rate is extended. ${WHEN_PASSED.en}${IF_ON_REVENUE.en} Don't date an invoice earlier than the day it is issued.`
     );
     const asked = await ask('SalesInvoice', name);
     t.ok(asked.approval.vatCut, 'on the approval');

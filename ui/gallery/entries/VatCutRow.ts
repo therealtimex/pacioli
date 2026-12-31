@@ -144,6 +144,12 @@ export default defineEntry({
       render: row(ENDED),
     },
     {
+      id: 'on-revenue',
+      kind: 'other',
+      label: 'Ended, for a company that pays VAT on its revenue',
+      render: row({ ...ENDED, onRevenue: true }),
+    },
+    {
       id: 'again',
       kind: 'other',
       label: 'Ended, and an extension recorded that is still to come',

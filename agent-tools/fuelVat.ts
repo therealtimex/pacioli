@@ -1,8 +1,9 @@
 /**
  * Pacioli (issue 462): fuel on a sale in Vietnam from 1 January 2027. No VAT
  * was declared on it up to 31/12/2026 (VAT-KKKNT-OUT); since then it has 10 %
- * again. The day of delivery decides, also for an invoice made later (Decree
- * 254/2026 Art. 9(1): the invoice is due when the goods pass to the buyer).
+ * again. What normally counts is the day the goods pass to the buyer, usually
+ * the day of delivery, also for an invoice made later (Decree 254/2026 Art.
+ * 9(1)). An invoice issued before that is for their accountant.
  * Pacioli can't tell which goods are fuel, and other goods are rightly on
  * VAT-KKKNT-OUT, so it asks (`vatNotDeclaredNote`), on the draft's answer, the
  * approval, the batch and the draft's page, about a line of a sale dated after
@@ -45,10 +46,12 @@ import type { HouseholdWords as Words } from 'regional/vnHouseholdTax';
 import { storedCalendarDate } from 'utils/dates';
 import { AgentToolError, FieldIssue, validationError } from './errors';
 import {
+  CHECK_FIRST,
   InvoicedBefore,
   saleLineLeft,
   salesShipped,
   stillBilled,
+  WHEN_PASSED,
 } from './invoicedBefore';
 import { taxOnRevenueOn } from './taxOnRevenue';
 import { itemTaxOn, statedDay } from './vatCutLeft';
@@ -247,25 +250,26 @@ const KIND: Record<NonNullable<Reading['from']>['kind'], Words> = {
 /** What the books show of the delivery, a sentence of its own. */
 function dayWords(l: Reading, before: string | null): Words {
   const day = dmy(l.day);
+  const last = dmy(VN_FUEL_VAT_RELIEF.through);
   if (before) {
     const own = dmy(before);
     const part = l.delivered === 'part';
     return {
       en: `${
         part
-          ? `Part of these goods left on ${day} (posted shipment), the rest later`
+          ? `Part of these goods left on ${day} (posted shipment), some left after ${last}`
           : `These goods left from ${day} on (posted shipment)`
-      }, but this sale is dated ${own}: check its date too.`,
+      }, but this sale is dated ${own}.`,
       vi: `${
         part
-          ? `Một phần số hàng này đã xuất ngày ${day} (theo phiếu giao hàng đã ghi sổ), phần còn lại xuất sau đó`
+          ? `Một phần số hàng này đã xuất ngày ${day} (theo phiếu giao hàng đã ghi sổ), một phần xuất sau ngày ${last}`
           : `Số hàng này xuất từ ngày ${day} (theo phiếu giao hàng đã ghi sổ)`
-      }, nhưng hóa đơn bán này ghi ngày ${own}: hãy kiểm tra cả ngày này.`,
+      }, nhưng hóa đơn bán này ghi ngày ${own}.`,
       pl: `${
         part
-          ? `Część tego towaru wydano ${day} (zaksięgowane wydanie), resztę później`
+          ? `Część tego towaru wydano ${day} (zaksięgowane wydanie), część wydano po ${last}`
           : `Ten towar wydano od ${day} (zaksięgowane wydanie)`
-      }, ale ta sprzedaż ma datę ${own}: sprawdź też tę datę.`,
+      }, ale ta sprzedaż ma datę ${own}.`,
     };
   }
   if (l.of === 'invoice')
@@ -282,9 +286,9 @@ function dayWords(l: Reading, before: string | null): Words {
     };
   return l.delivered === 'part'
     ? {
-        en: `Part of these goods left on ${day} (posted shipment), the rest later.`,
-        vi: `Một phần số hàng này đã xuất ngày ${day} (theo phiếu giao hàng đã ghi sổ), phần còn lại xuất sau đó.`,
-        pl: `Część tego towaru wydano ${day} (zaksięgowane wydanie), resztę później.`,
+        en: `Part of these goods left on ${day} (posted shipment), some left after ${last}.`,
+        vi: `Một phần số hàng này đã xuất ngày ${day} (theo phiếu giao hàng đã ghi sổ), một phần xuất sau ngày ${last}.`,
+        pl: `Część tego towaru wydano ${day} (zaksięgowane wydanie), część wydano po ${last}.`,
       }
     : {
         en: `The goods left on ${day} (posted shipment).`,
@@ -308,7 +312,7 @@ const otherWords = (l: Reading): Words =>
       };
 
 /** What the owner does when it is fuel, then when it isn't. */
-function doWords(l: Reading, isIssued: boolean): Words {
+function doWords(l: Reading, isIssued: boolean, before: string | null): Words {
   const last = dmy(VN_FUEL_VAT_RELIEF.through);
   if (isIssued)
     return {
@@ -317,6 +321,13 @@ function doWords(l: Reading, isIssued: boolean): Words {
       pl: `Jeśli podatek nie pasuje do tego dnia, trzeba skorygować samą fakturę wystawioną już klientowi: zapytaj księgowego. Jeśli to nie paliwo, nic nie trzeba zmieniać.`,
     };
   const other = otherWords(l);
+  // The shipment is no proof of the day that counts, so no rate is given.
+  if (before)
+    return {
+      en: `${other.en} Is it fuel? ${WHEN_PASSED.en}`,
+      vi: `${other.vi} Nếu là xăng dầu: ${WHEN_PASSED.vi}`,
+      pl: `${other.pl} To paliwo? ${WHEN_PASSED.pl}`,
+    };
   if (l.delivered === 'part')
     return {
       en: `If it is fuel, don’t approve it: ask your agent for one invoice from each shipment, first for what left by ${last} (VAT-KKKNT-OUT), and only after that is posted for the rest at 10%. ${other.en}`,
@@ -355,9 +366,9 @@ function aboutWords(vatUnknown: boolean): Words {
       }
     : { en: '', vi: '', pl: '' };
   return {
-    en: `Pacioli can’t tell: is any of this petrol, diesel, kerosene, fuel oil or aviation fuel? The day of delivery decides. Fuel delivered by ${last} has no VAT declared (${basis}), also when it is invoiced later. Fuel delivered after that day has 10%, unless a new resolution says otherwise.${unless.en}`,
-    vi: `Pacioli không biết được: ở đây có xăng, dầu diesel, dầu hỏa, dầu mazut hoặc nhiên liệu bay không? Ngày giao hàng quyết định. Xăng dầu giao đến hết ngày ${last} không phải kê khai, tính nộp thuế GTGT (${basis}), kể cả khi lập hóa đơn sau đó. Xăng dầu giao sau ngày đó chịu thuế 10%, trừ khi có nghị quyết mới.${unless.vi}`,
-    pl: `Pacioli tego nie wie: czy jest tu benzyna, olej napędowy, nafta, olej opałowy lub paliwo lotnicze? Liczy się dzień dostawy. Od paliwa dostarczonego do ${last} nie deklaruje się VAT (${basis}), także gdy faktura jest późniejsza. Paliwo dostarczone po tym dniu ma 10%, chyba że nowa uchwała stanowi inaczej.${unless.pl}`,
+    en: `Pacioli can’t tell: is any of this petrol, diesel, kerosene, fuel oil or aviation fuel? What normally counts is the day the buyer takes ownership or gets the right to use it, usually the day of delivery. Fuel delivered by ${last} has no VAT declared (${basis}), also when it is invoiced later. Fuel delivered after that day normally has 10%, unless a new resolution says otherwise.${unless.en}`,
+    vi: `Pacioli không biết được: ở đây có xăng, dầu diesel, dầu hỏa, dầu mazut hoặc nhiên liệu bay không? Thông thường, ngày được tính là ngày bên mua nhận quyền sở hữu hoặc quyền sử dụng hàng hóa, thường là ngày giao hàng. Xăng dầu giao đến hết ngày ${last} không phải kê khai, tính nộp thuế GTGT (${basis}), kể cả khi lập hóa đơn sau đó. Xăng dầu giao sau ngày đó thông thường chịu thuế 10%, trừ khi có nghị quyết mới.${unless.vi}`,
+    pl: `Pacioli tego nie wie: czy jest tu benzyna, olej napędowy, nafta, olej opałowy lub paliwo lotnicze? Zwykle liczy się dzień, w którym nabywca uzyskuje własność towaru lub prawo do korzystania z niego, na ogół dzień dostawy. Od paliwa dostarczonego do ${last} nie deklaruje się VAT (${basis}), także gdy faktura jest późniejsza. Paliwo dostarczone po tym dniu ma zwykle 10%, chyba że nowa uchwała stanowi inaczej.${unless.pl}`,
   };
 }
 
@@ -405,7 +416,7 @@ function factOf(l: Reading, before: string | null): Words {
 
 function wordsOf(l: Reading, before: string | null, isIssued: boolean): Words {
   const fact = factOf(l, before);
-  const what = doWords(l, isIssued);
+  const what = doWords(l, isIssued, before);
   return {
     en: `${fact.en} ${what.en}`,
     vi: `${fact.vi} ${what.vi}`,
@@ -473,7 +484,9 @@ const toldWords = (r: ReadingOfAll) =>
     .map((l) => factOf(l, r.before).en)
     .join(
       ' '
-    )} Tell the Human, and ask whether any of it is fuel. Change nothing before they answer. If it is, ask how to correct it: an invoice that the customer has already must be corrected itself.`;
+    )} Tell the Human, and ask whether any of it is fuel. If it is, 10% may apply to the part transferred after ${dmy(
+    VN_FUEL_VAT_RELIEF.through
+  )}, unless the relief is extended: ${CHECK_FIRST}`;
 
 /**
  * For the answer that posted a shipment: the sales dated by the last day and
@@ -557,7 +570,7 @@ export async function assertNotDeclaredStated(
       field: 'lineTaxes',
       message: `line ${l.line}, ${
         l.item
-      }: ${copied} on ${NOT_DECLARED}, no VAT declared, but the item is on ${ten} now. No VAT is declared on fuel delivered by ${through} (${basis}), and the day of delivery counts, not the invoice's. Name the tax in lineTaxes { line: ${
+      }: ${copied} on ${NOT_DECLARED}, no VAT declared, but the item is on ${ten} now. No VAT is declared on fuel delivered by ${through} (${basis}), and the day of delivery normally counts, not the invoice's. Name the tax in lineTaxes { line: ${
         l.line
       }, tax }: ${day}. For goods that aren't fuel and have no VAT declared, give "${NOT_DECLARED}". With VAT the customer pays it on top of the price agreed: tell the Human.${
         i === old.length - 1 ? ' Nothing was saved.' : ''
