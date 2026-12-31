@@ -1305,7 +1305,11 @@ export async function vietnam(
           },
           until
         );
-        const late = await maybeLate(fyo, { ...by, output: outs }, until);
+        const late = await maybeLate(
+          fyo,
+          { ...by, output: outs, periodStart },
+          until
+        );
         unclear.vat.push(...late);
         unclear.vat.sort((a, b) => a.period.localeCompare(b.period));
         ans.issues.push(...unclearIssues(unclear));

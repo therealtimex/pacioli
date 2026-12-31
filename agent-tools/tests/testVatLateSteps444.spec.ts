@@ -460,7 +460,8 @@ test('VAT below 33311, and another [22], beside the difference', async (t) => {
   t.notOk(other.message.includes(IN_IT), 'and nothing else has an amount');
 });
 
-// [22] from the books of then has all that was in them: nothing is open.
+// [22] from the books settles credit, and August has none: it had tax to pay.
+// So its sale is still on no return (issue 454).
 test('a later [22] came from the books', async (t) => {
   const c = await start(-30, []);
   await enter(c, 40, '2026-08-20');
@@ -468,7 +469,7 @@ test('a later [22] came from the books', async (t) => {
   t.equal((await told(c, '2026-08')).why, 'late', 'named before it');
   await c.record('2026-10', [200, 0]);
   for (const by of ['2026-08', '2026-11'])
-    t.equal((await told(c, by)).why, undefined, `${by}: and not after it`);
+    t.equal((await told(c, by)).why, 'late', `${by}: and after it`);
 });
 
 // The verifier's faults: each of these stayed unseen.

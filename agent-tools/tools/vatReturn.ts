@@ -182,6 +182,7 @@ import {
   filedLater,
   importsFiled,
   higherOf,
+  stillOpen,
   importsPartly,
   twiceBeforeBooks,
   LateItem,
@@ -3732,7 +3733,6 @@ export const getVatReturnTool: ReadTool & {
     const undeclaredFiled = (x: FiledReturn) =>
       importsFiled(x, filed) - declaredIn(x.period);
     // What the filed returns have in [37] and [38] that Pacioli didn't name.
-    const higher = higherOf(filed);
     // Issue 403: what the owner recorded as filed, beside the books.
     const rates = new Map<string, Promise<RateChange[]>>();
     let moments: ReturnType<typeof vndRateMoments> | null = null;
@@ -3743,7 +3743,7 @@ export const getVatReturnTool: ReadTool & {
       billVatLeftOut,
       periodStart,
       declaredIn,
-      higher,
+      higher: undefined as ReturnType<typeof higherOf> | undefined,
       late: [] as LateItem[],
       ...(below33311 ? { below33311 } : {}),
       ratesChanged: (one: FiledReturn) => {
@@ -3766,6 +3766,9 @@ export const getVatReturnTool: ReadTool & {
         ? { ratesHad: (one: FiledReturn) => ratesHad(filed.all, one) }
         : {}),
     };
+    // Issue 454: by the same rule as the amounts beside it.
+    const higher = higherOf(filed, await stillOpen(fyo, filed, vatBooks));
+    vatBooks.higher = higher;
     let importsLeft: { left: Units; over: Units } | null = null;
     // Issue 403: VAT paid at customs, which no line of this return has.
     if (customs)

@@ -101,6 +101,7 @@ export async function maybeLate(
     filed: FiledReturns;
     inputs: string[];
     output: string[];
+    periodStart: (day: string) => string;
     below33311?: FiledBelowOf;
   },
   before: string

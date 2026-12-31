@@ -1304,7 +1304,11 @@ export interface Higher {
  * A return has corrections of the periods before its own only. And one before
  * a [22] from the books goes on nowhere: what it had more isn't in that [22].
  */
-export function higherOf(filed: FiledReturns): Higher {
+export function higherOf(
+  filed: FiledReturns,
+  /** See `stillOpen`: there a [37] before that later return counts too. */
+  counted: Set<string> = new Set()
+): Higher {
   const records = recordsOf(filed);
   const all = filed.all.flatMap((x) => {
     const by = x.last.snapshot ? told(x) : null;
@@ -1322,7 +1326,9 @@ export function higherOf(filed: FiledReturns): Higher {
     });
   });
   const after = (way: Way, of: { from: string; to: string }) => {
-    const reset = resetAfter(records, of.to)?.from ?? '';
+    const reset = counted.has(of.from)
+      ? ''
+      : resetAfter(records, of.to)?.from ?? '';
     return all.filter(
       (y) => y.way === way && y.x.from > of.from && y.x.from >= reset
     );
@@ -2401,14 +2407,14 @@ export async function unsureMonth(
   fyo: Fyo,
   filed: FiledReturns,
   one: FiledReturn,
-  books: LateBooks,
+  books: Omit<SettledBooks, 'below33311'>,
   below33311: FiledBelowOf | undefined
 ): Promise<Unsure | null> {
   const left = await leftOut(one, below33311, ratesLeftOut(filed.all, one).net);
   if (!left) return null;
   const records = recordsOf(filed);
-  if (resetAfter(await byBooks(records, one.to, { below33311 }), one.to))
-    return null;
+  netsOf(books);
+  if (await settledBy(fyo, one, records, { ...books, below33311 })) return null;
   const its = await unsureOf(
     ...([fyo, one, records, books, left, takenFor(filed, one, 0)] as const)
   );
@@ -2566,10 +2572,14 @@ const isNext = (one: FiledReturn, from: string) => from === addDays(one.to, 1);
  * it. Null: another [22], from the books or from the owner. Then a difference
  * in the credit isn't missing, or not all of it.
  */
-function wentOnWith(one: FiledReturn, records: FiledReturn[]): Units | null {
+function wentOnWith(
+  one: FiledReturn,
+  records: FiledReturn[],
+  isSettled: boolean
+): Units | null {
   const filed = lineOr0(one.first, '43');
   const next = records.find((x) => isNext(one, x.from));
-  const books = resetAfter(records, one.to);
+  const books = isSettled ? resetAfter(records, one.to) : null;
   if (books && books.from !== next?.from) return null;
   const { given, booksAt, lines } = next?.first.snapshot ?? {};
   const took = given?.carriedForwardIn ?? (booksAt ? lines?.['22'] : undefined);
@@ -2606,6 +2616,119 @@ async function inTaxOf(
   const net = filedNet(row);
   const named = above(-net) - above(-(net + late));
   return above(net) - above(own + late) + late - named;
+}
+
+type Nets = Map<string, Promise<Units | null>>;
+/** Kept on the books of one answer; a copy of them has the same ones. */
+const netsOf = (books: { nets?: Nets }): Nets => {
+  books.nets = books.nets ?? new Map<string, Promise<Units | null>>();
+  return books.nets;
+};
+
+/**
+ * The credit that the periods between come to, from nothing: by the books as
+ * they were when that later return was recorded. Null: not known.
+ */
+async function creditBetween(
+  fyo: Fyo,
+  one: FiledReturn,
+  reset: { from: string; ledgerUpTo: number },
+  books: SettledBooks
+): Promise<Units | null> {
+  const spans: { from: string; to: string }[] = [];
+  for (let to = dayBefore(reset.from); to > one.to; ) {
+    const from = books.periodStart(to);
+    // Another filing period than then: it can't be told apart.
+    if (from <= one.to || from > to) return null;
+    spans.unshift({ from, to });
+    to = dayBefore(from);
+  }
+  const nets = netsOf(books);
+  let credit = ZERO;
+  for (const span of spans) {
+    const key = `${span.from} ${span.to} ${reset.ledgerUpTo}`;
+    let net = nets.get(key);
+    if (!net) {
+      net = byRows(fyo, span, 0, reset.ledgerUpTo, books).then((its) =>
+        its.noDong ? null : its.favour - its.against
+      );
+      nets.set(key, net);
+    }
+    const its = await net;
+    if (its === null) return null;
+    credit = above(credit + its);
+  }
+  return credit;
+}
+
+type SettledBooks = LateBooks &
+  Pick<VatBooks, 'below33311' | 'periodStart'> & {
+    /**
+     * What a period between came to by the books of then, in favour less
+     * against; null: not known. Every period before it asks for the same.
+     */
+    nets?: Nets;
+  };
+
+/**
+ * The later return that settled this period, as its [22] came from the books.
+ *
+ * Issue 454: not where a period between was recorded after that one, and this
+ * one has no credit at all: not as filed, and not by the books, then or since.
+ * Such a [22] settles credit only, and here all of the difference is in the
+ * tax. Right after this one, `inTaxOf` divides the two.
+ *
+ * But the books' [22] is 1331 less 33311, so tax that isn't paid can have made
+ * a credit of the months between smaller. It has nothing of this one only where
+ * it is just the credit that those months come to by themselves.
+ */
+async function settledBy(
+  fyo: Fyo,
+  one: FiledReturn,
+  records: FiledReturn[],
+  books: SettledBooks
+) {
+  const reset = resetAfter(await byBooks(records, one.to, books), one.to);
+  if (!reset || isNext(one, reset.from)) return reset;
+  for (const row of new Set([one.first, one.last])) {
+    const own = pacioliNet(row);
+    if (own === null || own < ZERO || filedNet(row) < ZERO) return reset;
+    // VAT on imports goes its own way (`importsSince`).
+    const imports = u(row.snapshot?.lines['24a']);
+    if (imports !== ZERO || (importsOf(one, row) ?? ZERO) !== ZERO)
+      return reset;
+    if (await books.below33311?.(one, row)) return reset;
+  }
+  const { last } = one;
+  const [after, upTo] = [last.ledgerUpTo, reset.ledgerUpTo].sort(
+    (a, b) => a - b
+  );
+  const its = await byRows(fyo, one, after, upTo, books);
+  const since = its.against - its.favour;
+  const then =
+    (pacioliNet(last) ?? ZERO) + (after === last.ledgerUpTo ? since : -since);
+  if (its.noDong || then < ZERO) return reset;
+  const between = await creditBetween(fyo, one, reset, books);
+  return between !== null && abs(between - reset.took) < ROUNDING
+    ? null
+    : reset;
+}
+
+/** The first days of the periods that a later [22] from the books leaves open. */
+export async function stillOpen(
+  fyo: Fyo,
+  filed: FiledReturns,
+  books: SettledBooks
+): Promise<Set<string>> {
+  const records = recordsOf(filed);
+  const out = new Set<string>();
+  for (const one of records)
+    if (
+      resetAfter(await byBooks(records, one.to, books), one.to) &&
+      !(await settledBy(fyo, one, records, books))
+    )
+      out.add(one.from);
+  return out;
 }
 
 /** What of a period's difference is in its credit only, and so not missing. */
@@ -2663,7 +2786,7 @@ export async function laterOf(
   const { period, first, last } = one;
   // From a return on whose [22] came from the books, all before is settled.
   const records = recordsOf(filed);
-  const reset = resetAfter(await byBooks(records, one.to, books), one.to);
+  const reset = await settledBy(fyo, one, records, books);
   const from = reset?.root ?? 0;
   const below33311 = await books.below33311?.(one, last);
   /** It counts from that later return, not from its own. */
@@ -2700,7 +2823,7 @@ export async function laterOf(
   const { parts, settled } = placed(period, since?.papers ?? [], filed);
   for (const way of WAYS)
     entered[way] = above((since?.[way] ?? ZERO) - settled[way]);
-  const went = wentOnWith(one, records);
+  const went = wentOnWith(one, records, !!reset);
   let changed = ZERO;
   let unsure: Unsure | null = null;
   /** What the last return left out of all this, or has beside the books. */
