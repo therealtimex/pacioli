@@ -10902,6 +10902,25 @@ export default language({
     'close.historyCount.few': '{count} zmiany',
     'close.historyCount.many': '{count} zmian',
     'close.historyCount.other': '{count} zmiany',
+    'close.status.title': 'Czy zamknięte są właściwe okresy?',
+    'close.status.both':
+      'Obowiązuje: {inForce}. Zapisano w ustawieniach: {setting}.',
+    'close.status.closed': 'księgi zamknięte do {date} włącznie',
+    'close.status.open': 'żaden okres nie jest zamknięty',
+    'close.status.help':
+      'Jeśli obowiązujący stan jest prawidłowy, podaj powód i potwierdź go. W przeciwnym razie zamknij lub otwórz księgi ponownie.',
+    'close.status.ask': 'Potwierdź obecny stan…',
+    'close.confirmed.askClosed':
+      'Czy księgi mają pozostać zamknięte do {date} włącznie?',
+    'close.confirmed.askOpen': 'Czy wszystkie okresy mają pozostać otwarte?',
+    'close.confirmed.what':
+      'Pacioli zapisze obowiązujący stan w ustawieniach. Nie zmieni to tego, co można zaksięgować lub anulować. Powiadomienie zniknie. Historia pokaże, kto potwierdził i dlaczego.',
+    'close.confirmed.send': 'Tak, potwierdź',
+    'close.confirmed.closed':
+      'Potwierdzono: księgi zamknięte do {date} włącznie.',
+    'close.confirmed.open': 'Potwierdzono: wszystkie okresy otwarte.',
+    'close.confirmed.refused':
+      'Stan się zmienił albo nie ma już czego potwierdzać. Nic nie zapisano. Odśwież stronę i sprawdź ponownie.',
     'close.history.title': 'Historia zamknięć i ponownych otwarć',
     'close.history.empty': 'Księgi nigdy nie były zamykane.',
     'close.history.change': 'Zmiana',

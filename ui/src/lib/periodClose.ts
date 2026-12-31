@@ -31,7 +31,7 @@ import type {
 
 export interface PeriodLockChange {
   auditRecord: string;
-  action: 'lock' | 'reopen' | string;
+  action: 'lock' | 'reopen' | 'confirm' | string;
   before: string | null;
   after: string | null;
   approverId: string;
@@ -44,6 +44,8 @@ export interface PeriodLockChange {
 
 export interface PeriodLock {
   lockDate: string | null;
+  /** The one saved in the settings. */
+  setting?: string | null;
   lastChange: PeriodLockChange | null;
   /** The last change may not have taken effect; absent from an older server. */
   isUnsure?: boolean;

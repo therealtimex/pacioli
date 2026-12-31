@@ -1443,6 +1443,126 @@ test('361 Month end: what is open is named; what was found meanwhile stops it on
   page.unmount();
 });
 
+/** Issue 490: Month end where the setting says `setting`, not `inForce`. */
+async function unsurePage(inForce: string | null, setting: string | null) {
+  const sent: Any[] = [];
+  const now = { isRefused: false, isUnsure: true };
+  const change = (action: string, before: string | null) => ({
+    ...{ auditRecord: `A-${action}`, action, before, after: inForce },
+    ...{ approverId: 'Sample Owner', approverKind: 'human' },
+    ...{ reason: 'looked at', at: '2026-03-02T08:00:00.000Z' },
+  });
+  const history = [change('lock', null)];
+  const check = {
+    ...{ fromDate: '2026-02-01', toDate: '2026-02-28', currency: 'USD' },
+    ...{ ready: true, drafts: { count: 0, documents: [] }, yearEnd: null },
+    openApprovals: { count: 0, approvals: [], batches: [] },
+    unreconciledBankLines: { count: 0, lines: [] },
+    trialBalance: { balanced: true, totals: {} },
+    lock: { lockDate: inForce, lastChange: null, periodLocked: false },
+  };
+  const page: Any = await mountPage(path.join(src, 'pages/MonthEnd.vue'), {
+    route: '/month-end?from=2026-02-01&to=2026-02-28',
+    mocks: {
+      'lib/build': { checkBuild: async () => undefined },
+      'lib/useApi': {
+        api: {
+          booksChanged: async () => ({ booksCheck: ON }),
+          view: async () => ({ periodClose: check }),
+          periodLock: async () => ({
+            periodLock: {
+              ...{ lockDate: inForce, isUnsure: now.isUnsure },
+              setting: now.isUnsure ? setting : inForce,
+              ...{ lastChange: history[history.length - 1], history },
+            },
+          }),
+          setPeriodLock: async (_t: string, body: Any) => {
+            sent.push(body);
+            if (now.isRefused)
+              throw new ApiError(400, 'VALIDATION_ERROR', 'server words', {
+                periodCode: 'PERIOD_CONFIRM_REFUSED',
+              });
+            now.isUnsure = false;
+            history.push(change('confirm', inForce));
+            return { changed: true, action: 'confirm', after: inForce };
+          },
+        },
+        token: () => 'synthetic-key',
+        handleError: (e: Error) => `unworded: ${e.message}`,
+      },
+    },
+  });
+  await settle(8);
+  return { page, sent, now };
+}
+
+test('490 Month end: the status in force is confirmed, or not', async (t) => {
+  const { day } = await import('../src/lib/format');
+  for (const lang of LANGS)
+    for (const [inForce, setting] of [
+      ['2026-01-31', '2026-02-28'],
+      [null, '2026-01-31'],
+      ['2026-01-31', null],
+    ] as [string | null, string | null][]) {
+      signIn(lang);
+      const w = words(lang);
+      const { page, sent, now } = await unsurePage(inForce, setting);
+      const at = `${lang}, ${String(inForce)}: `;
+      const status = (d: string | null) =>
+        d
+          ? w['close.status.closed'].replace('{date}', day(d))
+          : w['close.status.open'];
+      /** The words with the date, or those for "not closed". */
+      const dated = (closed: string, open: string) =>
+        inForce
+          ? w[`close.confirmed.${closed}`].replace('{date}', day(inForce))
+          : w[`close.confirmed.${open}`];
+      const plain = (x: string | null) => (x ?? '').replace(/\u2060/g, '');
+      t.ok(page.one('lock-unsure'), `${at}asked to look`);
+      t.equal(
+        plain(said(page, 'lock-confirm-both')),
+        w['close.status.both']
+          .replace('{inForce}', status(inForce))
+          .replace('{setting}', status(setting)),
+        'both, beside the button'
+      );
+      await press(page, 'lock-confirm-ask');
+      t.equal(sent.length, 0, 'not without a reason');
+      t.ok(textOf(page.root).includes(w['close.issue.reason']), 'and says so');
+      await type(page, 'close-reason', 'looked at');
+      await press(page, 'lock-confirm-ask');
+      const asked = plain(textOf(page.one('close-confirm')));
+      for (const x of [
+        dated('askClosed', 'askOpen'),
+        w['close.confirmed.what'],
+        w['close.confirmed.send'],
+      ])
+        t.ok(asked.includes(x), `the question: ${x.slice(0, 40)}`);
+      t.notOk(asked.includes(w['close.confirm.closeSend']), 'not a closing');
+      now.isRefused = true;
+      await press(page, 'close-send');
+      t.equal(said(page, 'close-error'), w['close.confirmed.refused']);
+      now.isRefused = false;
+      await press(page, 'close-send');
+      await settle(8);
+      t.deepEqual(
+        sent[1],
+        {
+          ...{ lockDate: inForce, confirm: true, reason: 'looked at' },
+          ...{ approverId: 'Sample Owner', approverKind: 'human' },
+        },
+        'what is sent: the status in force'
+      );
+      const done = dated('closed', 'open');
+      t.ok(plain(said(page, 'close-notice')).includes(done), 'said');
+      t.ok(plain(said(page, 'lock-history')).includes(done), 'in the history');
+      t.notOk(page.one('lock-unsure'), 'the note is gone');
+      t.notOk(page.one('lock-confirm'), 'and the button with it');
+      page.unmount();
+    }
+  t.end();
+});
+
 /* ------------------------------------------------------------ the words */
 
 /* ------------------------- the file isn't the one Pacioli wrote last */

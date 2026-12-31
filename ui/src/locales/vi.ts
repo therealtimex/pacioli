@@ -10162,6 +10162,24 @@ export default language({
     'close.done.unchanged': 'Không có thay đổi: sổ đã khóa như vậy.',
     'close.refused': 'Không thay đổi: {message}',
     'close.historyCount.other': '{count} lần thay đổi',
+    'close.status.title': 'Các kỳ cần khóa đã được khóa đúng chưa?',
+    'close.status.both':
+      'Đang áp dụng: {inForce}. Đã lưu trong phần cài đặt: {setting}.',
+    'close.status.closed': 'khóa sổ đến hết ngày {date}',
+    'close.status.open': 'không có kỳ nào bị khóa',
+    'close.status.help':
+      'Nếu trạng thái đang áp dụng là đúng, hãy ghi lý do và xác nhận. Nếu không, hãy dùng chức năng khóa hoặc mở lại sổ.',
+    'close.status.ask': 'Xác nhận trạng thái đang áp dụng…',
+    'close.confirmed.askClosed':
+      'Bạn muốn giữ nguyên việc khóa sổ đến hết ngày {date}?',
+    'close.confirmed.askOpen': 'Bạn muốn giữ tất cả các kỳ ở trạng thái mở?',
+    'close.confirmed.what':
+      'Pacioli sẽ lưu trạng thái đang áp dụng vào phần cài đặt. Việc xác nhận không làm thay đổi những gì bạn có thể ghi sổ hoặc hủy. Thông báo sẽ biến mất. Lịch sử sẽ ghi lại người xác nhận và lý do.',
+    'close.confirmed.send': 'Đúng, xác nhận',
+    'close.confirmed.closed': 'Đã xác nhận: sổ được khóa đến hết ngày {date}.',
+    'close.confirmed.open': 'Đã xác nhận: tất cả các kỳ đều đang mở.',
+    'close.confirmed.refused':
+      'Trạng thái khóa sổ đã thay đổi hoặc không còn gì cần xác nhận. Không có thay đổi nào được lưu. Hãy tải lại trang và kiểm tra lại.',
     'close.history.title': 'Lịch sử khóa và mở lại sổ',
     'close.history.empty': 'Sổ chưa từng được khóa.',
     'close.history.change': 'Thay đổi',

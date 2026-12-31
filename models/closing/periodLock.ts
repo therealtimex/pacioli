@@ -25,7 +25,10 @@
  * Who may change it is the caller's business: the server exposes it on the
  * approver surface only (agent-tools/approverHttp.ts). Moving it forward is
  * an approver action; moving it back (reopening) must say so (`reopen`) and
- * give a reason, and is recorded as its own kind of change.
+ * give a reason, and is recorded as its own kind of change. Where the setting
+ * says something else than the lock in force (`isUnsure`), the lock in force can
+ * be confirmed (`confirm`): the setting then says the same, and nothing else
+ * changes.
  */
 import type { Fyo } from 'fyo';
 import { ValidationError } from 'fyo/utils/errors';
@@ -63,7 +66,8 @@ export interface PeriodLock {
 
 export interface PeriodLockChange {
   auditRecord: string;
-  action: 'lock' | 'reopen';
+  /** `confirm`: the date in force was right, and stayed. */
+  action: 'lock' | 'reopen' | 'confirm';
   before: string | null;
   after: string | null;
   approverId: string;
@@ -106,7 +110,10 @@ function toChange(row: Record<string, unknown>): PeriodLockChange | null {
     };
     return {
       auditRecord: String(row.name),
-      action: note.action === 'reopen' ? 'reopen' : 'lock',
+      action:
+        note.action === 'reopen' || note.action === 'confirm'
+          ? note.action
+          : 'lock',
       before: before.lockDate ?? null,
       after: after.lockDate ?? null,
       approverId: note.approverId ?? '',
@@ -189,6 +196,11 @@ export interface SetPeriodLockInput {
   lockDate: string | null;
   /** Must be true to move the lock back (reopen). */
   reopen?: boolean;
+  /**
+   * The lock in force is right although the setting says something else:
+   * `lockDate` is the one in force, as the approver was shown it.
+   */
+  confirm?: boolean;
   approverId: string;
   approverKind: string;
   reason: string;
@@ -198,7 +210,7 @@ export interface SetPeriodLockInput {
 
 export interface SetPeriodLockResult {
   changed: boolean;
-  action: 'lock' | 'reopen' | null;
+  action: 'lock' | 'reopen' | 'confirm' | null;
   before: string | null;
   after: string | null;
   auditRecord: string | null;
@@ -208,7 +220,7 @@ export interface SetPeriodLockResult {
  * Sets the lock: the setting and an audit record, in one transaction.
  * Moving it back (or removing it) needs `reopen: true` and a reason of at
  * least 10 characters; moving it forward refuses `reopen`. Setting the date
- * it already has changes nothing.
+ * it already has changes nothing, unless it is confirmed (`confirm`).
  */
 export async function setPeriodLock(
   fyo: Fyo,
@@ -230,7 +242,24 @@ export async function setPeriodLock(
 
   const current = await getPeriodLock(fyo);
   const before = current.lockDate;
-  if (before === after) {
+  const confirms = input.confirm === true;
+  if (confirms && input.reopen)
+    throw new PeriodLockError(
+      'PERIOD_LOCK_INVALID',
+      'confirm keeps the lock as it is, and reopen moves it back: send one of them.'
+    );
+  if (confirms && (before !== after || !current.isUnsure))
+    throw new PeriodLockError(
+      'PERIOD_CONFIRM_REFUSED',
+      `${
+        before === after
+          ? 'There is nothing to confirm: the setting says the same as what is in force.'
+          : 'What you confirm is not in force.'
+      } The books are ${
+        before ? `closed up to ${before}` : 'not closed'
+      }. Nothing was saved. Read the period lock again.`
+    );
+  if (before === after && !confirms) {
     return { changed: false, action: null, before, after, auditRecord: null };
   }
 
@@ -263,12 +292,14 @@ export async function setPeriodLock(
     if (!reason) {
       throw new PeriodLockError(
         'PERIOD_LOCK_INVALID',
-        'Closing a period needs a reason.'
+        `${
+          confirms ? 'Confirming the lock' : 'Closing a period'
+        } needs a reason.`
       );
     }
   }
 
-  const action = backward ? 'reopen' : 'lock';
+  const action = confirms ? 'confirm' : backward ? 'reopen' : 'lock';
   // The computer's time, as it is: what the page shows.
   const now = new Date();
   let name = '';
@@ -316,6 +347,8 @@ export async function setPeriodLock(
           approverKind: input.approverKind.trim(),
           reason,
           at: now.toISOString(),
+          // What the setting said, which this puts right.
+          ...(confirms ? { setting: current.setting } : {}),
           ...(input.changedOutside
             ? { changedOutside: input.changedOutside }
             : {}),

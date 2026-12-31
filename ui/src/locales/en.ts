@@ -10378,6 +10378,22 @@ export default language({
     'close.refused': 'Not changed: {message}',
     'close.historyCount.one': '{count} change',
     'close.historyCount.other': '{count} changes',
+    'close.status.title': 'Are the right periods closed?',
+    'close.status.both': 'In force: {inForce}. Saved in settings: {setting}.',
+    'close.status.closed': 'closed through {date}',
+    'close.status.open': 'no periods closed',
+    'close.status.help':
+      'If the status in force is correct, give a reason and confirm it. Otherwise, use the controls to close or reopen the books.',
+    'close.status.ask': 'Confirm current status…',
+    'close.confirmed.askClosed': 'Should the books stay closed through {date}?',
+    'close.confirmed.askOpen': 'Should all periods stay open?',
+    'close.confirmed.what':
+      'Pacioli will save the status in force to settings. This won’t change what you can post or cancel. The notice will disappear. The history will show who confirmed and why.',
+    'close.confirmed.send': 'Yes, confirm',
+    'close.confirmed.closed': 'Confirmed: books closed through {date}.',
+    'close.confirmed.open': 'Confirmed: all periods open.',
+    'close.confirmed.refused':
+      'The status changed or there’s nothing left to confirm. Nothing was saved. Refresh the page and check again.',
     'close.history.title': 'Closing and reopening, the audit history',
     'close.history.empty': 'The books have never been closed.',
     'close.history.change': 'Change',

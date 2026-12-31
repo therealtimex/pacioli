@@ -8,6 +8,7 @@ import { calendarDateString } from 'models/posting/postingContent';
 import test from 'tape';
 import { pinClock } from 'tests/pinClock';
 import { handleApprovalsRequest } from '../approverHttp';
+import { knexOf } from './dbFailures';
 import { TOKEN, closeAll, make } from './vatCompany287';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -34,13 +35,18 @@ async function company() {
       ...(reopen ? { reopen } : {}),
       reason: 'checked with the accountant',
     });
+  const confirm = (lockDate: string | null, more: Any = {}) =>
+    ask('POST', {
+      ...{ lockDate, approverId: 'An', approverKind: 'human', confirm: true },
+      ...{ reason: 'checked with the accountant', ...more },
+    });
   const lock = async () => (await ask('GET')).payload.periodLock as Any;
   let n = 0;
-  /** An entry of 15 June, approved and posted: what it is refused with. */
-  const june = async () => {
+  /** An entry, approved and posted: what it is refused with. */
+  const entry = async (date: string) => {
     const amount = String(1000 + ++n);
     const { name } = await c.write('create_draft_journal_entry', {
-      date: '2026-06-15',
+      date,
       lines: [
         { account: c.acc('1111'), debit: amount },
         { account: c.acc('711'), credit: amount },
@@ -51,7 +57,8 @@ async function company() {
       (e: Any) => String(e.code)
     );
   };
-  return { ...c, change, lock, june };
+  const june = () => entry('2026-06-15');
+  return { ...c, change, confirm, lock, entry, june };
 }
 /** What the answer says beside what is read again. */
 const both = async (c: Any, r: Any) => {
@@ -160,12 +167,8 @@ test('a change of the period lock that would not count', async (t) => {
   t.end();
 });
 
-test('a file with a lost change from an older version', async (t) => {
-  const c = await company();
-  at(NOW + YEAR);
-  await c.change('2026-05-31');
-  at(NOW);
-  // As v0.4.98 and before stored it: named by the clock alone.
+/** As v0.4.98 and before stored a change with the clock back: it is lost. */
+async function lose(c: Any, before: string | null, after: string | null) {
   const [own] = await c.fyo.db.getAllRaw('AuditRecord', {
     fields: ['*'],
     filters: { source: 'periodLock' },
@@ -173,14 +176,26 @@ test('a file with a lost change from an older version', async (t) => {
   await c.fyo.db.insert('AuditRecord', {
     ...own,
     name: `periodLock@${new Date(NOW).toISOString()}#lock`,
-    before: JSON.stringify({ lockDate: '2026-05-31' }),
-    after: JSON.stringify({ lockDate: '2026-06-30' }),
+    before: JSON.stringify({ lockDate: before }),
+    after: JSON.stringify({ lockDate: after }),
   });
+  await setting(c, after);
+}
+/** The stored setting alone, past the audit log. */
+async function setting(c: Any, value: string | null) {
   const [row] = await c.fyo.db.getAllRaw('SingleValue', {
     fields: ['name'],
     filters: { parent: 'AccountingSettings', fieldname: 'lockDate' },
   });
-  await c.fyo.db.update('SingleValue', { name: row.name, value: '2026-06-30' });
+  await c.fyo.db.update('SingleValue', { name: row.name, value: value ?? '' });
+}
+
+test('a file with a lost change from an older version', async (t) => {
+  const c = await company();
+  at(NOW + YEAR);
+  await c.change('2026-05-31');
+  at(NOW);
+  await lose(c, '2026-05-31', '2026-06-30');
   const month = { fromDate: '2026-06-01', toDate: '2026-06-30' };
   const lost = await c.lock();
   t.deepEqual([lost.lockDate, lost.isUnsure], ['2026-05-31', true], 'said');
@@ -191,6 +206,91 @@ test('a file with a lost change from an older version', async (t) => {
   t.deepEqual(await both(c, again), right('2026-06-30'), 'the next one counts');
   const now = await c.read('get_period_close_check', month);
   t.notOk('unsure' in now.lock, 'and the note goes');
+  t.end();
+});
+
+const MAY = '2026-05-31';
+const JUNE = '2026-06-30';
+/** What posts on either side of both dates: the same before and after. */
+const opens = async (c: Any) => {
+  const out: string[] = [];
+  for (const date of ['2026-05-20', '2026-06-15', '2026-07-02'])
+    out.push(await c.entry(date));
+  return out;
+};
+for (const [what, inForce, said] of [
+  ['a date', MAY, JUNE],
+  ['a date, the setting says none', JUNE, null],
+  ['not closed', null, JUNE],
+] as [string, string | null, string | null][])
+  test(`the lock in force is confirmed: ${what}`, async (t) => {
+    const c = await company();
+    at(NOW + YEAR);
+    await c.change(MAY);
+    if (inForce !== MAY) await c.change(inForce, inForce === null);
+    at(NOW);
+    await lose(c, inForce, said);
+    const was = await c.lock();
+    t.deepEqual(
+      [was.lockDate, was.setting, was.isUnsure],
+      [inForce, said, true],
+      'the two differ'
+    );
+    const before = await opens(c);
+    const same = await c.change(inForce);
+    t.equal(same.payload.changed, false, 'without the word it changes nothing');
+    t.equal((await c.lock()).isUnsure, true, 'as before');
+    const wrong = await c.confirm(said);
+    t.equal(wrong.payload.details?.periodCode, 'PERIOD_CONFIRM_REFUSED');
+    for (const more of [{ reopen: true }, { reason: ' ' }]) {
+      const r = await c.confirm(inForce, more);
+      t.equal(r.payload.success, false, JSON.stringify(more));
+    }
+    t.equal((await c.lock()).history.length, was.history.length, 'none kept');
+
+    const done = await c.confirm(inForce);
+    t.deepEqual(await both(c, done), right(inForce), 'both say the same');
+    const { action, after } = done.payload;
+    t.deepEqual([action, after], ['confirm', inForce]);
+    const { history, lastChange } = await c.lock();
+    t.equal(history.length, was.history.length + 1, 'one record');
+    t.deepEqual(
+      [lastChange.action, lastChange.before, lastChange.after],
+      ['confirm', inForce, inForce],
+      'not called a closing'
+    );
+    t.deepEqual(
+      [lastChange.approverId, lastChange.reason],
+      ['An', 'checked with the accountant'],
+      'who and why'
+    );
+    t.deepEqual(await opens(c), before, 'the same dates are open and closed');
+    const again = await c.confirm(inForce);
+    t.equal(
+      again.payload.details?.periodCode,
+      'PERIOD_CONFIRM_REFUSED',
+      'once'
+    );
+    t.deepEqual(
+      await both(c, await c.change('2026-07-31')),
+      right('2026-07-31')
+    );
+    t.end();
+  });
+
+test('a date that no recorded change set has nothing to confirm', async (t) => {
+  const c = await company();
+  await c.change(MAY);
+  // As a file from before the log: the setting alone. The core deletes none.
+  const knex = await knexOf(c.fyo);
+  await knex('AuditRecord').where({ source: 'periodLock' }).del();
+  const { lockDate, isUnsure, history } = await c.lock();
+  t.deepEqual([lockDate, isUnsure, history.length], [MAY, false, 0]);
+  const month = { fromDate: '2026-06-01', toDate: JUNE };
+  const check = await c.read('get_period_close_check', month);
+  t.notOk('unsure' in check.lock, 'nor does the agent hear of it');
+  const r = await c.confirm(MAY);
+  t.equal(r.payload.details?.periodCode, 'PERIOD_CONFIRM_REFUSED');
   await closeAll();
   t.end();
 });
