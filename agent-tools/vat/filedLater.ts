@@ -1745,7 +1745,10 @@ export const twoWays = (x: Units): Both => ({
   against: above(-x),
 });
 /** By how much a record says more tax than Pacioli's own had, or less. */
-const restOf = (row: FiledRow) => twoWays(filedBeside(row)?.rest ?? ZERO);
+const withoutRates = (rest: Units, byRates: Units): Both => {
+  const its = rest + byRates;
+  return twoWays(byRates !== ZERO && abs(its) <= WHOLE ? ZERO : its);
+};
 
 /**
  * Of the VAT on imports in a filed return, what was booked after a moment: a
@@ -1993,7 +1996,9 @@ interface LeftOut extends Both {
  */
 async function leftOut(
   { first, last, ...one }: FiledReturn,
-  below33311: FiledBelowOf | undefined
+  below33311: FiledBelowOf | undefined,
+  /** Issue 470: in [37], less [38], of later ones, and rightly not on it. */
+  byRates: Units
 ): Promise<LeftOut | null> {
   if (first.number === last.number) return { ...none(), was: ZERO, off: ZERO };
   const its = { ...one, first, last };
@@ -2005,7 +2010,10 @@ async function leftOut(
     if (below?.rule === 'cancelled' || below?.rule === 'unclear') return null;
     // The VAT below 33311 is no typing mistake: it is a line of its own.
     if (below?.rule !== 'ask')
-      return below ? twoWays(below.unexplained) : restOf(row);
+      return withoutRates(
+        below ? below.unexplained : filedBeside(row)?.rest ?? ZERO,
+        row === last ? byRates : ZERO
+      );
     return row === first && now?.rule === 'told'
       ? twoWays(unexplainedBefore(below, now))
       : null;
@@ -2309,7 +2317,7 @@ export async function unsureMonth(
   books: LateBooks,
   below33311: FiledBelowOf | undefined
 ): Promise<Unsure | null> {
-  const left = await leftOut(one, below33311);
+  const left = await leftOut(one, below33311, ratesLeftOut(filed.all, one).net);
   if (!left) return null;
   const records = recordsOf(filed);
   if (resetAfter(await byBooks(records, one.to, { below33311 }), one.to))
@@ -2344,7 +2352,7 @@ export async function isLeftOutUnknown(
   const reset = resetAfter(await byBooks(records, to, { below33311 }), to);
   return reset
     ? !!(await gapAfter(one, records, below33311))
-    : !(await leftOut(one, below33311));
+    : !(await leftOut(one, below33311, ZERO));
 }
 
 /** Issue 427: it is known what a record has of the VAT below 33311. */
@@ -2406,8 +2414,10 @@ async function partOf(
   const { first, last } = one;
   if (noDong) return null;
   const isKept = first.number !== last.number;
-  const e2 = await unexplainedIn(fyo, one, last, books);
-  const e1 = isKept ? await unexplainedIn(fyo, one, first, books) : e2;
+  const on = await unexplainedIn(fyo, one, last, books);
+  const by = withoutRates(on ?? ZERO, ratesLeftOut(filed.all, one).net);
+  const e2 = on === null ? null : by.favour - by.against;
+  const e1 = isKept ? await unexplainedIn(fyo, one, first, books) : on;
   if (!e1 || e2 === null) return null;
   const amount = inTax ?? e2 - own;
   // Never more than the first one had, and the same way: "still has that".
@@ -2631,7 +2641,11 @@ export async function laterOf(
     }
     // And what a supplementary return left out of what was entered for it. Not
     // known: no amount, but the bills are named (unclearBelow.ts).
-    const left = await leftOut(one, books.below33311);
+    const left = await leftOut(
+      one,
+      books.below33311,
+      ratesLeftOut(filed.all, one).net
+    );
     // Whether these changed the return isn't known, so nor which lines of it.
     unsure =
       left &&
@@ -2983,12 +2997,9 @@ export async function filedLater(
 export function ratesHad(all: FiledReturn[], one: FiledReturn) {
   const after = ratesIn(all, one, (x) => x.last.root >= one.last.root);
   const before = ratesIn(all, one, (x) => x.last.root < one.last.root);
-  const had = sum([...before.values()].map((x) => x.net));
-  const off = filedDifference(one.last)?.net ?? ZERO;
-  const isLeftOut =
-    had > ZERO ? off <= WHOLE - had : had < ZERO && off >= -had - WHOLE;
-  if (isLeftOut) return after;
+  const without = ratesLeftOut(all, one).of;
   for (const [of, x] of before) {
+    if (without.has(of)) continue;
     const its = after.get(of) ?? { net: ZERO, on: [] };
     after.set(of, {
       net: its.net + x.net,
@@ -2996,6 +3007,56 @@ export function ratesHad(all: FiledReturn[], one: FiledReturn) {
     });
   }
   return after;
+}
+
+/**
+ * Of what later returns had for changed rates before a period's last return
+ * was recorded, what that one was filed without, as it should be: `net` is more
+ * to pay, `of` the documents, where only these come to it. All of them, or one
+ * or some. Is it another amount, nobody can tell which: as much of it as they
+ * have is still no reason for another return.
+ */
+export function ratesLeftOut(
+  all: FiledReturn[],
+  one: FiledReturn
+): { net: Units; of: Set<string> } {
+  const off = filedDifference(one.last)?.net ?? ZERO;
+  const before = ratesIn(all, one, (x) => x.last.root < one.last.root);
+  const its = [...before].map(([of, x]) => ({ of, vat: x.net }));
+  if (abs(off) < WHOLE || !its.length) return { net: ZERO, of: new Set() };
+  const had = sum(its.map((x) => x.vat));
+  const isIt = (vat: Units) => abs(off + vat) <= WHOLE;
+  const some = someOf(its).filter((x) => x.some.length && isIt(x.vat));
+  const isAll =
+    isIt(had) ||
+    (some.length !== 1 &&
+      (had > ZERO ? off <= WHOLE - had : had < ZERO && off >= -had - WHOLE));
+  const without = isAll ? its : some.length === 1 ? some[0].some : [];
+  // Never more than they have that way, and a rounding is no amount.
+  const most = sum(its.map((x) => (off < ZERO ? above(x.vat) : above(-x.vat))));
+  const net = some.length ? abs(off) : least(abs(off), most);
+  return {
+    net: off < ZERO ? net : -net,
+    of: new Set(without.map((x) => x.of)),
+  };
+}
+
+/** The same by return and line, for the period's own page: where it is. */
+export function ratesElsewhere(
+  all: FiledReturn[],
+  one: FiledReturn
+): LaterHas | undefined {
+  const { net, of } = ratesLeftOut(all, one);
+  const on = [...ratesIn(all, one, (x) => x.last.root < one.last.root)]
+    .filter(([key]) => of.has(key))
+    .flatMap(([, x]) => x.on);
+  // Some of it the other way: no one line has the difference.
+  if (!on.length || on.some((x) => x.net > ZERO !== net > ZERO)) return;
+  const line = lineOf(net > ZERO ? 'against' : 'favour');
+  const by = new Map<string, Units>();
+  for (const x of on) by.set(x.period, (by.get(x.period) ?? ZERO) + x.net);
+  const had = [...by].map(([period, x]) => ({ period, line, amount: abs(x) }));
+  return { had, open: [], isChanged: false };
 }
 
 function ratesIn(

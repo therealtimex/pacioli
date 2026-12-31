@@ -186,6 +186,7 @@ import {
   LateItem,
   inCreditOf,
   laterHasOf,
+  ratesElsewhere,
   ratesHad,
   laterOf,
   ReturnRead,
@@ -4006,7 +4007,7 @@ export const getVatReturnTool: ReadTool & {
                 await namedIn(ownRecord),
                 await belowIn(ownRecord),
                 foreignBooks
-                  ? undefined
+                  ? ratesElsewhere(filed.all, ownRecord)
                   : await laterHasOf(fyo, filed, ownRecord, vatBooks),
                 foreignBooks
                   ? null

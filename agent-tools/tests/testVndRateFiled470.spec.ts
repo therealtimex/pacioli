@@ -450,6 +450,16 @@ test('issue 470: the document is cancelled after the answer: all of its VAT goes
   t.end();
 });
 
+/** What a return's own page says of Pacioli's figures beside the filed ones. */
+const differsOn = (c: Any, period: string) =>
+  at(LATER, async () => {
+    const { issues } = (
+      await invokeAgentTool(c.fyo, 'get_vat_return', { period })
+    ).result as Any;
+    const its = issues.find((i: Any) => i.code === 'FILED_DIFFERS');
+    return String(its?.message ?? '');
+  });
+
 /** September has the 100,000 in [37]; then August is filed again. */
 async function onBoth(t: test.Test, figures: Record<string, number>) {
   const its = await answered(t);
@@ -508,11 +518,108 @@ test('issue 470: in [37] of a later return, and then in a supplementary one as w
 });
 
 test('issue 470: a supplementary return filed without what [37] has: nothing to say', async (t) => {
-  const { says } = await onBoth(t, { '40': 1.5, '43': 0 });
-  t.deepEqual((await says('2026-08')).changed, [], 'on its own page');
-  t.deepEqual((await says()).periods, [], 'and on later ones');
+  const { c, ok, says } = await onBoth(t, { '40': 1.5, '43': 0 });
+  for (const page of ['2026-08', '2026-10']) {
+    const { changed, periods, late } = await says(page);
+    // Before: "the return was too low ... a supplementary return ... with
+    // interest", for what [37] of September had already.
+    t.deepEqual([changed, periods, late], [[], [], undefined], page);
+  }
+  const differs = () => differsOn(c, '2026-08');
+  const said = await differs();
+  t.match(said, /100000\.00 of it is in \[37\] of the return for 2026-09\./);
+  t.match(said, /Nothing of it is left to correct\./);
+  // September's record is corrected: it had nothing in [37].
+  await at(LATER, async () => {
+    const page = (await vatFiledPage(c.fyo, '2026-09')) as Any;
+    ok(
+      await file(
+        c,
+        '2026-09',
+        { '37': 0, '40': 0, '43': 0 },
+        { kind: 'corrected', record: page.record.record }
+      )
+    );
+  });
+  t.deepEqual((await says('2026-08')).late, [100000, 0], 'now it is missing');
+  t.match(await differs(), /nothing recorded here says why/, 'and nowhere');
   t.end();
 });
+
+test('issue 470: filed without what [37] has, then the sale is cancelled: all that both have', async (t) => {
+  const { c, sale, says } = await onBoth(t, { '40': 1.5, '43': 0 });
+  await at(LATER, async () =>
+    (await c.fyo.doc.getDoc('SalesInvoice', sale)).cancel()
+  );
+  t.deepEqual((await says()).late, [-2600000, 0], '2,500,000 and 100,000');
+  t.end();
+});
+
+test('issue 470: filed without more than [37] has: the rest is named', async (t) => {
+  const { c, says } = await onBoth(t, { '40': 1.45, '43': 0 });
+  t.deepEqual((await says('2026-08')).late, [50000, 0], '150,000 less 100,000');
+  t.match(await differsOn(c, '2026-08'), /100000\.00 of it is in \[37\]/);
+  t.end();
+});
+
+/** A sale and another one: what [37] has of each, and what August is without. */
+for (const [what, sales, without, twice] of [
+  // By dollars of VAT and the new rate: 100,000 and 120,000 đồng.
+  ['the first', [60, 27000], 100000, [1]],
+  ['the second', [60, 27000], 120000, [0]],
+  ['both', [60, 27000], 220000, []],
+  ['neither', [60, 27000], 0, [0, 1]],
+  // Of two that are the same, nobody can tell which: only the amount is known.
+  ['one of two alike', [100, 26000], 100000, [0, 1]],
+] as const)
+  test(`issue 470: two rates in [37], the supplementary return is without ${what}`, async (t) => {
+    const its = await filed(t);
+    const { c, dollars, rate, ok } = its;
+    const [vat, now] = sales;
+    const second = await at(CHANGED, async () => {
+      const name = await dollars(true, '2026-08-07', vat);
+      await rate(true, name, '25000');
+      return name;
+    });
+    const names = [its.sale, second];
+    const again = async (net: number, day: string) => {
+      const page = (await vatFiledPage(c.fyo, '2026-08')) as Any;
+      const more = { kind: 'supplementary', record: page.record.record };
+      const figures = { '40': net / M, '43': 0 };
+      ok(await fileSaid(c, '2026-08', figures, { ...more, filedOn: day }));
+    };
+    const all = 1500000 + vat * 25000;
+    await at(CHANGED, () => again(all, '2026-09-25'));
+    await at(THEN, async () => {
+      await rate(true, its.sale, '26000');
+      await rate(true, second, String(now));
+    });
+    const more = [100000, vat * (now - 25000)];
+    const both = more[0] + more[1];
+    await at(OCTOBER, async () => {
+      const parts = names.map((name, i) => ({
+        ...{ of: `rate/SalesInvoice/${name}`, period: '2026-08' },
+        ...{ way: 'against', vat: String(more[i]) },
+      }));
+      const figures = { '37': both / M, '40': both / M, '43': 0 };
+      ok(await file(c, '2026-09', figures, { answers: { '37': parts } }));
+    });
+    await at(LATER, () => again(all + both - without, '2026-11-02'));
+    const own = await its.says('2026-08', LATER);
+    t.deepEqual(
+      own.changed.map((x: Any) => x[0]).sort(),
+      twice.map((i) => names[i]).sort(),
+      'named as twice'
+    );
+    const after = await its.says('2026-10', LATER);
+    t.deepEqual(
+      [own.late, after.late],
+      [undefined, undefined],
+      'nothing is too low'
+    );
+    t.deepEqual(after.periods, twice.length ? ['2026-08'] : [], 'later pages');
+    t.end();
+  });
 
 for (const [what, net, isTwice] of [
   ['with it as well: deducted twice', 1.46, true],
