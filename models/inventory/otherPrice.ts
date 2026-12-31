@@ -205,35 +205,41 @@ export interface AllLeftAtOtherPrice {
 }
 
 type Read = typeof receivedNotBilled;
+type Kind = 'price' | 'vat';
 /** What it left, and by how many lines, as each is rounded. */
-type LeftBy = (x: ReceiptNotBilled) => { amount: Money; lines: number } | null;
-
-const byPrice: LeftBy = (x) =>
-  x.byPrice && {
-    amount: x.byPrice.amount,
-    lines: x.byPrice.differences.length,
-  };
-const byVat: LeftBy = (x) => x.vatLeft && { amount: x.vatLeft, lines: 1 };
+const leftBy = (
+  x: ReceiptNotBilled
+): { kind: Kind; amount: Money; lines: number } | null =>
+  x.byPrice
+    ? {
+        kind: 'price',
+        amount: x.byPrice.amount,
+        lines: x.byPrice.differences.length,
+      }
+    : x.vatLeft && { kind: 'vat', amount: x.vatLeft, lines: 1 };
 
 /** On `toDate`, the oldest first; not what has been put right since. */
 export const leftAtOtherPrice = (fyo: Fyo, toDate: string, read?: Read) =>
-  leftOver(fyo, toDate, byPrice, byVat, read);
+  leftOver(fyo, toDate, 'price', read);
 
 /** Issue 474: the same for VAT that bills made from an order left. */
 export const vatLeftByOrders = (fyo: Fyo, toDate: string, read?: Read) =>
-  leftOver(fyo, toDate, byVat, byPrice, read);
+  leftOver(fyo, toDate, 'vat', read);
 
+/**
+ * One of the two lists. Entries and stock movements are read over both, as one
+ * can be for a bill on either.
+ */
 async function leftOver(
   fyo: Fyo,
   toDate: string,
-  leftBy: LeftBy,
-  /** The other list's: a stock movement can be for one of those. */
-  otherBy: LeftBy,
+  kind: Kind,
   /** Month end shares its reading of the account. */
   read: Read = receivedNotBilled
 ): Promise<AllLeftAtOtherPrice | null> {
   const then = await read(fyo, toDate);
-  if (!then.account || !then.receipts.some(leftBy)) return null;
+  if (!then.account || !then.receipts.some((x) => leftBy(x)?.kind === kind))
+    return null;
   // An entry of a later day puts it right all the same: not entered twice.
   // From that day's start: the next day's can be stored as this one's, in UTC.
   const [later] = await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
@@ -242,22 +248,30 @@ async function leftOver(
     limit: 1,
   });
   const now = later ? await read(fyo, '9999-12-31') : then;
-  const { named, unnamed } = await stillNamed(fyo, then, now, leftBy);
-  if (!named.length) return null;
-  const smallest = 10 ** -decimalsOf(fyo);
-  const moves = await movesOn(fyo, now, smallest);
-  const beside = moves.length
-    ? (await stillNamed(fyo, then, now, otherBy)).named
-    : [];
-  const { open, off, rest } = await afterMoves(
-    ...([fyo, now, named, beside, moves, smallest] as const)
-  );
-  if (!open.length) return null;
-  if (!unnamed.isZero() && rest && Math.abs(rest.add(unnamed).float) <= off)
-    return null;
+  const { named, unnamed } = await stillNamed(fyo, then, now);
+  const isOwn = (x: LeftAtOtherPrice) => leftBy(x.receipt)!.kind === kind;
+  if (!named.some(isOwn)) return null;
+  const { open, off } = await afterMoves(fyo, now, named);
+  const its = open.filter(isOwn);
+  if (!its.length) return null;
+  if (!unnamed.isZero()) {
+    const [own, other] = [its, open.filter((x) => !isOwn(x))].map((all) =>
+      all.some((x) => x.isUnsure)
+        ? null
+        : all.reduce((a, x) => a + x.amount.float, 0)
+    );
+    const isIt = (x: number) => Math.abs(x + unnamed.float) <= off;
+    // As much as each of the lists leaves: it can't be told which it is for.
+    if (
+      own !== null &&
+      other !== null &&
+      (isIt(own) ? !isIt(other) : own && other && isIt(own + other))
+    )
+      return null;
+  }
   return {
     account: then.account,
-    receipts: open,
+    receipts: its,
     unnamed: unnamed.isZero() ? null : unnamed,
   };
 }
@@ -266,15 +280,14 @@ async function leftOver(
 async function stillNamed(
   fyo: Fyo,
   then: Awaited<ReturnType<Read>>,
-  now: Awaited<ReturnType<Read>>,
-  leftBy: LeftBy
+  now: Awaited<ReturnType<Read>>
 ): Promise<{ named: LeftAtOtherPrice[]; unnamed: Money }> {
   const wrong = then.receipts.filter(leftBy);
   const isPutRight = (x: ReceiptNotBilled) => {
     const its = now.receipts.filter((y) =>
       y.receipts.some((name) => x.receipts.includes(name))
     );
-    return !its.some(leftBy);
+    return !its.some((y) => leftBy(y)?.kind === leftBy(x)!.kind);
   };
   const zero = fyo.pesa(0);
   const entries = now.unattributed.filter(
@@ -339,24 +352,19 @@ async function stillNamed(
 }
 
 /**
- * What stock movements on the account leave of these. `rest`: of all of them,
- * null where that can't be told; `off`: what it can be off.
+ * What stock movements on the account leave of these. `off`: what the amounts
+ * can be off.
  */
 async function afterMoves(
   fyo: Fyo,
-  now: Awaited<ReturnType<typeof receivedNotBilled>>,
-  named: LeftAtOtherPrice[],
-  /** Of the other list: judged with these, not answered. */
-  beside: LeftAtOtherPrice[],
-  moves: Moved[],
-  smallest: number
-): Promise<{ open: LeftAtOtherPrice[]; rest: Money | null; off: number }> {
-  const sum = (all: LeftAtOtherPrice[]) =>
-    all.reduce((a, x) => a.add(x.amount), fyo.pesa(0));
-  if (!moves.length) return { open: named, rest: sum(named), off: LEAST };
-  const all = [...named, ...beside];
+  now: Awaited<ReturnType<Read>>,
+  named: LeftAtOtherPrice[]
+): Promise<{ open: LeftAtOtherPrice[]; off: number }> {
+  const smallest = 10 ** -decimalsOf(fyo);
+  const moves = await movesOn(fyo, now, smallest);
+  if (!moves.length) return { open: named, off: LEAST };
   const isIts = (y: ReceiptNotBilled) =>
-    all.some((x) => x.receipt.receipts.some((r) => y.receipts.includes(r)));
+    named.some((x) => x.receipt.receipts.some((r) => y.receipts.includes(r)));
   const others = now.receipts.filter((y) => !isIts(y) && !y.open.isZero());
   const itemsOf = async (its: ReceiptNotBilled[]) => {
     const out = new Set<string>();
@@ -370,7 +378,7 @@ async function afterMoves(
   };
   const itemsOfOthers = await itemsOf(others);
   const them: Named[] = [];
-  for (const x of all) {
+  for (const x of named) {
     const byItem = new Map<string, number>();
     for (const d of x.receipt.byPrice?.differences ?? [])
       byItem.set(d.item, (byItem.get(d.item) ?? 0) - d.difference.float);
@@ -393,7 +401,7 @@ async function afterMoves(
   });
   const used = moves.filter((m) => open.some((x) => x.moves.includes(m.name)));
   const off = used.reduce((a, m) => a + m.off, 0) + LEAST;
-  return { open, rest: open.some((x) => x.isUnsure) ? null : sum(open), off };
+  return { open, off };
 }
 
 const LEAST = 1e-6;

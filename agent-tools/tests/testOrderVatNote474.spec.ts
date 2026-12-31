@@ -291,6 +291,22 @@ async function moved() {
       await h.post('StockMovement', doc.name);
     }
   };
+  /** Cost of goods sold against 3389. */
+  const entry = async (sum: number, remark: string) => {
+    const doc = h.fyo.doc.getNewDoc('JournalEntry', {
+      ...{ date: day('2026-08-26'), entryType: 'Journal Entry' },
+      userRemark: remark,
+    });
+    const [debit, credit, none] = [sum, sum, 0].map((x) => h.fyo.pesa(x));
+    await doc.append('accounts', {
+      ...{ account: h.acc('632'), debit, credit: none },
+    });
+    await doc.append('accounts', {
+      ...{ account: h.acc('3389'), debit: none, credit },
+    });
+    await doc.sync();
+    await h.post('JournalEntry', doc.name);
+  };
   const list = async (of: typeof vatLeftByOrders) =>
     Object.fromEntries(
       ((await of(h.fyo, '2026-08-31'))?.receipts ?? []).map((x) => [
@@ -324,7 +340,7 @@ async function moved() {
   };
   return {
     ...h,
-    ...{ move, words, withVat, atPrice },
+    ...{ move, entry, words, withVat, atPrice },
     vat: () => list(vatLeftByOrders),
     prices: () => list(leftAtOtherPrice),
   };
@@ -341,6 +357,8 @@ test('stock movements put the VAT into the goods: silent', async (t) => {
     (await h.words())!.receipts[0].words.en,
     /^PREC.* 20,000 .* is left .* after SMOV/
   );
+  t.match((await h.words())!.receipts[0].words.en, /don’t have the bill canc/);
+  isWhole(t, (await h.words())!.receipts[0]);
   await h.move(item, 20000);
   t.equal(await h.open(), 0, 'nothing stays');
   t.deepEqual(await h.vat(), {}, 'put right: silent');
@@ -364,9 +382,12 @@ test('stock movements that can be for either of two: no amount', async (t) => {
   for (const x of left.receipts) {
     t.equal(x.amount, null);
     t.match(x.words.en, /Look at them with your accountant/);
+    t.notOk(/A part has been/.test(x.words.en), 'not claimed');
     isWhole(t, x);
   }
   isWhole(t, { words: left.summary });
+  t.match(left.todo.en, /Then don’t have the bill cancelled/);
+  isWhole(t, { words: left.todo });
   await closeAll();
   t.end();
 });
@@ -385,6 +406,54 @@ test('stock movements for one of two lists silence neither', async (t) => {
   await h.move(item, 60000, 12);
   t.equal(await h.open(), 0, 'both are put right');
   t.deepEqual([await h.vat(), await h.prices()], [{}, {}], 'both silent');
+  await closeAll();
+  t.end();
+});
+
+test('a part put right by an entry: don’t cancel the bill', async (t) => {
+  const h = await moved();
+  const receipt = await h.withVat(await h.item());
+  t.notOk(/don’t have the bill/.test((await h.words())!.todo.en), 'not before');
+  t.notOk(/A part/.test((await h.words())!.receipts[0].words.en), 'nor there');
+  await h.entry(40000, `VAT ${receipt}`);
+  t.deepEqual(await h.vat(), { [receipt]: -20000 });
+  const [left] = (await h.words())!.receipts;
+  t.match(left.words.en, /after JV.* A part .* don’t have the bill cancelled/);
+  isWhole(t, left);
+  await closeAll();
+  t.end();
+});
+
+test('an entry for a bill on one of the lists, or on both', async (t) => {
+  const both = async (units: number) => {
+    const h = await moved();
+    const item = await h.item();
+    const [vat, price] = [await h.withVat(item), await h.atPrice(item, units)];
+    return { ...h, seen: [vat, price] };
+  };
+  const listed = async (h: Any) => [await h.vat(), await h.prices()];
+  const same = await both(6);
+  const [vat, price] = same.seen;
+  await same.entry(60000, 'no number');
+  t.deepEqual(
+    await listed(same),
+    [{ [vat]: -60000 }, { [price]: -60000 }],
+    'it can be for either: both stay'
+  );
+  t.match((await same.words())!.todo.en, /Entries without such a number/);
+  t.match((await same.words())!.todo.en, /Then don’t have the bill cancelled/);
+  await same.entry(60000, 'no number');
+  t.equal(await same.open(), 0);
+  t.deepEqual(await listed(same), [{}, {}], 'as much as both leave');
+
+  const other = await both(5);
+  await other.entry(50000, 'no number');
+  t.deepEqual(await listed(other), [{ [other.seen[0]]: -60000 }, {}]);
+
+  const named = await both(6);
+  await named.entry(120000, named.seen.join(' '));
+  t.equal(await named.open(), 0);
+  t.deepEqual(await listed(named), [{}, {}], 'one entry that names both');
   await closeAll();
   t.end();
 });
