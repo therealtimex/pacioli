@@ -347,7 +347,12 @@ export type OtherPrice =
     schemaName?: string;
     name?: string;
   };
-/** Issue 460: Month end's list. */
+/** Issue 474: a bill of the same order has the goods; in a batch, with its document. */
+export type OrderVat = import('../../../agent-tools/viewTypes').OrderVatView & {
+  schemaName?: string;
+  name?: string;
+};
+/** Issues 460 and 474: Month end's lists. */
 export type OtherPricesLeft =
   import('../../../agent-tools/viewTypes').OtherPricesLeft;
 
@@ -1132,6 +1137,7 @@ export interface Batch extends RulesView {
   keptVats?: KeptVat[];
   freeGoodsOf?: FreeGoods[];
   otherPrices?: OtherPrice[];
+  orderVats?: OrderVat[];
   /** Issue 298: VAT on foreign contractors' bills; display only. */
   contractorVats?: ContractorVat[];
   /** Issue 293: bills its payments pay in cash (not signed). */
@@ -1760,11 +1766,12 @@ export interface VatInCost {
 }
 
 /** Lines without tax whose item has one now (agent-tools/itemTaxNow.ts). */
-export type ItemTaxNow = import('../../../agent-tools/viewTypes').ItemTaxNowView & {
-  /** In a batch: which document it is about. */
-  schemaName?: string;
-  name?: string;
-};
+export type ItemTaxNow =
+  import('../../../agent-tools/viewTypes').ItemTaxNowView & {
+    /** In a batch: which document it is about. */
+    schemaName?: string;
+    name?: string;
+  };
 
 /** Issue 462: the server's VatNotDeclaredNote (agent-tools/fuelVat.ts). */
 export interface VatNotDeclared {
@@ -1964,6 +1971,7 @@ export interface Approval extends RulesView {
   keptVat?: KeptVat;
   freeGoods?: FreeGoods;
   otherPrice?: OtherPrice;
+  orderVat?: OrderVat;
   /** Issue 298: VAT on a foreign contractor's bill; display only. */
   contractorVat?: ContractorVat;
   billedAgain?: BilledAgain;

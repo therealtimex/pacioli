@@ -100,6 +100,7 @@ import { creditedField } from '../creditedBeforeSent';
 import { alsoInvoiced } from '../looseInvoices';
 import { dayOf } from '../salesAcrossPeriods';
 import type { Row } from '../salesAcrossPeriods';
+import { orderVatField } from '../orderVatNote';
 import { vatInCostField } from '../vatInCost';
 import type { OverruledView } from '../viewTypes';
 import { vatOnDirectSaleField } from '../vatOnDirectSale';
@@ -1060,6 +1061,10 @@ async function madeResult(
           ...(await creditedField(
             await loadDoc(fyo, made.schemaName, made.name, 'order')
           )),
+          // Issue 474: a bill of the same order has these goods.
+          ...(await orderVatField(
+            await loadDoc(fyo, made.schemaName, made.name, 'order')
+          )),
         }
       : {
           ...(await deliveredOnSaid(
@@ -1333,7 +1338,7 @@ export const draftShipmentFromOrderTool = fromOrderTool(
 
 export const draftReceiptFromOrderTool = fromOrderTool(
   'draft_receipt_from_order',
-  "#47: draft the purchase receipt for a confirmed purchase order: what is left to receive on every line, or the lines and quantities given, at a location. Linked to the order; approved and posted as usual. Refused as draft_invoice_from_order is. #61: from an order in another currency it takes exchangeRate, the rate of the day (required; never the order's own), and its lines are the order's rates at it, in the company currency.",
+  "#47: draft the purchase receipt for a confirmed purchase order: what is left to receive on every line, or the lines and quantities given, at a location. Linked to the order; approved and posted as usual. `orderVat` (issue 474) when a bill of the same order has these goods and its VAT is part of their cost: do as its `next` says before request_approval. Refused as draft_invoice_from_order is. #61: from an order in another currency it takes exchangeRate, the rate of the day (required; never the order's own), and its lines are the order's rates at it, in the company currency.",
   [PURCHASE_ORDER],
   (fyo, a, ref) =>
     draftStockTransferFromOrder(fyo, {

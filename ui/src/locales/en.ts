@@ -14195,6 +14195,9 @@ export default language({
     'otherPrice.each': 'For each of these bills:',
     'otherPrice.show': 'Show the goods receipts',
     'otherPrice.more': 'And {count} more.',
+    'orderVat.title': 'A bill of the same order already has these goods',
+    'orderVat.above': 'Read what to do before you approve: {receipts}.',
+    'orderVat.each': 'For each of these goods receipts:',
     'freeGoods.title': 'Free goods that aren’t on the bill',
     'freeGoods.left':
       'Bills without the goods that came free: {count}. It stops nothing here.',

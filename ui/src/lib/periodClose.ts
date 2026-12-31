@@ -233,6 +233,8 @@ export interface PeriodCloseCheck {
   freeGoods?: { count: number; bills: FreeGoods[] };
   /** Issue 460: goods billed at another price; a reminder. */
   otherPrices?: OtherPricesLeft;
+  /** Issue 474: VAT that bills made from an order left; the same. */
+  orderVatLeft?: OtherPricesLeft;
   /** Issue 440: what can stay on the cost of goods sold; a reminder. */
   restStays?: RestStaysView;
   /** Issue 443: goods returns that left a wrong stock value; the same. */
@@ -395,6 +397,7 @@ export function readFirst(c: PeriodCloseCheck): boolean {
     !!c.openAfterBills?.count ||
     !!c.freeGoods?.count ||
     !!c.otherPrices?.count ||
+    !!c.orderVatLeft?.count ||
     !!c.restStays ||
     !!c.worthOutside ||
     !!c.returnsWrongWay ||

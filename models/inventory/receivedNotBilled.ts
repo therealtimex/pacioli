@@ -101,6 +101,14 @@ export interface ReceiptNotBilled {
    */
   byPrice: { amount: Money; differences: ReceiptPriceDifference[] } | null;
   /**
+   * Issue 474: the VAT, below 0, that a bill made from the purchase order left
+   * here in a company that can't deduct it, as its goods receipt was made from
+   * the order too; without what is still to be billed or to come. Null when
+   * there is none, with another price (`byPrice` has the VAT in it then), and
+   * for a bill with a discount or in another currency.
+   */
+  vatLeft: Money | null;
+  /**
    * Issue 221: linked invoices posted before their discount before tax was
    * taken off stock and the cost of goods sold, whose discount is still
    * here: draft_receipt_discount_correction clears it.
@@ -654,6 +662,7 @@ async function putCorrections(
         open: zero,
         priceDifferences: [],
         byPrice: null,
+        vatLeft: null,
         correctedBy: all.map((k) => {
           const [referenceType, referenceName] = k.split('\u0000');
           return { referenceType, referenceName };
@@ -678,6 +687,8 @@ interface Lines {
     billed: BilledLine[];
     forPrice: NoteLine[];
   };
+  /** VAT in their cost, and nothing else but the price of the goods. */
+  isOnlyVatInCost: (invoices: string[]) => boolean;
 }
 
 interface DocumentsOf {
@@ -813,10 +824,26 @@ export async function linesFor(
   });
   const of = <T>(lines: Map<string, T[]>, names: string[]) =>
     names.flatMap((name) => lines.get(name) ?? []);
+  const discounted = new Set(
+    billLines
+      .filter((l) => hasAny(l, ['itemDiscountAmount', 'itemDiscountPercent']))
+      .map((l) => String(l.parent))
+  );
   return {
     fyo,
     came,
     billed,
+    isOnlyVatInCost: (names) =>
+      names.some((name) => heads.get(name)?.vatPostedTo === 'Cost') &&
+      names.every((name) => {
+        const head = heads.get(name);
+        return (
+          !!head &&
+          (Number(head.exchangeRate ?? 1) || 1) === 1 &&
+          !hasAny(head, ['discountAmount', 'discountPercent']) &&
+          !discounted.has(name)
+        );
+      }),
     goodsOf: (its) => {
       const all = of(came, its.receipts);
       const left = afterReturns(all, of(came, its.returns));
@@ -851,15 +878,16 @@ export const billedLine = (
 
 /** Units billed at another price than they came at, by item. */
 function differences(
-  { fyo, goodsOf }: Lines,
+  { fyo, goodsOf, isOnlyVatInCost }: Lines,
   its: DocumentsOf & {
     /** Those of `receipts` dated by the date: the rest is still to come. */
     inBy: string[];
     open: Money;
     orders: OfOrders | null;
   }
-): Pick<ReceiptNotBilled, 'priceDifferences' | 'byPrice'> {
-  if (!its.invoices.length) return { priceDifferences: [], byPrice: null };
+): Pick<ReceiptNotBilled, 'priceDifferences' | 'byPrice' | 'vatLeft'> {
+  const none = { byPrice: null, vatLeft: null };
+  if (!its.invoices.length) return { priceDifferences: [], ...none };
   const { all, came: left, ...after } = goodsOf(its);
   // All went back: against what came, as a bill for it has a price too.
   const goods = all.filter((l) => !left.some((x) => x.item === l.item));
@@ -893,12 +921,11 @@ function differences(
       isUnsure(x.item, inBy.came, notBilled, receipts, orders)
     )
   )
-    return { priceDifferences, byPrice: null };
+    return { priceDifferences, ...none };
   const decimals = decimalsOf(fyo);
   const other = wrong(now.differences, inBy.forPrice).filter(
     (x) => !isRounding(x, decimals)
   );
-  if (!other.length) return { priceDifferences, byPrice: null };
   const worth = (
     lines: Pick<BilledLine, 'rate' | 'quantity' | 'withVat' | 'own'>[]
   ) =>
@@ -907,5 +934,17 @@ function differences(
       fyo.pesa(0)
     );
   const amount = its.open.sub(worth(notBilled)).add(worth(notCome));
-  return { priceDifferences, byPrice: { amount, differences: other } };
+  if (other.length)
+    return {
+      ...{ priceDifferences, vatLeft: null },
+      byPrice: { amount, differences: other },
+    };
+  // A line's VAT is rounded, so each can be off by the smallest amount.
+  const least = (inBy.billed.length + 1) * 10 ** -decimals;
+  const isLeft =
+    !!orders &&
+    !now.differences.length &&
+    isOnlyVatInCost([...its.invoices, ...its.notes]) &&
+    amount.float < -least;
+  return { priceDifferences, byPrice: null, vatLeft: isLeft ? amount : null };
 }

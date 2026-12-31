@@ -14824,6 +14824,9 @@ export default language({
     'otherPrice.each': 'Dla każdej z tych faktur:',
     'otherPrice.show': 'Pokaż przyjęcia',
     'otherPrice.more': 'I jeszcze {count}.',
+    'orderVat.title': 'Faktura z tego samego zamówienia ma już ten towar',
+    'orderVat.above': 'Przeczytaj, co zrobić, zanim zatwierdzisz: {receipts}.',
+    'orderVat.each': 'Dla każdego z tych przyjęć:',
     'freeGoods.title': 'Towar gratis, którego nie ma na fakturze',
     'freeGoods.left':
       'Faktury bez towaru, który przyszedł gratis: {count}. Niczego tu nie blokuje.',

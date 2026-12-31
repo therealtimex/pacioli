@@ -91,7 +91,7 @@ const COUNT: Record<'one' | 'more', HouseholdWords> = {
   },
 };
 /** After it, unless it is 0. */
-const SUM: Record<'one' | 'more', HouseholdWords> = {
+export const SUM: Record<'one' | 'more', HouseholdWords> = {
   one: { en: ': {amount}', vi: ': {amount}', pl: ', {amount}' },
   more: {
     en: ': {amount} in all',
@@ -104,12 +104,12 @@ const LEFT: HouseholdWords = {
   vi: '{item}: {units} nhập với giá {came}, trên hóa đơn là {billed} ({bill}).',
   pl: '{item}: {units} przyjęto po {came}, a zafakturowano po {billed} ({bill}).',
 };
-const OPEN: HouseholdWords = {
+export const OPEN: HouseholdWords = {
   en: '{amount} is left on the account “{account}”.',
   vi: '{amount} còn treo ở tài khoản “{account}”.',
   pl: 'Na koncie „{account}” zostało {amount}.',
 };
-const OPEN_AFTER: HouseholdWords = {
+export const OPEN_AFTER: HouseholdWords = {
   en: '{amount} is left on the account “{account}” after {entries}.',
   vi: 'Sau {entries}, {amount} còn treo ở tài khoản “{account}”.',
   pl: 'Po {entries} na koncie „{account}” zostało {amount}.',
@@ -132,7 +132,7 @@ const WITH_VAT: Record<'open' | 'after', HouseholdWords> = {
   },
 };
 /** Instead of any of them. */
-const MOVED: HouseholdWords = {
+export const MOVED: HouseholdWords = {
   en: 'Stock movements of these goods are on the account “{account}” too: {entries}. They may have put it right already, in full or in part. Look at them with your accountant before you correct anything.',
   vi: 'Trên tài khoản “{account}” cũng có phiếu kho của các mặt hàng này: {entries}. Có thể các phiếu đó đã điều chỉnh rồi, toàn bộ hoặc một phần. Hãy cùng kế toán xem lại trước khi điều chỉnh gì thêm.',
   pl: 'Na koncie „{account}” są też dokumenty magazynowe tych towarów: {entries}. Mogły już to poprawić, w całości lub w części. Sprawdź je z księgowym, zanim cokolwiek poprawisz.',
@@ -148,8 +148,8 @@ const TODO: HouseholdWords = {
   vi: 'Hãy so sánh từng hóa đơn với hóa đơn của nhà cung cấp và cho kế toán xem danh sách này{close}. Hóa đơn đã nhập đúng? Khi đó giá trị hàng tồn kho hoặc giá vốn của hàng đã bán bị sai. Hóa đơn đã nhập sai? Khi đó số tiền bạn nợ và thuế GTGT bị sai. Bút toán điều chỉnh phải ghi số phiếu nhập kho hoặc số hóa đơn trong phần diễn giải: khi đó phần khóa sổ cuối tháng sẽ không nhắc lại nữa.',
   pl: 'Porównaj każdą fakturę z fakturą dostawcy i pokaż tę listę księgowemu{close}. Faktura jest poprawna? Wtedy błędna jest wartość zapasów lub koszt sprzedanych towarów. Faktura jest błędna? Wtedy błędna jest kwota do zapłaty, a z nią VAT. Zapis, który to poprawia, musi mieć w opisie numer przyjęcia lub faktury: wtedy zamknięcie miesiąca przestanie o tym przypominać.',
 };
-const NONE: HouseholdWords = { en: '', vi: '', pl: '' };
-const CLOSE: HouseholdWords = {
+export const NONE: HouseholdWords = { en: '', vi: '', pl: '' };
+export const CLOSE: HouseholdWords = {
   en: ' before you close the year',
   vi: ' trước khi khóa sổ năm',
   pl: ' przed zamknięciem roku',
@@ -160,12 +160,12 @@ const UNNAMED: HouseholdWords = {
   pl: 'Zapisy bez takiego numeru mają na tym koncie {amount}. Czy któryś dotyczył tych przyjęć? Wtedy część jest już poprawiona: księgowy odejmuje ją przed kolejnym zapisem.',
 };
 
-const inLines = (all: HouseholdWords[]): HouseholdWords => ({
+export const inLines = (all: HouseholdWords[]): HouseholdWords => ({
   en: all.map((w) => w.en).join('\n'),
   vi: all.map((w) => w.vi).join('\n'),
   pl: all.map((w) => w.pl).join('\n'),
 });
-const abs = (m: Money) => (m.isNegative() ? m.neg() : m);
+export const abs = (m: Money) => (m.isNegative() ? m.neg() : m);
 
 /**
  * `batch`: the documents that it posts before this one. The last paragraph is
@@ -258,11 +258,8 @@ export async function otherPricesLeft(
       filters: { name: ['in', x.receipt.invoices] },
     })) as { name: string; currency?: string; vatPostedTo?: string }[])
       bills.set(b.name, b);
-  const sum = its.reduce((a, x) => a.add(abs(x.amount)), fyo.pesa(0));
   const isInCost = (x: LeftAtOtherPrice) =>
     x.receipt.invoices.some((name) => bills.get(name)?.vatPostedTo === 'Cost');
-  const after = (x: LeftAtOtherPrice) => [...x.entries, ...x.moves];
-  const isUnsure = its.some((x) => x.isUnsure);
   const leftWords = (x: LeftAtOtherPrice) => {
     if (x.isUnsure) return MOVED;
     if (x.amount.isZero() && !after(x).length) return LEFT_EVEN;
@@ -277,26 +274,77 @@ export async function otherPricesLeft(
         .filter((c): c is string => !!c && c !== own)
     ),
   ];
-  const many = its.length === 1 ? 'one' : 'more';
-  return {
-    count: its.length,
-    account,
-    amount: isUnsure ? null : moneyToString(sum),
-    isYearEnd: options.isYearEnd,
-    summary: fillReturnWords(COUNT[many], {
-      count: String(its.length),
-      amount:
-        isUnsure || sum.isZero()
-          ? NONE
-          : fillReturnWords(SUM[many], { amount: amountIn(fyo, sum) }),
-    }),
+  return leftList(fyo, {
+    ...{ its, listed, account, isYearEnd: options.isYearEnd },
+    summary: (many, sum) =>
+      fillReturnWords(COUNT[many], {
+        count: String(its.length),
+        amount:
+          !sum || sum.isZero()
+            ? NONE
+            : fillReturnWords(SUM[many], { amount: amountIn(fyo, sum) }),
+      }),
     todo: joinWords([
       fillReturnWords(TODO, { close: options.isYearEnd ? CLOSE : NONE }),
-      ...(unnamed
-        ? [fillReturnWords(UNNAMED, { amount: amountIn(fyo, abs(unnamed)) })]
-        : []),
+      ...unnamedWords(fyo, unnamed),
     ]),
-    receipts: listed.map((x) => ({
+    words: (x) => [
+      ...x.receipt.byPrice!.differences.map((d) =>
+        fillReturnWords(LEFT, {
+          item: d.item,
+          units: quantityText(d.quantity),
+          came: amountIn(fyo, d.receiptRate),
+          billed: amountIn(fyo, d.invoiceRate),
+          bill: d.invoice,
+        })
+      ),
+      fillReturnWords(leftWords(x), {
+        amount: amountIn(fyo, abs(x.amount)),
+        account,
+        entries: (x.isUnsure ? x.moves : after(x)).join(', '),
+      }),
+      ...currenciesOf(x).map((currency) =>
+        fillReturnWords(FOREIGN, { currency })
+      ),
+    ],
+  });
+}
+
+/** What put a part of it right. */
+export const after = (x: LeftAtOtherPrice) => [...x.entries, ...x.moves];
+
+/** What entries that name none of them have on the account, if any. */
+export const unnamedWords = (fyo: Fyo, unnamed: Money | null) =>
+  unnamed
+    ? [fillReturnWords(UNNAMED, { amount: amountIn(fyo, abs(unnamed)) })]
+    : [];
+
+/** One of Month end's lists of goods receipts, as the page shows it. */
+export function leftList(
+  fyo: Fyo,
+  of: {
+    its: LeftAtOtherPrice[];
+    listed: LeftAtOtherPrice[];
+    account: string;
+    isYearEnd: boolean;
+    /** `sum`: null when it can't be told of one of them. */
+    summary: (many: 'one' | 'more', sum: Money | null) => HouseholdWords;
+    todo: HouseholdWords;
+    /** After the goods receipts and the supplier. */
+    words: (x: LeftAtOtherPrice) => HouseholdWords[];
+  }
+): OtherPricesLeft {
+  const sum = of.its.some((x) => x.isUnsure)
+    ? null
+    : of.its.reduce((a, x) => a.add(abs(x.amount)), fyo.pesa(0));
+  return {
+    count: of.its.length,
+    account: of.account,
+    amount: sum && moneyToString(sum),
+    isYearEnd: of.isYearEnd,
+    summary: of.summary(of.its.length === 1 ? 'one' : 'more', sum),
+    todo: of.todo,
+    receipts: of.listed.map((x) => ({
       receipt: x.receipt.receipt,
       receipts: x.receipt.receipts,
       invoices: x.receipt.invoices,
@@ -330,23 +378,7 @@ export async function otherPricesLeft(
           },
           { names: x.receipt.receipts.join(', '), party: x.receipt.party }
         ),
-        ...x.receipt.byPrice!.differences.map((d) =>
-          fillReturnWords(LEFT, {
-            item: d.item,
-            units: quantityText(d.quantity),
-            came: amountIn(fyo, d.receiptRate),
-            billed: amountIn(fyo, d.invoiceRate),
-            bill: d.invoice,
-          })
-        ),
-        fillReturnWords(leftWords(x), {
-          amount: amountIn(fyo, abs(x.amount)),
-          account,
-          entries: (x.isUnsure ? x.moves : after(x)).join(', '),
-        }),
-        ...currenciesOf(x).map((currency) =>
-          fillReturnWords(FOREIGN, { currency })
-        ),
+        ...of.words(x),
       ]),
     })),
   };

@@ -1530,6 +1530,11 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
             v-if="batch.otherPrices?.length"
             :notes="batch.otherPrices"
           />
+          <!-- Issue 474: a bill of the same order has these goods. -->
+          <OtherPriceNotice
+            v-if="batch.orderVats?.length"
+            :order-vats="batch.orderVats"
+          />
           <!-- Issue 298: VAT on a foreign contractor's bill. -->
           <ContractorVatNotice
             v-if="batch.contractorVats?.length"
@@ -2476,6 +2481,21 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
                 )
               "
               target="other-price-heading"
+            />
+            <NoticeAbove
+              v-if="
+                !batch.decision &&
+                !reader &&
+                !superseded &&
+                batch.orderVats?.length
+              "
+              :title="t('orderVat.title')"
+              :text="
+                t('orderVat.above', {
+                  receipts: batch.orderVats.map((x) => x.name ?? '').join(', '),
+                })
+              "
+              target="order-vat-heading"
             />
             <NoticeAbove
               v-if="

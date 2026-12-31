@@ -1,0 +1,414 @@
+/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return */
+/**
+ * Issue 474: what is said of a goods receipt made from an order whose bill was
+ * made from it too, in a household, whose VAT is part of the cost. Each advice
+ * is followed to its end with the tools it names: nothing stays on 3389.
+ * Made up; the amounts are đồng.
+ */
+import { leftAtOtherPrice, vatLeftByOrders } from 'models/inventory/otherPrice';
+import test from 'tape';
+import { decideApproval } from '../approvals';
+import { orderVatLeft } from '../orderVatNote';
+import { approvalsPostingGate } from '../postingGate';
+import { Any, closeAll, TOKEN } from './vatCompany287';
+import { day, goods, VAT } from './vatGoods287';
+
+const PI = 'PurchaseInvoice';
+const PR = 'PurchaseReceipt';
+
+async function company() {
+  const c = (await goods(
+    'MovingAverage',
+    'household' as Any,
+    approvalsPostingGate
+  )) as Any;
+  const { write, read } = c;
+  /** As an agent does it, with the owner's approval. */
+  const post = async (schemaName: string, name: string, action = 'submit') => {
+    const { approval } = await write('request_approval', {
+      ...{ schemaName, name, action },
+    });
+    await decideApproval(
+      c.fyo,
+      approval.id,
+      {
+        ...{ decision: 'approve', approverId: 'Chủ', approverKind: 'human' },
+        reason: 'ok',
+      },
+      TOKEN
+    );
+    await write(action === 'cancel' ? 'cancel_document' : 'submit_document', {
+      ...{ schemaName, name },
+    });
+  };
+  let n = 0;
+  const date = () => `2026-08-${String(++n + 1).padStart(2, '0')}`;
+  /** Of these items; the last can be a supplier in dollars. */
+  const order = async (...its: Any[]) => {
+    const items = its.filter((x) => typeof x !== 'string');
+    const [party = 'NCC'] = its.filter((x) => typeof x === 'string');
+    const { name } = await write('create_draft_purchase_order', {
+      ...{ party, date: '2026-08-01' },
+      ...(party === 'NCC' ? {} : { exchangeRate: '25000' }),
+      items: items.map((l) => ({
+        ...{ quantity: 6, rate: '100000', tax: VAT },
+        ...l,
+      })),
+    });
+    await write('confirm_order', { order: name });
+    const { lines } = (await read('get_order', { order: name })).order;
+    return { name, lines: lines.map((l: Any) => l.orderItem) as string[] };
+  };
+  /** By line of the order; then more of the tool's input. */
+  const from = (tool: string, o: Any, its: Any[], more: Any = {}) =>
+    write(tool, {
+      ...{ order: o.name, date: date(), ...more },
+      ...its.find((x) => typeof x === 'object'),
+      lines: its.flatMap((quantity, i) =>
+        quantity && typeof quantity === 'number'
+          ? [{ orderItem: o.lines[i], quantity }]
+          : []
+      ),
+    });
+  const drafted = (o: Any, ...its: Any[]) =>
+    from('draft_receipt_from_order', o, its, { location: c.location });
+  const billed = async (o: Any, ...its: Any[]) =>
+    (await from('draft_invoice_from_order', o, its)).draft.name as string;
+  const bill = async (o: Any, ...its: Any[]) => {
+    const name = await billed(o, ...its);
+    await post(PI, name);
+    return name;
+  };
+  const receive = async (o: Any, ...its: Any[]) => {
+    const { name } = (await drafted(o, ...its)).draft;
+    await post(PR, name);
+    return name as string;
+  };
+  /** By itself, not from an order, at 100,000 each. */
+  const receiveGoods = async (item: string, quantity: number) => {
+    const doc = c.fyo.doc.getNewDoc(PR, { party: 'NCC', date: day(date()) });
+    await doc.append('items', {
+      ...{ item, quantity, rate: 100000, location: c.location },
+    });
+    await doc.sync();
+    await post(PR, doc.name);
+    return doc.name as string;
+  };
+  const monthEnd = async () =>
+    read('get_period_close_check', {
+      ...{ fromDate: '2026-08-01', toDate: '2026-08-31' },
+    });
+  const open = async () => (await c.balances('3389'))['3389'];
+  return {
+    ...c,
+    post,
+    date,
+    order,
+    drafted,
+    billed,
+    bill,
+    receive,
+    receiveGoods,
+    monthEnd,
+    open,
+  };
+}
+const told = (x: Any) =>
+  x.goods.map((g: Any) => [g.units, g.amount && Number(g.amount), g.way]);
+const isWhole = (t: test.Test, x: Any) => {
+  for (const text of Object.values(x.words) as string[])
+    t.notOk(/[{}]|undefined|null/.test(text), 'no word left open');
+};
+
+test('the bill first: the goods are received from it', async (t) => {
+  const h = await company();
+  const o = await h.order({ item: await h.item() });
+  const bill = await h.bill(o, 6);
+  const made = await h.drafted(o, 6);
+  const { name } = made.draft;
+  t.deepEqual(told(made.orderVat), [[6, 60000, 'receive']], 'the answer');
+  t.equal(made.orderVat.goods[0].bill, bill);
+  t.match(made.orderVat.words.en, /60,000 đồng of its VAT would stay/);
+  t.match(
+    made.orderVat.words.en,
+    /Don’t approve this\. .* Reject it\. Then have your agent/
+  );
+  t.notOk(/no bill has yet/.test(made.orderVat.words.en), 'the bill has all');
+  t.match(made.orderVat.next, /discard_draft .* draft_receipt_from_invoice\./);
+  isWhole(t, made.orderVat);
+  const { approval } = await h.write('request_approval', {
+    ...{ schemaName: PR, name },
+  });
+  const seen = await h.read('get_approval', { id: approval.id });
+  t.deepEqual(
+    (seen.approval ?? seen).orderVat?.words,
+    made.orderVat.words,
+    'its approval'
+  );
+  await decideApproval(
+    h.fyo,
+    approval.id,
+    {
+      ...{ decision: 'reject', approverId: 'Chủ', approverKind: 'human' },
+      reason: 'from the bill',
+    },
+    TOKEN
+  );
+  await h.write('discard_draft', { schemaName: PR, name });
+  const right = await h.write('draft_receipt_from_invoice', {
+    ...{ invoice: bill, date: h.date(), location: h.location },
+  });
+  const its = (right.draft ?? right).name;
+  await h.post(PR, its);
+  t.equal((await h.monthEnd()).orderVatLeft, undefined, 'Month end');
+  t.equal(await h.open(), 0, 'nothing stays');
+  await closeAll();
+  t.end();
+});
+
+test('part of the goods came before: one bill from each', async (t) => {
+  const h = await company();
+  const o = await h.order({ item: await h.item() });
+  const first = await h.receive(o, 3);
+  const bill = await h.bill(o, 6);
+  const made = await h.drafted(o, 3);
+  t.deepEqual(told(made.orderVat), [[3, 30000, 'rebill']]);
+  t.match(made.orderVat.words.en, /could bring them in twice/);
+  t.notOk(/Don’t approve/.test(made.orderVat.words.en));
+  isWhole(t, made.orderVat);
+  const second = made.draft.name;
+  await h.post(PR, second);
+  const { orderVatLeft: left, otherPrices } = await h.monthEnd();
+  t.equal(otherPrices, undefined, 'it is said once');
+  t.deepEqual([left.count, Number(left.amount)], [1, 60000]);
+  t.match(left.summary.en, /^1 goods receipt is without the VAT .*: 60,000/);
+  t.deepEqual(left.receipts[0].receipts, [first, second]);
+  t.match(left.receipts[0].words.en, new RegExp(`billed by ${bill}\\.`));
+  isWhole(t, { words: left.todo });
+  isWhole(t, left.receipts[0]);
+  await h.post(PI, bill, 'cancel');
+  for (const [i, receipt] of [first, second].entries()) {
+    const again = await h.write('draft_invoice_from_receipt', {
+      ...{ receipt, date: h.date(), lineTaxes: [{ line: 1, tax: VAT }] },
+      ...(i ? { partOfInvoice: true } : {}),
+    });
+    await h.post(PI, (again.draft ?? again).name);
+  }
+  t.equal((await h.monthEnd()).orderVatLeft, undefined, 'put right');
+  t.equal(await h.open(), 0, 'nothing stays');
+  await closeAll();
+  t.end();
+});
+
+test('another of the bill’s goods came before', async (t) => {
+  const h = await company();
+  const o = await h.order({ item: await h.item() }, { item: await h.item() });
+  await h.receive(o, 6, 0);
+  await h.bill(o, 6, 6);
+  const made = await h.drafted(o, 0, 6);
+  t.deepEqual(told(made.orderVat), [[6, 60000, 'rebill']]);
+  await closeAll();
+  t.end();
+});
+
+test('a bill with a goods receipt of its own isn’t the one', async (t) => {
+  const h = await company();
+  const o = await h.order({ item: await h.item() });
+  const bill = await h.bill(o, 3);
+  const receipt = await h.receive(o, 3);
+  const own = await h.write('draft_invoice_from_receipt', {
+    ...{ receipt, date: h.date(), lineTaxes: [{ line: 1, tax: VAT }] },
+  });
+  await h.post(PI, (own.draft ?? own).name);
+  const made = await h.drafted(o, 3);
+  t.deepEqual(told(made.orderVat), [[3, 30000, 'receive']]);
+  t.equal(made.orderVat.goods[0].bill, bill, 'the one without goods');
+  await closeAll();
+  t.end();
+});
+
+test('two bills with other VAT, and units that no bill has', async (t) => {
+  const h = await company();
+  const o = await h.order({ item: await h.item(), quantity: 9 });
+  await h.bill(o, 2);
+  const at5 = await h.billed(o, 4);
+  const doc = await h.fyo.doc.getDoc(PI, at5);
+  await doc.items[0].set('tax', 'VAT-5-IN');
+  await doc.sync();
+  await h.post(PI, at5);
+  const made = await h.drafted(o, 9);
+  t.deepEqual(told(made.orderVat), [
+    [2, 20000, 'receive'],
+    [4, 20000, 'receive'],
+  ]);
+  t.match(made.orderVat.words.en, /Goods that no bill has yet stay/);
+  await closeAll();
+  t.end();
+});
+
+test('a bill in dollars: no amount, and not in Month end’s list', async (t) => {
+  const h = await company();
+  await h.fyo.doc
+    .getNewDoc('Party', {
+      ...{ name: 'Ngoài', role: 'Supplier', currency: 'USD' },
+      defaultAccount: h.acc('331'),
+    })
+    .sync();
+  const o = await h.order({ item: await h.item(), rate: '4' }, 'Ngoài');
+  const rate = { exchangeRate: '25000' };
+  const bill = await h.billed(o, 6, rate);
+  await h.post(PI, bill);
+  const made = await h.drafted(o, 6, rate);
+  t.deepEqual(told(made.orderVat), [[6, null, 'receive']]);
+  t.match(made.orderVat.words.en, /Its VAT on them would stay/);
+  isWhole(t, made.orderVat);
+  await h.post(PR, made.draft.name);
+  t.equal((await h.monthEnd()).orderVatLeft, undefined, 'a known limit');
+  await closeAll();
+  t.end();
+});
+
+/**
+ * Issue 460: the goods' part put right by a material issue and a material
+ * receipt. Read below the tool: in a household an older list of Month end has
+ * these goods afterwards. Amounts: null where it can't be told.
+ */
+async function moved() {
+  const h = await company();
+  const move = async (item: string, more: number, n = 6) => {
+    const worth = await h.worth(item);
+    for (const movementType of ['MaterialIssue', 'MaterialReceipt']) {
+      const isIn = movementType === 'MaterialReceipt';
+      const doc = h.fyo.doc.getNewDoc('StockMovement', {
+        ...{ movementType, date: day('2026-08-25') },
+      });
+      await doc.append('items', {
+        ...{ item, quantity: n, rate: isIn ? (worth + more) / n : 1 },
+        [isIn ? 'toLocation' : 'fromLocation']: h.location,
+        account: h.acc('3389'),
+      });
+      await doc.sync();
+      await h.post('StockMovement', doc.name);
+    }
+  };
+  const list = async (of: typeof vatLeftByOrders) =>
+    Object.fromEntries(
+      ((await of(h.fyo, '2026-08-31'))?.receipts ?? []).map((x) => [
+        x.receipt.receipt,
+        x.isUnsure ? null : x.amount.float,
+      ])
+    );
+  const words = () =>
+    orderVatLeft(h.fyo, '2026-08-31', {
+      ...{ limit: 9, isYearEnd: false, isSaid: () => false },
+    });
+  /** `units` with 10,000 VAT each left, as both are made from the order. */
+  const withVat = async (item: string, units = 6) => {
+    const o = await h.order({ item, quantity: units });
+    await h.bill(o, units);
+    return h.receive(o, units) as Promise<string>;
+  };
+  /** Billed at 10,000 more than they came at: no VAT is left. */
+  const atPrice = async (item: string, units = 6) => {
+    const r = await h.receiveGoods(item, units);
+    const made = await h.write('draft_invoice_from_receipt', {
+      ...{ receipt: r, date: h.date() },
+    });
+    const { name } = made.draft ?? made;
+    await h.write('update_draft_invoice', {
+      ...{ schemaName: PI, name, party: 'NCC', date: h.date() },
+      items: [{ item, quantity: units, rate: '110000', tax: null }],
+    });
+    await h.post(PI, name);
+    return r as string;
+  };
+  return {
+    ...h,
+    ...{ move, words, withVat, atPrice },
+    vat: () => list(vatLeftByOrders),
+    prices: () => list(leftAtOtherPrice),
+  };
+}
+
+test('stock movements put the VAT into the goods: silent', async (t) => {
+  const h = await moved();
+  const item = await h.item();
+  const receipt = await h.withVat(item);
+  t.deepEqual(await h.vat(), { [receipt]: -60000 }, 'named before');
+  await h.move(item, 40000);
+  t.deepEqual(await h.vat(), { [receipt]: -20000 }, 'a part: the rest');
+  t.match(
+    (await h.words())!.receipts[0].words.en,
+    /^PREC.* 20,000 .* is left .* after SMOV/
+  );
+  await h.move(item, 20000);
+  t.equal(await h.open(), 0, 'nothing stays');
+  t.deepEqual(await h.vat(), {}, 'put right: silent');
+  await closeAll();
+  t.end();
+});
+
+test('stock movements that can be for either of two: no amount', async (t) => {
+  const h = await moved();
+  const item = await h.item();
+  const [a, b] = [await h.withVat(item), await h.withVat(item)];
+  await h.move(item, 60000, 12);
+  t.equal(await h.open(), 60000, 'one is still open');
+  t.deepEqual(await h.vat(), { [a]: null, [b]: null });
+  const left = (await h.words())!;
+  t.equal(left.amount, null);
+  t.equal(
+    left.summary.en,
+    '2 goods receipts are without the VAT of their bills.'
+  );
+  for (const x of left.receipts) {
+    t.equal(x.amount, null);
+    t.match(x.words.en, /Look at them with your accountant/);
+    isWhole(t, x);
+  }
+  isWhole(t, { words: left.summary });
+  await closeAll();
+  t.end();
+});
+
+test('stock movements for one of two lists silence neither', async (t) => {
+  const h = await moved();
+  const item = await h.item();
+  const vat = await h.withVat(item);
+  const price = await h.atPrice(item);
+  t.deepEqual(await h.vat(), { [vat]: -60000 }, 'its VAT');
+  t.deepEqual(await h.prices(), { [price]: -60000 }, 'the other’s price');
+  await h.move(item, 60000, 12);
+  t.equal(await h.open(), 60000, 'one is still open');
+  t.deepEqual(await h.vat(), { [vat]: null });
+  t.deepEqual(await h.prices(), { [price]: null });
+  await h.move(item, 60000, 12);
+  t.equal(await h.open(), 0, 'both are put right');
+  t.deepEqual([await h.vat(), await h.prices()], [{}, {}], 'both silent');
+  await closeAll();
+  t.end();
+});
+
+test('both in one batch, whichever is first', async (t) => {
+  for (const isBillFirst of [true, false]) {
+    const h = await company();
+    const o = await h.order({ item: await h.item() });
+    const { draft, orderVat } = await h.drafted(o, 6);
+    t.equal(orderVat, undefined, 'alone nothing is said: no bill yet');
+    const bill = { schemaName: PI, name: await h.billed(o, 6) };
+    const documents = [bill, { schemaName: PR, name: draft.name }];
+    const { batch } = await h.write('request_batch_approval', {
+      documents: isBillFirst ? documents : documents.reverse(),
+    });
+    const its = batch.orderVats ?? [];
+    t.deepEqual(
+      its.map((x: Any) => x.name),
+      [draft.name]
+    );
+    t.deepEqual(its.flatMap(told), [[6, 60000, 'receive']]);
+    t.match(its[0]?.words.en ?? '', /isn’t posted either/);
+    if (its[0]) isWhole(t, its[0]);
+    await closeAll();
+  }
+  t.end();
+});

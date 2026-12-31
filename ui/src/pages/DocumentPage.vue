@@ -19,6 +19,7 @@ import {
   type GoodsBack,
   type ContractorVat,
   type FreeGoods,
+  type OrderVat,
   type OtherPrice,
   type KeptVat,
   type CostsNothingRow,
@@ -241,6 +242,10 @@ const keptVat = computed(
 /** Issue 460: at another price than its goods receipt. */
 const otherPrice = computed(
   () => doc.data.value?.document.otherPrice as OtherPrice | undefined
+);
+/** Issue 474: a bill of the same order has a goods receipt's goods. */
+const orderVat = computed(
+  () => doc.data.value?.document.orderVat as OrderVat | undefined
 );
 /** Issue 298: VAT on a foreign contractor's bill. */
 const contractorVat = computed(
@@ -661,6 +666,11 @@ const printing = printState();
       <OtherPriceNotice
         v-if="state === 'draft' && otherPrice"
         :notes="[otherPrice]"
+      />
+      <!-- Issue 474: a bill of the same order has these goods. -->
+      <OtherPriceNotice
+        v-if="state === 'draft' && orderVat"
+        :order-vats="[orderVat]"
       />
       <!-- Issue 298: VAT on a foreign contractor's bill. -->
       <ContractorVatNotice

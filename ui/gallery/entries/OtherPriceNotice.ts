@@ -1,6 +1,6 @@
 import { h } from 'vue';
 import OtherPriceNotice from '../../src/components/OtherPriceNotice.vue';
-import type { OtherPrice, OtherPricesLeft } from '../../src/lib/view';
+import type { OrderVat, OtherPrice, OtherPricesLeft } from '../../src/lib/view';
 import { as, SIGNED_IN } from '../as';
 import { defineEntry } from '../types';
 
@@ -75,7 +75,53 @@ const left = (isYearEnd: boolean, count = 2): OtherPricesLeft => ({
   },
   receipts: Array.from({ length: count }, (_, i) => row(i + 1)),
 });
-type Props = { notes?: OtherPrice[]; left?: OtherPricesLeft };
+/** Issue 474, as agent-tools/orderVatNote.ts words it. */
+const orderVat: OrderVat = {
+  account: 'Hàng mua đang đi đường',
+  goods: [
+    {
+      ...{ item: 'Tea box', bill: 'PINV-1001', units: 6 },
+      ...{ amount: '60000', way: 'receive' },
+    },
+  ],
+  words: {
+    en: 'Tea box: bill PINV-1001, made from the same order, has 6 of these units. 60,000 đồng of its VAT would stay on the account “Goods received, not yet invoiced”, and your stock or the cost of what you sell would be too low by as much.\nDon’t approve this. Is a request waiting for you? Reject it. Then have your agent discard this goods receipt and make a new one from bill PINV-1001, for the goods that came in: then the VAT is part of what they cost.',
+    vi: 'Hộp trà: hóa đơn PINV-1001, lập từ cùng đơn mua hàng, có 6 đơn vị trong số này. 60.000 đồng thuế GTGT của hóa đơn sẽ bị treo ở tài khoản “Hàng đã nhận, chưa có hóa đơn”, và giá trị hàng tồn kho hoặc giá vốn của hàng đã bán sẽ thấp hơn thực tế đúng số đó.\nĐừng duyệt. Có yêu cầu đang chờ bạn duyệt? Hãy từ chối yêu cầu đó. Sau đó yêu cầu agent bỏ phiếu nhập kho này và lập phiếu mới từ hóa đơn PINV-1001, cho số hàng đã về: khi đó thuế GTGT được tính vào giá của hàng.',
+    pl: 'pl',
+  },
+  next: '',
+};
+const orderVatLeft: OtherPricesLeft = {
+  ...left(false, 1),
+  amount: '60000',
+  summary: {
+    en: '1 goods receipt is without the VAT of its bill: 60,000 đồng.',
+    vi: '1 phiếu nhập kho chưa có thuế GTGT của hóa đơn: 60.000 đồng.',
+    pl: 'pl',
+  },
+  todo: {
+    en: 'The goods receipt and its bill were both made from the order, so this VAT isn’t in the cost of the goods. Your stock or the cost of what you sold is too low by it. What you owe is right. Is the month open, and no tax return filed for it? Then have your agent cancel the bill, its payment first if there is one, and make the bill again from the goods receipt, one from each if there are several. Otherwise cancel nothing, and show this list to your accountant. An entry that puts it right needs the number of the goods receipt or its bill in its remark: then Month end stops naming it.',
+    vi: 'Phiếu nhập kho và hóa đơn đều được lập từ đơn mua hàng, nên số thuế GTGT này chưa nằm trong giá của hàng.',
+    pl: 'pl',
+  },
+  receipts: [
+    {
+      ...row(1),
+      amount: '-60000',
+      words: {
+        en: 'PREC-1001 (Green Hill Tea): billed by PINV-1001. 60,000 đồng is left on the account “Goods received, not yet invoiced”.',
+        vi: 'PREC-1001 (Green Hill Tea): hóa đơn PINV-1001. 60.000 đồng còn treo ở tài khoản “Hàng đã nhận, chưa có hóa đơn”.',
+        pl: 'pl',
+      },
+    },
+  ],
+};
+type Props = {
+  notes?: OtherPrice[];
+  orderVats?: OrderVat[];
+  left?: OtherPricesLeft;
+  isOrderVat?: boolean;
+};
 const show = (props: Props, lang: 'en' | 'vi' = 'en') =>
   as({ ...SIGNED_IN.vnOwner, lang }, () => h(OtherPriceNotice, props));
 
@@ -133,6 +179,24 @@ export default defineEntry({
       kind: 'other',
       label: 'The year’s last month in Vietnamese',
       render: () => show({ left: left(true) }, 'vi'),
+    },
+    {
+      id: 'order-vat',
+      kind: 'other',
+      label: 'On a goods receipt: a bill of the same order has the goods',
+      render: () => show({ orderVats: [orderVat] }),
+    },
+    {
+      id: 'order-vat-vi',
+      kind: 'other',
+      label: 'The same in Vietnamese',
+      render: () => show({ orderVats: [orderVat] }, 'vi'),
+    },
+    {
+      id: 'order-vat-left',
+      kind: 'other',
+      label: 'At Month end: the VAT that such bills left',
+      render: () => show({ left: orderVatLeft, isOrderVat: true }),
     },
   ],
   notApplicable: {

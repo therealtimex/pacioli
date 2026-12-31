@@ -1511,6 +1511,8 @@ export interface ApprovalView extends RulesView {
   freeGoods?: FreeGoodsView;
   /** Issue 460: at another price than its goods receipt. Display only. */
   otherPrice?: OtherPriceView;
+  /** Issue 474: a bill of the same order has these goods. Display only. */
+  orderVat?: OrderVatView;
   /** Issue 298: VAT on a foreign contractor's bill. Display only. */
   contractorVat?: ContractorVatView;
   /** Issue 343: units billed again after a debit note. Display only. */
@@ -2725,7 +2727,27 @@ export interface OtherPriceView {
   next: string;
 }
 
-/** Issue 460: Month end's `otherPrices`. */
+/** Issue 474: agent-tools/orderVatNote.ts, on a goods receipt's draft. */
+export interface OrderVatView {
+  /** Goods received, not yet invoiced. */
+  account: string;
+  goods: {
+    item: string;
+    bill: string;
+    /** Of this goods receipt's, those that the bill has. */
+    units: number;
+    /** The VAT that would stay; null for a bill in another currency. */
+    amount: string | null;
+    /** `receive`: from that bill. `rebill`: one from each goods receipt. */
+    way: 'receive' | 'rebill';
+  }[];
+  /** A paragraph on each line. */
+  words: { en: string; vi: string; pl: string };
+  /** What the agent does with it. */
+  next: string;
+}
+
+/** Issues 460 and 474: Month end's `otherPrices` and `orderVatLeft`. */
 export interface OtherPricesLeft {
   count: number;
   account: string;
@@ -3767,6 +3789,8 @@ export interface BatchView extends RulesView {
   freeGoodsOf?: ({ schemaName: string; name: string } & FreeGoodsView)[];
   /** Issue 460: as otherPrice, by document. Display only. */
   otherPrices?: ({ schemaName: string; name: string } & OtherPriceView)[];
+  /** Issue 474: as orderVat, by document. Display only. */
+  orderVats?: ({ schemaName: string; name: string } & OrderVatView)[];
   /** Issue 298: as contractorVat, by document. Display only. */
   contractorVats?: ({ schemaName: string; name: string } & ContractorVatView)[];
   /** Issue 343: as billedAgain, by document. Display only. */

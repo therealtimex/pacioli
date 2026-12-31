@@ -27,6 +27,7 @@ import { memberAgreementOf } from './linePurpose';
 import { atOnce, oneByOne, withMoments } from './moments';
 import { openingBeside } from './openings';
 import type {
+  OrderVatView,
   OtherPriceView,
   BilledAgainView,
   BilledTwiceView,
@@ -338,6 +339,7 @@ import { VatNotDeclaredNote, vatNotDeclaredNote } from './fuelVat';
 import { itemTaxNow } from './itemTaxNow';
 import { VatCutNote, vatCutNote } from './vatCut';
 import { billedAgainNote } from './billedAgainNote';
+import { orderVatNote } from './orderVatNote';
 import { otherPriceNote } from './otherPriceNote';
 import { billedTwiceNote } from './billedTwice';
 import { leavesOut } from './leavesOut';
@@ -2453,6 +2455,8 @@ export async function describeBatch(
   // Issue 460: as the single approval's otherPrice.
   const otherPrices: ({ schemaName: string; name: string } & OtherPriceView)[] =
     [];
+  // Issue 474: as the single approval's orderVat.
+  const orderVats: ({ schemaName: string; name: string } & OrderVatView)[] = [];
   // Issue 343: as the single approval's billedAgain.
   const billedAgains: ({
     schemaName: string;
@@ -2597,6 +2601,18 @@ export async function describeBatch(
         items.slice(0, items.indexOf(i)).map((x) => x.name)
       );
       if (price) otherPrices.push({ schemaName, name, ...price });
+      // Its bills after this one leave their VAT too, unlike goods receipts.
+      const ofOrder = await orderVatNote(
+        doc,
+        items
+          .filter(
+            (x, at) =>
+              x.schemaName === ModelNameEnum.PurchaseInvoice ||
+              at < items.indexOf(i)
+          )
+          .map((x) => x.name)
+      );
+      if (ofOrder) orderVats.push({ schemaName, name, ...ofOrder });
       const again = await billedAgainNote(doc);
       if (again) billedAgains.push({ schemaName, name, ...again });
       const twice = await billedTwiceNote(doc, 'batch');
@@ -3030,6 +3046,7 @@ export async function describeBatch(
     ...(contractorVats.length ? { contractorVats } : {}),
     ...(billedAgains.length ? { billedAgains } : {}),
     ...(otherPrices.length ? { otherPrices } : {}),
+    ...(orderVats.length ? { orderVats } : {}),
     ...(billedTwices.length ? { billedTwices } : {}),
     ...(maybeTwices.length ? { maybeTwices } : {}),
     ...(leavesOuts.length ? { leavesOuts } : {}),

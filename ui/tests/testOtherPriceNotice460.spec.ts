@@ -148,6 +148,41 @@ test('issue 460: at Month end, one line with its list', async (t) => {
   );
 });
 
+test('issue 474: the same for a goods receipt whose bill is from the order', async (t) => {
+  const its = {
+    goods: [{ item: 'Tea box', bill: 'PINV-1001', units: 6, way: 'receive' }],
+    words: words('Tea box: bill PINV-1001 has 6.\nDon’t approve yet.'),
+  };
+  const one = await shown({ orderVats: [its] });
+  t.deepEqual(one.links, ['PurchaseInvoice/PINV-1001']);
+  t.ok(one.text.includes('A bill of the same order already'), one.text);
+  const batch = await shown({
+    orderVats: ['PREC-1002', 'PREC-1003'].map((name) => ({
+      ...{ ...its, schemaName: 'PurchaseReceipt', name },
+    })),
+  });
+  t.equal(batch.links[0], 'PurchaseReceipt/PREC-1002');
+  t.ok(batch.text.includes('For each of these goods receipts:'), batch.text);
+  t.ok(
+    readFirst({ orderVatLeft: left(false) } as unknown as PeriodCloseCheck),
+    'Month end: it is read first'
+  );
+  for (const [page, prop] of [
+    ['ApprovalDetail', ':order-vats="[approval.orderVat]"'],
+    ['BatchDetail', ':order-vats="batch.orderVats"'],
+    ['DocumentPage', ':order-vats="[orderVat]"'],
+    ['MonthEnd', ':left="check.data.value.orderVatLeft"'],
+  ]) {
+    const source = fs.readFileSync(
+      path.join(SRC, `pages/${page}.vue`),
+      'utf-8'
+    );
+    const tags = source.match(/<OtherPriceNotice[^>]*>/g) ?? [];
+    t.equal(tags.filter((x) => x.includes(prop)).length, 1, page);
+  }
+  t.end();
+});
+
 test('issue 460: on every page whose answer can have it', (t) => {
   for (const [page, its] of [
     ['ApprovalDetail', '[approval.otherPrice]'],
