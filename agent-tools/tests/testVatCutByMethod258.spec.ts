@@ -561,9 +561,19 @@ test('a draft sale without a tax says whether the item’s group has one', async
     'ITEM_TAX_ON_REVENUE_GROUP',
     'and with the tax of its group only'
   );
+  // Neither has one: then the draft is saved, and it can be discarded.
+  const saved = await c.typed(line({ tax: null }));
+  t.equal(await sales(), before + 1, 'no tax at all: a draft is saved');
+  await c.write('discard_draft', {
+    ...{ schemaName: 'SalesInvoice', name: saved.name },
+  });
+  t.equal(await sales(), before, 'and discarded');
   t.ok(message.includes(REVENUE), 'on revenue');
   const { whatToDo } = await c.read('get_vat_cut_status');
-  for (const code of ['_GROUP means that the group has a tax', 'none'])
+  for (const code of [
+    '_GROUP means that the group has a tax',
+    'If a draft is saved instead, neither has a tax: discard that draft',
+  ])
     t.ok(whatToDo.includes(code), 'the status says how to look');
   t.end();
 });

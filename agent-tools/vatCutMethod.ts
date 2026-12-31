@@ -55,7 +55,7 @@ export const ON_REVENUE_OFFER = `${adviceOnRevenue(
  * group's tax stays, and an item of another name has none of the stock.
  */
 export const GROUP_FIRST =
-  "First check whether the item's group has a tax. No item list shows it: try a draft sale of the item, dated today, with tax: null on its line. It is refused and nothing is saved: ITEM_TAX_ON_REVENUE_GROUP means that the group has a tax, ITEM_TAX_ON_REVENUE that it has none. If it has one, stop before changing the item or selling it, including at the till: the group's tax can be added to the new price, and you can't change the group's tax here. The owner asks their accountant how to keep the correct stock and cost on the sale. Don't sell existing stock under a new item. Check that the sale shows the agreed total with no extra VAT before approving.";
+  "First check whether the item's group has a tax. No item list shows it: try a draft sale of the item, dated today, with tax: null on its line. It is refused and nothing is saved: ITEM_TAX_ON_REVENUE_GROUP means that the group has a tax, ITEM_TAX_ON_REVENUE that it has none. If a draft is saved instead, neither has a tax: discard that draft (discard_draft). For an item that doesn't exist yet, look only once it does. If the group has a tax, stop before changing the item or selling it, including at the till: the group's tax can be added to the new price, and you can't change the group's tax here. The owner asks their accountant how to keep the correct stock and cost on the sale. Don't sell existing stock under a new item. Check that the sale shows the agreed total with no extra VAT before approving.";
 
 export const ON_REVENUE_ITEM = `${adviceOnRevenue(
   'the item'
