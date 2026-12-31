@@ -238,7 +238,7 @@ async function answered(t: test.Test) {
       )
     );
   });
-  const says = (period = '2026-10') => its.says(period, LATER);
+  const says = (period = '2026-10', day = LATER) => its.says(period, day);
   return { ...its, says };
 }
 
