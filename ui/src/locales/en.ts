@@ -19438,6 +19438,8 @@ export default language({
       '{count} documents are left.',
     'rates.filed.title':
       'Check the rate on the affected e-invoices before you save.',
+    'rates.filed.single':
+      'Pacioli’s VAT figure for {period} will change; the return recorded as filed will not. Does the e-invoice have the new rate? This rate is for 1 document: check it. If it has the old rate, leave it as it is.',
     'rates.filed.body.one':
       'Pacioli’s VAT figure for {period} will change; the return recorded as filed will not. Does the e-invoice have the new rate? This rate is for {count} document: check it. If it has the old rate, leave it as it is.',
     'rates.filed.body.other':

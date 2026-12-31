@@ -780,6 +780,31 @@ test('issue 470: before the rate of a document on a recorded return changes, the
   t.end();
 });
 
+test('issue 470: with one document, the form asks about that one only', async (t) => {
+  const on = { filed: { period: '2026-08', rate: '25000' } };
+  view = () =>
+    viewOf({ choice: ONE, missing: [], recorded: [saved(S1, '25400', on)] });
+  for (const [lang, one, each] of [
+    ['en', 'for 1 document: check it', 'only some'],
+    ['vi', 'cho 1 chứng từ', 'từng chứng từ'],
+    ['pl', 'dotyczy 1 dokumentu', 'tylko niektór'],
+  ] as const) {
+    const p = await page({ lang });
+    const tab = allNodes(p.root).find(
+      (n) => n.props.id === 'rates-tab-recorded'
+    );
+    await (tab!.props.onClick as () => unknown)();
+    await settle(8);
+    await click(p, 'rates-change');
+    await type(p, 'rates-new-rate', lang === 'en' ? '25,500' : '25500');
+    const said = p.text('rates-filed') ?? '';
+    t.ok(said.includes(one), said);
+    t.notOk(said.includes(each), `${lang}: nothing about others`);
+    p.unmount();
+  }
+  t.end();
+});
+
 test('vn11 rates 9: Recorded: a row per day, rate and source; Change says how many, and saves them', async (t) => {
   const rows = [saved(S1, '25400'), saved(P1, '25400.00'), saved(S2, '25410')];
   view = () => viewOf({ choice: TWO, missing: [J1], recorded: rows });

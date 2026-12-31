@@ -20282,6 +20282,8 @@ export default language({
       'Pozostało {count} dokumentu.',
     'rates.filed.title':
       'Zanim zapiszesz, sprawdź kurs na e-fakturach, których to dotyczy.',
+    'rates.filed.single':
+      'Kwota VAT za {period} w Pacioli się zmieni, a deklaracja zapisana jako złożona nie. Czy na e-fakturze jest nowy kurs? Ten kurs dotyczy 1 dokumentu: sprawdź go. Jeśli jest na nim stary kurs, nie zmieniaj go.',
     'rates.filed.body.one':
       'Kwota VAT za {period} w Pacioli się zmieni, a deklaracja zapisana jako złożona nie. Czy na e-fakturze jest nowy kurs? Ten kurs dotyczy {count} dokumentu: sprawdź go. Jeśli jest na nim stary kurs, nie zmieniaj go.',
     'rates.filed.body.few':

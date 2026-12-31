@@ -80,6 +80,9 @@ const filedPeriods = computed(() => [
     )
   ),
 ]);
+const filedNames = computed(() =>
+  filedPeriods.value.map((p) => periodName(p, session.lang, t)).join(', ')
+);
 const result = computed(() => {
   const d = open.value?.docs.find((x) => Number(x.amount));
   return d && rate.value
@@ -317,11 +320,11 @@ async function save() {
             <p>
               <WholeText
                 :text="
-                  tn('rates.filed.body', open.docs.length, {
-                    period: filedPeriods
-                      .map((p) => periodName(p, session.lang, t))
-                      .join(', '),
-                  })
+                  open.docs.length === 1
+                    ? t('rates.filed.single', { period: filedNames })
+                    : tn('rates.filed.body', open.docs.length, {
+                        period: filedNames,
+                      })
                 "
               />
             </p>

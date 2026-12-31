@@ -19081,6 +19081,8 @@ export default language({
       'Còn {count} chứng từ.',
     'rates.filed.title':
       'Trước khi lưu, hãy kiểm tra tỷ giá trên các hóa đơn điện tử liên quan.',
+    'rates.filed.single':
+      'Số thuế GTGT của {period} trong Pacioli sẽ thay đổi; tờ khai đã ghi nhận là đã nộp thì không. Tỷ giá này dùng cho 1 chứng từ. Hóa đơn điện tử có ghi tỷ giá mới không? Hãy kiểm tra. Nếu trên hóa đơn là tỷ giá cũ thì giữ nguyên.',
     'rates.filed.body.other':
       'Số thuế GTGT của {period} trong Pacioli sẽ thay đổi; tờ khai đã ghi nhận là đã nộp thì không. Các hóa đơn điện tử có ghi tỷ giá mới không? Tỷ giá này dùng cho {count} chứng từ: hãy kiểm tra từng chứng từ. Nếu trên hóa đơn là tỷ giá cũ thì giữ nguyên. Chỉ một số hóa đơn có tỷ giá mới? Hãy yêu cầu agent ghi tỷ giá riêng cho từng chứng từ.',
     'rates.changes.other':
