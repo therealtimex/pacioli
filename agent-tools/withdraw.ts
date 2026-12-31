@@ -42,6 +42,7 @@ import {
 } from './batches';
 import { BUDGET } from './budgets/budgets';
 import { AgentToolError } from './errors';
+import { needVersion, WITHDRAW_NEED } from './needVersion';
 import type { PasskeyColumns } from './passkeyDecision';
 import { NO_PASSKEY_COLUMNS, passkeySigned } from './passkeyDecision';
 import type { PostingLine } from './postingPreview';
@@ -166,6 +167,8 @@ async function withdrawNow(
         { field: 'passkey', approvalId: id }
       );
 
+    // With what it is for, or not at all: an older version doesn't keep it.
+    await needVersion(fyo, WITHDRAW_NEED);
     const wasAsked = await lastPlaces(fyo);
     const open = covered.filter((d) => d.state === 'open');
     // Some of a batch: it doesn't lapse as a whole. The gate and submit_batch

@@ -3,7 +3,7 @@
  * by what an older one would ignore (backend/database/neededVersion.ts reads
  * it before the file is opened).
  */
-export { needVersion } from 'models/needVersion';
+export { needsJust, needVersion, wouldNeed } from 'models/needVersion';
 
 /**
  * The release that brings the passkeys: 0.4.55 to 0.4.58 know the rules and
@@ -49,3 +49,10 @@ export const DOCUMENTS_NEED = '0.4.70';
  * asks the changelog (testVatNumbers419).
  */
 export const VAT_NUMBERS_NEED = '0.4.78';
+
+/**
+ * Issue 268: the release that knows a withdrawn approval. An older one lets
+ * others approve it again, and leaves its payment out of the rules' sums. A
+ * test asks the changelog (testWithdrawVersion268).
+ */
+export const WITHDRAW_NEED = '0.4.95';

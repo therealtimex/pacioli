@@ -9,6 +9,7 @@ import { getApproval } from './approvals';
 import type { BatchRecord } from './batches';
 import { getBatch, getBatchItems } from './batches';
 import { batchDecision, withdrawnNearby } from './lastDecision';
+import { needsJust, WITHDRAW_NEED } from './needVersion';
 import type {
   AfterWithdrawalView,
   LaterMoneyView,
@@ -65,7 +66,11 @@ export async function withdrawnViewNow(
     const last = d.money ? (await moneyNow(fyo, w, d))?.answer : undefined;
     documents.push(last ? { ...d, later: laterView(last) } : d);
   }
-  return { ...view, documents };
+  // The oldest one in the file is the one that raised what it needs.
+  const [first] = (await withdrawalsIn(fyo)).filter(numberOf).slice(-1);
+  const opensFrom =
+    first?.id === w.id ? await needsJust(fyo, WITHDRAW_NEED) : null;
+  return { ...view, documents, ...(opensFrom ? { opensFrom } : {}) };
 }
 
 /** What was withdrawn of this request, and what withdrawals came before it. */

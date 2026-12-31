@@ -159,6 +159,9 @@ const next = (w: WithdrawnView) =>
       <p v-if="!w.newRequest || next(w) === 'withdrawn.hasToChange'">
         {{ t(next(w), { who: decidersWords(w.mayDecide, t) }) }}
       </p>
+      <p v-if="w.opensFrom" data-test="withdrawn-opens-from">
+        {{ t('withdrawn.opensFrom', { version: w.opensFrom }) }}
+      </p>
     </div>
   </Notice>
 </template>

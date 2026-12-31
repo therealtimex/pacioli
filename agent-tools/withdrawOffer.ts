@@ -13,6 +13,7 @@ import {
 } from './approvals';
 import { formatUnits } from './decimal';
 import { AgentToolError } from './errors';
+import { WITHDRAW_NEED, wouldNeed } from './needVersion';
 import { foreignLinesIn } from './ruleForeign';
 import { bankAccounts, moneyMoved } from './ruleMoney';
 import type {
@@ -228,8 +229,10 @@ async function offerOf(
       ...(asMuch.length ? { asMuch } : {}),
     });
   }
+  const opensFrom = await wouldNeed(fyo, WITHDRAW_NEED);
   return {
     ...{ scope, approvedBy: of.approverId, passkey: !!of.passkey, together },
+    ...(opensFrom ? { opensFrom } : {}),
     documents,
   };
 }

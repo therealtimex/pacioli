@@ -27,6 +27,10 @@ withCompany('268, page: own approval, and the new request', async (t, c) => {
     t.match(p.said('withdraw'), /Give a reason/);
     t.equal(p.sent.length, 0, 'nothing went without a reason');
     t.match(p.said('withdraw-sale'), /missing from the books, its tax return/);
+    t.match(
+      p.said('withdraw-opens-from'),
+      /^After this step, use Pacioli [\d.]+ or later for this company file\.$/
+    );
     await p.write('wrong customer');
     await p.send();
     t.match(p.said('withdraw-then'), /Choose what happens to the draft/);
@@ -36,6 +40,7 @@ withCompany('268, page: own approval, and the new request', async (t, c) => {
     t.deepEqual(p.sent, [
       { approverId: 'An', reason: 'wrong customer', then: 'wait' },
     ]);
+    t.match(p.said('withdrawn-opens-from'), /Use Pacioli [\d.]+ or later for/);
     const said = p.said('withdrawn');
     t.match(said, /^Approval withdrawnAn, .*“wrong customer”/);
     t.match(said, /Asked again as APR-\d+ ?Only An or the owner/);

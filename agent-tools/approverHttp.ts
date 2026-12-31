@@ -399,7 +399,7 @@ import type {
 import { withdrawApproval } from './withdraw';
 import { answerWithdrawal } from './withdrawalAnswers';
 import { laterSpec, withdrawSpec } from './withdrawSaid';
-import { laterView, withdrawnView } from './withdrawnViews';
+import { laterView, withdrawnViewNow } from './withdrawnViews';
 import { withdrawView } from './withdrawOffer';
 import { InferShape, s } from './spec';
 import {
@@ -4960,7 +4960,10 @@ async function handleWithdraw(
   );
   return {
     status: 200,
-    payload: { success: true, replayed, withdrawn: withdrawnView(withdrawal) },
+    payload: {
+      ...{ success: true, replayed },
+      withdrawn: await withdrawnViewNow(fyo, withdrawal),
+    },
   };
 }
 

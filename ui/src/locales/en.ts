@@ -2546,6 +2546,8 @@ export default language({
       'If the supplier did send this, what you owe and its tax aren’t right in the books until it is posted.',
     'withdraw.goods':
       'If these goods have already moved, your stock doesn’t show it until this is posted.',
+    'withdraw.opensFrom':
+      'After this step, use Pacioli {version} or later for this company file.',
     'withdraw.reason':
       'Why?',
     'withdraw.next':
@@ -2752,6 +2754,8 @@ export default language({
       '{who}, {at}: the money of {name} was sent on {on}, to this payee and in this amount.',
     'withdrawn.laterSentOther':
       '{who}, {at}: instead of {name}, another amount was sent, or to another payee. In the books: {payments}.',
+    'withdrawn.opensFrom':
+      'Use Pacioli {version} or later for this company file.',
     'withdrawn.askedAgain':
       'Asked again as',
     'withdrawn.onlyThey':

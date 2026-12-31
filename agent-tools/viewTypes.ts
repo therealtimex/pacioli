@@ -1087,6 +1087,8 @@ export interface WithdrawnView {
   newRequest: { id: string; isBatch: boolean } | null;
   /** Who may approve it now, beside the owner; null: the owner alone. */
   mayDecide: string | null;
+  /** Of the file's first one: the oldest Pacioli that opens it since. */
+  opensFrom?: string;
 }
 
 /** Issue 268: a request that was made after somebody withdrew the last yes. */
@@ -1271,6 +1273,8 @@ export interface WithdrawOfferView {
   passkey: boolean;
   /** Its documents post together: all of them or none. */
   together: boolean;
+  /** The file's first one: no older Pacioli opens it afterwards. */
+  opensFrom?: string;
   documents: (WithdrawStateView & {
     /** The company's money goes out by it: asked about before anything else. */
     pays?: {

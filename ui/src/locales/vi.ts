@@ -2462,6 +2462,8 @@ export default language({
       'Nếu nhà cung cấp đã gửi chứng từ này, số tiền bạn còn nợ và thuế trong sổ sách chưa đúng cho đến khi ghi sổ.',
     'withdraw.goods':
       'Nếu hàng đã được chuyển, tồn kho chưa thể hiện việc đó cho đến khi ghi sổ.',
+    'withdraw.opensFrom':
+      'Sau bước này, hãy dùng Pacioli {version} trở lên cho tệp của công ty này.',
     'withdraw.reason':
       'Vì sao?',
     'withdraw.next':
@@ -2668,6 +2670,8 @@ export default language({
       '{who}, {at}: tiền của {name} đã được chuyển ngày {on}, đúng người nhận và đúng số tiền này.',
     'withdrawn.laterSentOther':
       '{who}, {at}: thay cho {name}, đã chuyển số tiền khác hoặc cho người nhận khác. Trong sổ sách: {payments}.',
+    'withdrawn.opensFrom':
+      'Hãy dùng Pacioli {version} trở lên cho tệp của công ty này.',
     'withdrawn.askedAgain':
       'Đã yêu cầu duyệt lại trong',
     'withdrawn.onlyThey':

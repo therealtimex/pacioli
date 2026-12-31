@@ -188,6 +188,15 @@ export default defineEntry({
       ),
     },
     {
+      id: 'opens-from',
+      kind: 'other',
+      label: 'The company’s first: which version its file then needs',
+      render: panel({ ...ONE, opensFrom: '0.4.95' }, [
+        OPEN,
+        answer('notSent'),
+      ]),
+    },
+    {
       id: 'owner',
       kind: 'other',
       label: 'The owner stops somebody else’s',

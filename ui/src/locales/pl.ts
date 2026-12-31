@@ -2738,6 +2738,8 @@ export default language({
       'Jeśli dostawca rzeczywiście to przysłał, kwota do zapłaty i podatek w księgach nie będą poprawne, dopóki nie zostanie to zaksięgowane.',
     'withdraw.goods':
       'Jeśli te towary już przemieszczono, stan zapasów pokaże to dopiero po zaksięgowaniu.',
+    'withdraw.opensFrom':
+      'Po tym kroku do pracy z plikiem tej firmy używaj Pacioli w wersji {version} lub nowszej.',
     'withdraw.reason':
       'Dlaczego?',
     'withdraw.next':
@@ -2944,6 +2946,8 @@ export default language({
       '{who}, {at}: pieniądze z {name} wysłano {on}, temu odbiorcy i w tej kwocie.',
     'withdrawn.laterSentOther':
       '{who}, {at}: zamiast {name} wysłano inną kwotę lub innemu odbiorcy. W księgach: {payments}.',
+    'withdrawn.opensFrom':
+      'Do pracy z plikiem tej firmy używaj Pacioli w wersji {version} lub nowszej.',
     'withdrawn.askedAgain':
       'Wniosek złożono ponownie jako',
     'withdrawn.onlyThey':

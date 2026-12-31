@@ -727,6 +727,13 @@ async function failed(err: unknown, sent: Doc[]) {
           </Select>
         </div>
       </template>
+      <p
+        v-if="offer.opensFrom && isAnswered && !outcome?.refused"
+        class="text-sm"
+        data-test="withdraw-opens-from"
+      >
+        {{ t('withdraw.opensFrom', { version: offer.opensFrom }) }}
+      </p>
       <Alert
         v-if="error"
         tone="error"

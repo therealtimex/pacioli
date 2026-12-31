@@ -26,7 +26,9 @@ withCompany('268, route: who is offered it, and may', async (t, c) => {
   t.notOk((await an.read(id)).withdraw, 'nothing to withdraw while it waits');
   t.equal((await an.decide(id)).status, 200);
   const offer = async (who: typeof an) => (await who.read(id)).withdraw;
-  t.deepEqual(await offer(an), {
+  const { opensFrom, ...offered } = await offer(an);
+  t.ok(opensFrom, 'the first one in this file: testWithdrawVersion268');
+  t.deepEqual(offered, {
     ...{ scope: 'own', approvedBy: 'An', passkey: false, together: false },
     documents: [{ schemaName: 'SalesInvoice', name, state: 'open' }],
   });

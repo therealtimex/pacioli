@@ -56,7 +56,10 @@ import type { ChangeStatement } from '../../agent-tools/passkeyStatements';
 import { passkeyState } from '../../agent-tools/passkeyState';
 import type { DeviceState } from '../../agent-tools/passkeyViewTypes';
 import { ownerApproverName } from '../../agent-tools/selfApproval';
-import { laterView, withdrawnView } from '../../agent-tools/withdrawnViews';
+import {
+  laterView,
+  withdrawnViewNow,
+} from '../../agent-tools/withdrawnViews';
 import type { Said, SaidLater } from '../../agent-tools/withdrawSaid';
 import { readSaid, readSaidLater } from '../../agent-tools/withdrawSaid';
 import { RouteContext, Router, sendJson } from '../http';
@@ -321,7 +324,9 @@ function steps(
           params.ceremony,
           body
         );
-        return plain({ withdrawn: withdrawnView(withdrawal) });
+        return plain({
+          withdrawn: await withdrawnViewNow(here.fyo, withdrawal),
+        });
       },
     ],
     [
