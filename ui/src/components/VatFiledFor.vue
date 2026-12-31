@@ -154,7 +154,7 @@ const left = computed(() => sums.value.target - sums.value.said);
                 : nameOf(x)
             }}
             <span
-              v-if="x.of !== ELSE"
+              v-if="x.of !== ELSE && !x.asks"
               class="block tabular-nums text-text-muted"
               >{{
                 t('vatFiled.for.vat', { amount: dongText(dongOf(x.most)) })

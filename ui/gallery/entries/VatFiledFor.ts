@@ -3,7 +3,7 @@ import VatFiledFor from '../../src/components/VatFiledFor.vue';
 import type { VatFiledPage } from '../../src/lib/vatFiled';
 import { emptyFor } from '../../src/lib/vatFiledFor';
 import { as, SIGNED_IN, steps } from '../as';
-import { FILED_FOR, FILED_FOR_MANY } from '../sample/vatFiled';
+import { FILED_FOR, FILED_FOR_ENTRY, FILED_FOR_MANY } from '../sample/vatFiled';
 import { defineEntry } from '../types';
 
 const AN_PHAT = '[data-of="PurchaseInvoice/PINV-1001"] input';
@@ -91,6 +91,15 @@ export default defineEntry({
       render: view({
         page: FILED_FOR_MANY,
         act: ['[data-test=vat-filed-for-all]'],
+      }),
+    },
+    {
+      id: 'entry',
+      kind: 'other',
+      label: 'A journal entry: no amount is shown or filled in',
+      render: view({
+        page: FILED_FOR_ENTRY,
+        act: ['[data-of="rate/JournalEntry/JV-1001"] input'],
       }),
     },
     {

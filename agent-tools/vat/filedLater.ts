@@ -202,6 +202,8 @@ export interface LateItem {
   beside?: number;
   /** For a filed [22]: the two figures it can have had. */
   in22?: { shown: Units; filed: Units };
+  /** The owner alone knows how much: no amount is named, and none is the most. */
+  asks?: true;
 }
 /** What of a period no document says: a supplementary return, a rounding. */
 export const REST_OF = 'rest/';
@@ -255,6 +257,8 @@ export interface RateHad {
   on: {
     period: string;
     net: Units;
+    /** The first record that has this amount: one after it only keeps it. */
+    by: FiledRow;
     /** Recorded before the period's own last one: its record of then. */
     before?: FiledRow;
     /** And that last one has the changed rate as well (filedRates.ts). */
@@ -282,9 +286,13 @@ export interface VatBooks {
   /** Rows taken back since the first record, read once for all periods. */
   takenBack?: TakenBack;
   /** Issue 470: what changed by a VND rate alone, said by itself. */
-  ratesChanged?: (
-    one: FiledReturn
-  ) => Promise<{ output: { more: Units }; input: { more: Units } }[]>;
+  ratesChanged?: (one: FiledReturn) => Promise<
+    {
+      referenceType: string;
+      output: { more: Units };
+      input: { more: Units };
+    }[]
+  >;
   /** What later returns have of changed rates, more to pay, by document. */
   ratesHad?: (one: FiledReturn) => Map<string, RateHad>;
 }
@@ -732,13 +740,16 @@ async function sinceFiled(
   );
   if (!since.length && !anyway && !below) return null;
   const rates = (await books.ratesChanged?.(filed)) ?? [];
+  // The VAT of a journal entry is on no line, so its rate changes none.
+  const onLines = rates.filter((x) => INVOICES.includes(x.referenceType));
   const byRate: Record<string, Units> = {
-    '25': sum(rates.map((x) => x.input.more)),
-    '35': sum(rates.map((x) => x.output.more)),
+    '25': sum(onLines.map((x) => x.input.more)),
+    '35': sum(onLines.map((x) => x.output.more)),
   };
   // One that is gone since takes along what a later return had for its rate.
   const had = books.ratesHad?.(filed);
   for (const x of since) {
+    if (!INVOICES.includes(x.type)) continue;
     const its = (x.gone && had?.get(refOf(x))?.net) || ZERO;
     if (x.type === ModelNameEnum.PurchaseInvoice) byRate['25'] -= its;
     else byRate['35'] += its;
@@ -1745,7 +1756,10 @@ export const twoWays = (x: Units): Both => ({
   against: above(-x),
 });
 /** By how much a record says more tax than Pacioli's own had, or less. */
-const restOf = (row: FiledRow) => twoWays(filedBeside(row)?.rest ?? ZERO);
+const withoutRates = (rest: Units, byRates: Units): Both => {
+  const its = rest + byRates;
+  return twoWays(byRates !== ZERO && abs(its) <= WHOLE ? ZERO : its);
+};
 
 /**
  * Of the VAT on imports in a filed return, what was booked after a moment: a
@@ -1993,7 +2007,9 @@ interface LeftOut extends Both {
  */
 async function leftOut(
   { first, last, ...one }: FiledReturn,
-  below33311: FiledBelowOf | undefined
+  below33311: FiledBelowOf | undefined,
+  /** Issue 470: in [37], less [38], of later ones, and rightly not on it. */
+  byRates: Units
 ): Promise<LeftOut | null> {
   if (first.number === last.number) return { ...none(), was: ZERO, off: ZERO };
   const its = { ...one, first, last };
@@ -2005,7 +2021,10 @@ async function leftOut(
     if (below?.rule === 'cancelled' || below?.rule === 'unclear') return null;
     // The VAT below 33311 is no typing mistake: it is a line of its own.
     if (below?.rule !== 'ask')
-      return below ? twoWays(below.unexplained) : restOf(row);
+      return withoutRates(
+        below ? below.unexplained : filedBeside(row)?.rest ?? ZERO,
+        row === last ? byRates : ZERO
+      );
     return row === first && now?.rule === 'told'
       ? twoWays(unexplainedBefore(below, now))
       : null;
@@ -2309,7 +2328,7 @@ export async function unsureMonth(
   books: LateBooks,
   below33311: FiledBelowOf | undefined
 ): Promise<Unsure | null> {
-  const left = await leftOut(one, below33311);
+  const left = await leftOut(one, below33311, ratesLeftOut(filed.all, one).net);
   if (!left) return null;
   const records = recordsOf(filed);
   if (resetAfter(await byBooks(records, one.to, { below33311 }), one.to))
@@ -2344,7 +2363,7 @@ export async function isLeftOutUnknown(
   const reset = resetAfter(await byBooks(records, to, { below33311 }), to);
   return reset
     ? !!(await gapAfter(one, records, below33311))
-    : !(await leftOut(one, below33311));
+    : !(await leftOut(one, below33311, ZERO));
 }
 
 /** Issue 427: it is known what a record has of the VAT below 33311. */
@@ -2406,8 +2425,10 @@ async function partOf(
   const { first, last } = one;
   if (noDong) return null;
   const isKept = first.number !== last.number;
-  const e2 = await unexplainedIn(fyo, one, last, books);
-  const e1 = isKept ? await unexplainedIn(fyo, one, first, books) : e2;
+  const on = await unexplainedIn(fyo, one, last, books);
+  const by = withoutRates(on ?? ZERO, ratesLeftOut(filed.all, one).net);
+  const e2 = on === null ? null : by.favour - by.against;
+  const e1 = isKept ? await unexplainedIn(fyo, one, first, books) : on;
   if (!e1 || e2 === null) return null;
   const amount = inTax ?? e2 - own;
   // Never more than the first one had, and the same way: "still has that".
@@ -2631,7 +2652,11 @@ export async function laterOf(
     }
     // And what a supplementary return left out of what was entered for it. Not
     // known: no amount, but the bills are named (unclearBelow.ts).
-    const left = await leftOut(one, books.below33311);
+    const left = await leftOut(
+      one,
+      books.below33311,
+      ratesLeftOut(filed.all, one).net
+    );
     // Whether these changed the return isn't known, so nor which lines of it.
     unsure =
       left &&
@@ -2981,14 +3006,10 @@ export async function filedLater(
  * one had before it is on top of that; unless it was filed without it.
  */
 export function ratesHad(all: FiledReturn[], one: FiledReturn) {
-  const after = ratesIn(all, one, (x) => x.last.root >= one.last.root);
-  const before = ratesIn(all, one, (x) => x.last.root < one.last.root);
-  const had = sum([...before.values()].map((x) => x.net));
-  const off = filedDifference(one.last)?.net ?? ZERO;
-  const isLeftOut =
-    had > ZERO ? off <= WHOLE - had : had < ZERO && off >= -had - WHOLE;
-  if (isLeftOut) return after;
+  const { after, before } = ratesIn(all, one);
+  const without = ratesLeftOut(all, one).of;
   for (const [of, x] of before) {
+    if (without.has(of)) continue;
     const its = after.get(of) ?? { net: ZERO, on: [] };
     after.set(of, {
       net: its.net + x.net,
@@ -2998,31 +3019,139 @@ export function ratesHad(all: FiledReturn[], one: FiledReturn) {
   return after;
 }
 
+/**
+ * Of what later returns had for changed rates before a period's last return
+ * was recorded, what that one was filed without, as it should be: `net` is more
+ * to pay, `of` the documents, where only these come to it. A document's amount
+ * was left out as a whole or not at all: so all of them, one or some, or all
+ * and something else. Any other difference is named, and so is one that more
+ * than one group comes to, as nobody knows which of them it was.
+ */
+export function ratesLeftOut(
+  all: FiledReturn[],
+  one: FiledReturn
+): { net: Units; of: Set<string> } {
+  const off = filedDifference(one.last)?.net ?? ZERO;
+  const { before } = ratesIn(all, one);
+  // Pacioli's own has no journal entry's VAT but that of an import: no other
+  // entry's rate makes a difference.
+  const isOnOwn = (of: string) => {
+    const at = of.indexOf('/');
+    return (
+      INVOICES.includes(of.slice(0, at)) || !!one.imports?.has(of.slice(at + 1))
+    );
+  };
+  const its = [...before]
+    .filter(([of]) => isOnOwn(of))
+    .map(([of, x]) => ({ of, vat: x.net }));
+  if (abs(off) < WHOLE || !its.length) return { net: ZERO, of: new Set() };
+  const had = sum(its.map((x) => x.vat));
+  const isIt = (vat: Units) => abs(off + vat) <= WHOLE;
+  const some = someOf(its).filter((x) => x.some.length && isIt(x.vat));
+  const isAll =
+    isIt(had) ||
+    (some.length !== 1 &&
+      (had > ZERO ? off <= WHOLE - had : had < ZERO && off >= -had - WHOLE));
+  const without = isAll ? its : some.length === 1 ? some[0].some : [];
+  // Only what isn't said to be on both returns: else the total is wrong.
+  const vat = sum(without.map((x) => x.vat));
+  return {
+    net: without.length && isIt(vat) ? -off : vat,
+    of: new Set(without.map((x) => x.of)),
+  };
+}
+
+/** The same by return and line, for the period's own page: where it is. */
+export function ratesElsewhere(
+  all: FiledReturn[],
+  one: FiledReturn
+): LaterHas | undefined {
+  const { net, of } = ratesLeftOut(all, one);
+  const on = [...ratesIn(all, one).before]
+    .filter(([key]) => of.has(key))
+    .flatMap(([, x]) => x.on);
+  // Some of it the other way: no one line has the difference.
+  if (!on.length || on.some((x) => x.net > ZERO !== net > ZERO)) return;
+  const line = lineOf(net > ZERO ? 'against' : 'favour');
+  const by = new Map<string, Units>();
+  for (const x of on) by.set(x.period, (by.get(x.period) ?? ZERO) + x.net);
+  const had = [...by].map(([period, x]) => ({ period, line, amount: abs(x) }));
+  return { had, open: [], isChanged: false };
+}
+
+/**
+ * What later returns have for the changed rates of a period, by document: what
+ * they had when its last return was recorded, and what came since. A further
+ * return for the later period, recorded after that one, has the same [37] once
+ * more: that isn't new, so it goes by the record that had it first.
+ */
 function ratesIn(
   all: FiledReturn[],
-  one: FiledReturn,
-  isOf: (later: FiledReturn) => boolean
-) {
-  const then = (later: FiledReturn) => {
-    if (later.last.root >= one.last.root) return {};
-    const rows = one.rows.filter((x) => x.root < later.last.root);
-    return { before: rows[rows.length - 1] ?? one.first };
+  one: FiledReturn
+): Record<'before' | 'after', Map<string, RateHad>> {
+  const out = {
+    before: new Map<string, RateHad>(),
+    after: new Map<string, RateHad>(),
   };
-  const out = new Map<string, RateHad>();
+  const add = (
+    to: Map<string, RateHad>,
+    of: string,
+    x: RateHad['on'][number]
+  ) => {
+    if (x.net === ZERO) return;
+    const its = to.get(of) ?? { net: ZERO, on: [] };
+    to.set(of, { net: its.net + x.net, on: [...its.on, x] });
+  };
   for (const later of all) {
-    if (later.from <= one.from || !isOf(later)) continue;
-    const by = told(later);
-    for (const way of WAYS)
-      for (const x of by[way].rates)
-        if (x.period === one.period) {
-          const of = x.of.slice(RATE_OF.length);
-          const vat = way === 'against' ? vatOf(x) : -vatOf(x);
-          const its = out.get(of) ?? { net: ZERO, on: [] };
-          const here = its.on.find((y) => y.period === later.period);
-          if (here) here.net += vat;
-          else its.on.push({ period: later.period, net: vat, ...then(later) });
-          out.set(of, { net: its.net + vat, on: its.on });
-        }
+    if (later.from <= one.from) continue;
+    /** By document, more to pay by [37], less [38], as a record has it. */
+    const inRow = (row: FiledRow) => {
+      const by = told(later, row);
+      const its = new Map<string, Units>();
+      for (const way of WAYS)
+        for (const x of by[way].rates)
+          if (x.period === one.period) {
+            const of = x.of.slice(RATE_OF.length);
+            const vat = way === 'against' ? vatOf(x) : -vatOf(x);
+            its.set(of, (its.get(of) ?? ZERO) + vat);
+          }
+      return its;
+    };
+    const now = inRow(later.last);
+    if (!now.size) continue;
+    const rows = later.standing.map((row) => ({ row, its: inRow(row) }));
+    const then = rows.filter((x) => x.row.root < one.last.root);
+    for (const [of, net] of now) {
+      let by = later.last;
+      for (const x of [...rows].reverse()) {
+        if (x.its.get(of) !== net) break;
+        by = x.row;
+      }
+      const isMore = net > ZERO;
+      const hadIt = ({ its }: typeof then[number]) => {
+        const x = its.get(of) ?? ZERO;
+        return x !== ZERO && x > ZERO === isMore;
+      };
+      // As much as it had then, if it still has that much.
+      let had = ZERO;
+      let first: FiledRow | undefined;
+      for (const x of [...then].reverse()) {
+        if (!hadIt(x)) break;
+        if (!first) had = least(abs(x.its.get(of)!), abs(net));
+        first = x.row;
+      }
+      const same = isMore ? had : -had;
+      if (first) {
+        const { root } = first;
+        const rows = one.rows.filter((x) => x.root < root);
+        add(out.before, of, {
+          ...{ period: later.period, net: same, by },
+          before: rows[rows.length - 1] ?? one.first,
+        });
+      }
+      const more = { net: net - same, by };
+      add(out.after, of, { period: later.period, ...more });
+    }
   }
   return out;
 }

@@ -385,6 +385,47 @@ async function onSupplier(fyo: Fyo, bill: string): Promise<boolean> {
   return false;
 }
 
+/** So many names go into one question to the database. */
+const NAMES = 500;
+export const inParts = <T>(all: T[]) =>
+  Array.from({ length: Math.ceil(all.length / NAMES) }, (_, i) =>
+    all.slice(i * NAMES, (i + 1) * NAMES)
+  );
+
+/**
+ * Of these, the entries with a line on 33312, by their own lines: whether all
+ * of an entry's VAT is that of an import, or there is other VAT beside it, as
+ * where a payment to customs has a cost's VAT on it (issue 470).
+ */
+export async function importKinds(fyo: Fyo, names: string[]) {
+  const out = new Map<string, 'alone' | 'mixed'>();
+  const accounts = names.length
+    ? await importVatAccounts(fyo)
+    : new Set<string>();
+  if (!accounts.size) return out;
+  const sides = new Map<string, Awaited<ReturnType<typeof accountSideOf>>>();
+  for (const part of inParts(names))
+    for (const { name, lines } of await entriesNamed(fyo, part)) {
+      if (!lines.some((l) => accounts.has(l.account))) continue;
+      const its = [];
+      for (const l of lines) {
+        const onImports = accounts.has(l.account);
+        let side = sides.get(l.account);
+        if (side === undefined)
+          sides.set(l.account, (side = await accountSideOf(fyo, l.account)));
+        const onInput = !onImports && side === 'purchase';
+        its.push({ ...l, onImports, onInput, onSales: side === 'sales' });
+      }
+      const input = its
+        .filter((l) => l.onInput)
+        .reduce((n, l) => n + l.debit - l.credit, ZERO);
+      const isAlone =
+        importVatLines(its).booked === input && !its.some((l) => l.onSales);
+      out.set(name, isAlone ? 'alone' : 'mixed');
+    }
+  return out;
+}
+
 /** The posted entries with a line on these accounts, with all their lines. */
 async function entriesOn(fyo: Fyo, accounts: string[]) {
   const names = [

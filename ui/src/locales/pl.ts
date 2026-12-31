@@ -4720,6 +4720,7 @@ export default language({
     'vatFiled.for.supplementary': 'Zmiana z deklaracji uzupełniającej za {period}',
     'vatFiled.for.books': 'Błąd w polu [22] deklaracji za {period}',
     'vatFiled.for.rate': 'Zmieniony kurs VND dokumentu {document} ({period})',
+    'vatFiled.for.rateEntry': 'VAT z polecenia księgowania {document} ({period})',
     'vatFiled.for.below33311': 'VAT od sprzedaży za {period} na kontach poniżej 33311',
     'vatFiled.for.in22': 'Pole [22] deklaracji za {period}',
     'vatFiled.for.imports': 'VAT od importu bez zgłoszenia celnego w Pacioli',

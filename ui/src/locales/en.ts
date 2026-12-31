@@ -4462,6 +4462,7 @@ export default language({
     'vatFiled.for.supplementary': 'What the supplementary return for {period} changed',
     'vatFiled.for.books': 'What [22] of the return for {period} had wrong',
     'vatFiled.for.rate': 'The changed VND rate of {document} ({period})',
+    'vatFiled.for.rateEntry': 'VAT from journal entry {document} ({period})',
     'vatFiled.for.below33311': 'VAT on sales for {period} on accounts below 33311',
     'vatFiled.for.in22': '[22] of the return for {period}',
     'vatFiled.for.imports': 'VAT on imports without a customs declaration in Pacioli',

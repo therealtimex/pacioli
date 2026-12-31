@@ -1245,6 +1245,7 @@ export const lateSaid = ({
   none,
   beside,
   in22,
+  asks,
 }: LateItem) => ({
   of,
   period,
@@ -1258,6 +1259,7 @@ export const lateSaid = ({
   })),
   ...(none ? { none } : {}),
   ...(beside ? { beside } : {}),
+  ...(asks ? { asks } : {}),
   ...(in22
     ? { in22: { shown: money(in22.shown), filed: money(in22.filed) } }
     : {}),

@@ -186,6 +186,7 @@ import {
   LateItem,
   inCreditOf,
   laterHasOf,
+  ratesElsewhere,
   ratesHad,
   laterOf,
   ReturnRead,
@@ -193,10 +194,10 @@ import {
 } from '../vat/filedLater';
 import {
   RateChange,
-  isOpen as isRateOpen,
   rateItems,
   ratesAtMonthEnd,
   ratesBefore,
+  ratesInCalendar,
   ratesChanged,
   ratesOnRecord,
   ratesOwn,
@@ -1744,6 +1745,7 @@ export async function differsOf(
         code: string;
         message: string;
         periods?: { notNamed?: unknown }[];
+        say?: Said[];
       }[];
     };
     // Issue 454: beside it, what of it is left with all that came since.
@@ -1754,9 +1756,9 @@ export async function differsOf(
           (i.code === 'FILED_LATER' && i.periods?.some((x) => x.notNamed))
       ),
       // Issue 470: where to look, as its page has the documents.
-      ...(issues.some((i) => i.code === 'VND_RATE_CHANGED')
-        ? ratesBefore([record.period], true)
-        : []),
+      ...issues
+        .filter((i) => i.code === 'VND_RATE_CHANGED')
+        .flatMap((i) => ratesInCalendar(record.period, i)),
     ];
   } catch (e) {
     if (e instanceof AgentToolError) return differsIssue(record);
@@ -4006,7 +4008,7 @@ export const getVatReturnTool: ReadTool & {
                 await namedIn(ownRecord),
                 await belowIn(ownRecord),
                 foreignBooks
-                  ? undefined
+                  ? ratesElsewhere(filed.all, ownRecord)
                   : await laterHasOf(fyo, filed, ownRecord, vatBooks),
                 foreignBooks
                   ? null
@@ -4069,9 +4071,10 @@ export const getVatReturnTool: ReadTool & {
     else
       issues.push(
         ...ratesBefore(
-          ratesOf
-            .filter((_, i) => rateChanges[i]?.some(isRateOpen))
-            .map((x) => x.period)
+          ratesOf.map(({ period }, i) => ({
+            period,
+            all: rateChanges[i] ?? [],
+          }))
         )
       );
     // As on the next return: what is from before the change to deduction.
