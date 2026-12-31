@@ -4537,6 +4537,7 @@ export default language({
       'The VAT from {entry} was never included in the return for {period} or any supplementary return for that period.',
     'vatFiled.entry.checked':
       'I checked this entry. No further action is needed.',
+    'vatFiled.entry.also': 'Also confirm for this answer:',
     'vatFiled.entry.either':
       'Before choosing either answer, check with your accountant whether the VAT itself needs declaring or correcting. If you’re unsure, leave the question open.',
     'vatFiled.entry.only':

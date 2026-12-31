@@ -67,6 +67,11 @@ async function begin(x: FiledEntry) {
   open.value = x.of;
   await focusOn('input');
 }
+/** What was confirmed was confirmed for the other answer. */
+function choose(say: string) {
+  Object.assign(state, { say, nothingToDo: false });
+  tried.value = false;
+}
 async function cancel() {
   open.value = '';
   error.value = '';
@@ -183,63 +188,84 @@ async function save(x: FiledEntry) {
         <p data-test="vat-filed-entry-before">
           {{ t(x.canNever ? 'vatFiled.entry.either' : 'vatFiled.entry.only') }}
         </p>
-        <fieldset class="space-y-2">
+        <fieldset class="space-y-6">
           <legend class="sr-only">
             {{ t('vatFiled.entry.title', { entry: x.name }) }}
           </legend>
-          <label
+          <div
             v-for="s in x.canNever ? ['never', 'checked'] : ['checked']"
             :key="s"
-            class="flex items-start gap-2"
+            class="space-y-3"
+            :data-test="`vat-filed-entry-choice-${s}`"
           >
-            <input
-              type="radio"
-              :name="`${id}-say`"
-              class="mt-1"
-              :value="s"
-              :checked="state.say === s"
-              :aria-invalid="tried && missing.say ? 'true' : undefined"
-              :data-test="`vat-filed-entry-say-${s}`"
-              @change="state.say = s"
-            />
-            <span>{{ statement(x, s) }}</span>
-          </label>
+            <label class="flex items-start gap-2">
+              <input
+                type="radio"
+                :name="`${id}-say`"
+                class="mt-1"
+                :value="s"
+                :checked="state.say === s"
+                :aria-invalid="tried && missing.say ? 'true' : undefined"
+                :data-test="`vat-filed-entry-say-${s}`"
+                @change="choose(s)"
+              />
+              <span>{{ statement(x, s) }}</span>
+            </label>
+            <div v-if="state.say === s" class="space-y-3 pl-6">
+              <div v-if="s === 'never'" class="space-y-1">
+                <p
+                  :id="`${id}-also`"
+                  class="text-text-muted"
+                  data-test="vat-filed-entry-also"
+                >
+                  {{ t('vatFiled.entry.also') }}
+                </p>
+                <label class="flex items-start gap-2">
+                  <input
+                    type="checkbox"
+                    class="mt-1"
+                    :checked="state.nothingToDo"
+                    :aria-describedby="`${id}-also`"
+                    :aria-invalid="
+                      tried && missing.nothingToDo ? 'true' : undefined
+                    "
+                    data-test="vat-filed-entry-nothing"
+                    @change="
+                      state.nothingToDo = (
+                        $event.target as HTMLInputElement
+                      ).checked
+                    "
+                  />
+                  <span>{{ statement(x, 'checked') }}</span>
+                </label>
+                <FieldError
+                  v-if="tried && missing.nothingToDo"
+                  field="nothingToDo"
+                  >{{ t('vatFiled.entry.confirm') }}</FieldError
+                >
+              </div>
+              <div>
+                <Label :for="`${id}-reason`">{{
+                  t('vatFiled.entry.why')
+                }}</Label>
+                <Textarea
+                  :id="`${id}-reason`"
+                  v-model="state.reason"
+                  class="w-full"
+                  maxlength="2000"
+                  :aria-invalid="tried && missing.reason ? 'true' : undefined"
+                  data-test="vat-filed-entry-why"
+                />
+                <FieldError v-if="tried && missing.reason" field="reason">{{
+                  t('vatFiled.entry.reasonShort', { count: REASON_AT_LEAST })
+                }}</FieldError>
+              </div>
+            </div>
+          </div>
           <FieldError v-if="tried && missing.say" field="say">{{
             t('vatFiled.entry.choose')
           }}</FieldError>
         </fieldset>
-        <div v-if="state.say === 'never'">
-          <label class="flex items-start gap-2">
-            <input
-              type="checkbox"
-              class="mt-1"
-              :checked="state.nothingToDo"
-              :aria-invalid="tried && missing.nothingToDo ? 'true' : undefined"
-              data-test="vat-filed-entry-nothing"
-              @change="
-                state.nothingToDo = ($event.target as HTMLInputElement).checked
-              "
-            />
-            <span>{{ statement(x, 'checked') }}</span>
-          </label>
-          <FieldError v-if="tried && missing.nothingToDo" field="nothingToDo">{{
-            t('vatFiled.entry.confirm')
-          }}</FieldError>
-        </div>
-        <div>
-          <Label :for="`${id}-reason`">{{ t('vatFiled.entry.why') }}</Label>
-          <Textarea
-            :id="`${id}-reason`"
-            v-model="state.reason"
-            class="w-full"
-            maxlength="2000"
-            :aria-invalid="tried && missing.reason ? 'true' : undefined"
-            data-test="vat-filed-entry-why"
-          />
-          <FieldError v-if="tried && missing.reason" field="reason">{{
-            t('vatFiled.entry.reasonShort', { count: REASON_AT_LEAST })
-          }}</FieldError>
-        </div>
         <HelpText data-test="vat-filed-entry-effect">{{
           t('vatFiled.entry.effect')
         }}</HelpText>

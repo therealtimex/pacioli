@@ -701,8 +701,28 @@ test('issue 470 ui: a journal entry that needs nothing more', async (t) => {
   await open(0);
   t.match(flat(all(root, 'vat-filed-entry-before')[0]), /choosing either/);
   await submit(root, 'vat-filed-entry-form');
-  t.deepEqual(errors(), ['say', 'reason'], 'nothing is chosen beforehand');
+  t.deepEqual(errors(), ['say'], 'nothing is chosen beforehand');
+  /** What stands under a choice; the reason is with the chosen one. */
+  const under = (say: string) => {
+    const [its] = all(root, `vat-filed-entry-choice-${say}`);
+    return ['also', 'nothing', 'why'].filter(
+      (x) => all(its, `vat-filed-entry-${x}`).length
+    );
+  };
+  t.deepEqual([under('never'), under('checked')], [[], []]);
   await tick(root, 'vat-filed-entry-say-never');
+  t.deepEqual(
+    [under('never'), under('checked')],
+    [['also', 'nothing', 'why'], []]
+  );
+  const ticked = () => all(root, 'vat-filed-entry-nothing')[0].props.checked;
+  t.equal(ticked(), false, 'not ticked beforehand');
+  await tick(root, 'vat-filed-entry-nothing');
+  t.equal(ticked(), true);
+  await tick(root, 'vat-filed-entry-say-checked');
+  t.deepEqual([under('never'), under('checked')], [[], ['why']]);
+  await tick(root, 'vat-filed-entry-say-never');
+  t.equal(ticked(), false, 'another choice takes the tick away');
   await why('  no VAT  ');
   await submit(root, 'vat-filed-entry-form');
   t.deepEqual(errors(), ['nothingToDo', 'reason']);

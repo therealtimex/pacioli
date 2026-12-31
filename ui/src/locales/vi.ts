@@ -4430,6 +4430,7 @@ export default language({
       'Thuế GTGT của bút toán {entry} chưa từng được kê khai trên tờ khai kỳ {period} hoặc bất kỳ tờ khai bổ sung nào của kỳ đó.',
     'vatFiled.entry.checked':
       'Tôi đã kiểm tra bút toán này. Không cần làm gì thêm.',
+    'vatFiled.entry.also': 'Hãy xác nhận thêm cho câu trả lời này:',
     'vatFiled.entry.either':
       'Trước khi chọn một trong hai câu trả lời, hãy hỏi kế toán xem có cần kê khai hoặc điều chỉnh số thuế GTGT này không. Nếu chưa chắc, hãy để câu hỏi này chờ xử lý.',
     'vatFiled.entry.only':

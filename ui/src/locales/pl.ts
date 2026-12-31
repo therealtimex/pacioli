@@ -4795,6 +4795,7 @@ export default language({
       'VAT z zapisu {entry} nie został ujęty ani w deklaracji za {period}, ani w żadnej korekcie deklaracji za ten okres.',
     'vatFiled.entry.checked':
       'Po sprawdzeniu tego zapisu stwierdzam, że nie trzeba nic więcej robić.',
+    'vatFiled.entry.also': 'Do tej odpowiedzi potwierdź także:',
     'vatFiled.entry.either':
       'Przed wyborem odpowiedzi sprawdź z księgowym, czy trzeba wykazać lub skorygować ten VAT. W razie wątpliwości pozostaw pytanie otwarte.',
     'vatFiled.entry.only':

@@ -86,6 +86,18 @@ export default defineEntry({
       }),
     },
     {
+      id: 'unconfirmed',
+      kind: 'other',
+      label: 'Never included, and the second statement not confirmed',
+      render: view(FILED_ENTRIES, {
+        act: [
+          ...NEVER,
+          ['[data-test=vat-filed-entry-why]', 'Compared with the return.'],
+          '[data-test=vat-filed-entry-save]',
+        ],
+      }),
+    },
+    {
       id: 'reader',
       kind: 'disabled',
       label: 'Somebody who can’t record: no button',
@@ -123,7 +135,7 @@ export default defineEntry({
       alone: true,
       render: view(FILED_ENTRIES, {
         lang: 'vi',
-        act: [...OPEN, '[data-test=vat-filed-entry-save]'],
+        act: [...NEVER, '[data-test=vat-filed-entry-save]'],
       }),
     },
   ],
