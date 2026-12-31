@@ -82,10 +82,10 @@ export async function vatCutInvoicedBeforeField(
       const { vat } = await taxOnRevenueOn(fyo, date);
       what.add(
         vat === true
-          ? `This company pays VAT on its revenue: tell the Human, and ask their accountant whether the reduction in its percentage still applies to this delivery. Change nothing before that.`
+          ? `This company pays VAT on its revenue: tell the Human to ask their accountant whether the reduction in its percentage still applies to this delivery. Change nothing before they answer.`
           : `What normally counts for goods is the day the buyer takes ownership or gets the right to use them (Decree 254/2026/NĐ-CP, Article 9(1)); no accountant has confirmed that for us yet. So 10% may apply to the part transferred after ${dmy(
               through
-            )}, unless the rate is extended. Tell the Human, and ${CHECK_FIRST}${
+            )}, unless the rate is extended. Tell the Human: ${CHECK_FIRST}${
               vat === null
                 ? ' If the company pays VAT on its revenue, ask whether the reduction in its percentage still applies instead.'
                 : ''

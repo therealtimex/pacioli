@@ -540,7 +540,7 @@ test('approved before it left: the answer that posts it says so', async (t) => {
   t.deepEqual(fuelLeftLater?.lines, [1]);
   t.match(
     fuelLeftLater?.message ?? '',
-    /is posted, as approved\. .*left from 04\/01\/2027 on .* Tell the Human, and ask whether any of it is fuel\. If it is, 10% may apply to the part transferred after 31\/12\/2026, unless the relief is extended: ask their accountant to check the transfer date, .* before changing anything\./
+    /is posted, as approved\. .*left from 04\/01\/2027 on .* Tell the Human, and ask whether any of it is fuel\. If it is, 10% may apply to the part transferred after 31\/12\/2026, unless the relief is extended: their accountant has to check the transfer date, .* Change nothing before they answer\.$/
   );
   t.notOk(
     /don’t approve/.test(fuelLeftLater?.message ?? ''),

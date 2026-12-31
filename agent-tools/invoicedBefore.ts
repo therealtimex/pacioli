@@ -38,7 +38,7 @@ export const IF_ON_REVENUE: Words = {
 
 /** For the agent, about what is posted: who checks what before a change. */
 export const CHECK_FIRST =
-  'ask their accountant to check the transfer date, any invoice already issued and any return already filed before changing anything. An invoice that the customer has already must be corrected itself: changing the books alone doesn’t correct it.';
+  'their accountant has to check the transfer date, any invoice already issued and any return already filed before anything is changed. An invoice that the customer has already must be corrected itself: changing the books alone doesn’t correct it. Change nothing before they answer.';
 
 /** `{ invoices, message }` of an answer that posted a shipment. */
 export interface InvoicedBefore {
