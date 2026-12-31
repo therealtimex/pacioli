@@ -21,10 +21,15 @@ async function company(kind: Any, method: Method) {
     await (await c.fyo.doc.getDoc(schemaName, name)).submit();
     return name;
   };
-  const sent = async (schemaName: string, name: string, units: number) => {
+  const sent = async (
+    schemaName: string,
+    name: string,
+    units: number,
+    on = date()
+  ) => {
     const doc = await (await c.fyo.doc.getDoc(schemaName, name)).getReturnDoc();
     for (const l of doc.items) await l.set('quantity', -units);
-    await doc.set('date', day(date()));
+    await doc.set('date', day(on));
     if (schemaName === PI) await doc.set('returnReason', 'Trả hàng');
     await doc.sync();
     return post(schemaName, doc.name);
@@ -76,7 +81,8 @@ async function company(kind: Any, method: Method) {
     return post(PR, name);
   };
   const back = (receipt: string, units: number) => sent(PR, receipt, units);
-  const note = (bill: string, units: number) => sent(PI, bill, units);
+  const note = (bill: string, units: number, on?: string) =>
+    sent(PI, bill, units, on);
   /** By goods return: the units and the amount to get a debit note for. */
   const owed = async (month = '08', last = '31') => {
     const { backsWithoutNote } = await c.read('get_period_close_check', {
@@ -279,14 +285,26 @@ test('issue 379: two goods returns: the first is replaced first', async (t) => {
   t.end();
 });
 
+test('issue 379: the debit note of the month after is still named', async (t) => {
+  const h: Any = await company('tt133', 'MovingAverage');
+  const x = await h.start(6, 6, 6);
+  const back = await h.back(x.first, 2);
+  await h.note(x.bill, 2, '2026-09-03');
+  t.deepEqual(await h.owed(), [[back, 2, 220_000, 200_000]], 'in August');
+  t.deepEqual(await h.owed('09', '30'), [], 'not in September');
+  await closeAll();
+  t.end();
+});
+
 for (const from of ['the order', 'the bill'])
   test(`issue 379: new ones from ${from} came the month after`, async (t) => {
     const h: Any = await company('tt133', 'MovingAverage');
     const x = await h.start(6, 6, 6);
     const back = await h.back(x.first, 2);
+    t.deepEqual(await h.owed(), [[back, 2, 220_000, 200_000]], 'before');
     if (from === 'the order') await x.receive(2, '2026-09-03');
     else await h.fromBill(x.bill, 2, '2026-09-03');
-    t.deepEqual(await h.owed(), [[back, 2, 220_000, 200_000]], 'in August');
+    t.deepEqual(await h.owed(), [], 'August, looked at again');
     t.deepEqual(await h.owed('09', '30'), [], 'not in September');
     await closeAll();
     t.end();

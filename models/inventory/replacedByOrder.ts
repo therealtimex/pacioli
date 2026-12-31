@@ -7,6 +7,8 @@
  * billed after the debit notes if that is more, less what is here. No more of a
  * goods return can still want its debit note.
  * What came can also be the rest of the order: then as many are still missing.
+ * What came after the period counts too, as what is made from the bill does: a
+ * debit note entered now would be wrong.
  */
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
@@ -70,7 +72,7 @@ export async function stillMissing(
       { orderItem: ['in', asked] }
     );
     const docs = (await fyo.db.getAllRaw(schemaName, {
-      fields: ['name', 'date'],
+      fields: ['name', 'date', 'returnAgainst'],
       filters: {
         name: ['in', [...new Set(its.map((l) => String(l.parent)))]],
         submitted: true,
@@ -79,7 +81,12 @@ export async function stillMissing(
     })) as Row[];
     const live = new Set(
       docs
-        .filter((d) => (storedCalendarDate(d.date as string) ?? '') <= toDate)
+        .filter(
+          (d) =>
+            (schemaName === ModelNameEnum.PurchaseReceipt &&
+              !d.returnAgainst) ||
+            (storedCalendarDate(d.date as string) ?? '') <= toDate
+        )
         .map((d) => d.name)
     );
     const by = new Map<string, { net: number; returned: number }>();
