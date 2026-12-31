@@ -35,7 +35,9 @@ import {
   LaterAnswer,
   laterAnswerIn,
   Way,
+  RATE_OF,
 } from './filedAnswers';
+import { importKinds } from './importVat';
 import { BELOW } from './below33311';
 
 export const SET_VAT_FILED = 'set_vat_filed';
@@ -159,6 +161,11 @@ export interface FiledReturn {
    * that was taken back since.
    */
   was22?: Units;
+  /**
+   * Issue 470: of the entries that a recorded [37] or [38] names, those with
+   * the VAT of an import and no other: Pacioli's own return can have that.
+   */
+  imports?: Set<string>;
 }
 
 /** Why a record is left out: changed since, or signed with an earlier key. */
@@ -500,6 +507,8 @@ export async function filedReturns(fyo: Fyo): Promise<FiledReturns> {
     all.push({ period, from, to, ...counts });
   }
   all.sort((a, b) => a.from.localeCompare(b.from));
+  const imports = await importsNamed(fyo, all);
+  if (imports.size) for (const x of all) x.imports = imports;
   const places = placesOf(later, all);
   return {
     all,
@@ -508,6 +517,17 @@ export async function filedReturns(fyo: Fyo): Promise<FiledReturns> {
       .map(([period, why]) => ({ period, why }))
       .sort((a, b) => a.period.localeCompare(b.period)),
   };
+}
+
+const ENTRY_OF = `${RATE_OF}JournalEntry/`;
+async function importsNamed(fyo: Fyo, all: FiledReturn[]) {
+  const names = all
+    .flatMap((x) => x.standing)
+    .flatMap((x) => Object.values(x.answers ?? {}).flatMap((y) => y ?? []))
+    .filter((x) => x.of.startsWith(ENTRY_OF))
+    .map((x) => x.of.slice(ENTRY_OF.length));
+  const kinds = await importKinds(fyo, [...new Set(names)]);
+  return new Set([...kinds].filter(([, x]) => x === 'alone').map(([x]) => x));
 }
 
 /** All of a period that ended by that day, also when it was filed later. */

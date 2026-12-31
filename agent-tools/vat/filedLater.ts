@@ -257,7 +257,7 @@ export interface RateHad {
   on: {
     period: string;
     net: Units;
-    /** The record that has it. */
+    /** The first record that has this amount: one after it only keeps it. */
     by: FiledRow;
     /** Recorded before the period's own last one: its record of then. */
     before?: FiledRow;
@@ -3033,9 +3033,16 @@ export function ratesLeftOut(
 ): { net: Units; of: Set<string> } {
   const off = filedDifference(one.last)?.net ?? ZERO;
   const { before } = ratesIn(all, one);
-  // Pacioli's own has no journal entry's VAT: a difference isn't by its rate.
+  // Pacioli's own has no journal entry's VAT but that of an import: no other
+  // entry's rate makes a difference.
+  const isOnOwn = (of: string) => {
+    const at = of.indexOf('/');
+    return (
+      INVOICES.includes(of.slice(0, at)) || !!one.imports?.has(of.slice(at + 1))
+    );
+  };
   const its = [...before]
-    .filter(([of]) => INVOICES.includes(of.slice(0, of.indexOf('/'))))
+    .filter(([of]) => isOnOwn(of))
     .map(([of, x]) => ({ of, vat: x.net }));
   if (abs(off) < WHOLE || !its.length) return { net: ZERO, of: new Set() };
   const had = sum(its.map((x) => x.vat));
@@ -3112,10 +3119,14 @@ function ratesIn(
     };
     const now = inRow(later.last);
     if (!now.size) continue;
-    const then = later.standing
-      .filter((x) => x.root < one.last.root)
-      .map((row) => ({ row, its: inRow(row) }));
+    const rows = later.standing.map((row) => ({ row, its: inRow(row) }));
+    const then = rows.filter((x) => x.row.root < one.last.root);
     for (const [of, net] of now) {
+      let by = later.last;
+      for (const x of [...rows].reverse()) {
+        if (x.its.get(of) !== net) break;
+        by = x.row;
+      }
       const isMore = net > ZERO;
       const hadIt = ({ its }: typeof then[number]) => {
         const x = its.get(of) ?? ZERO;
@@ -3134,11 +3145,11 @@ function ratesIn(
         const { root } = first;
         const rows = one.rows.filter((x) => x.root < root);
         add(out.before, of, {
-          ...{ period: later.period, net: same, by: later.last },
+          ...{ period: later.period, net: same, by },
           before: rows[rows.length - 1] ?? one.first,
         });
       }
-      const more = { net: net - same, by: later.last };
+      const more = { net: net - same, by };
       add(out.after, of, { period: later.period, ...more });
     }
   }

@@ -1013,37 +1013,331 @@ for (const [what, k, said, isAgain, asked] of [
     t.end();
   });
 
-test('issue 470: a journal entry in [37], and cancelled since: no amount of it comes back', async (t) => {
-  const { c, ok, says } = await filed(t);
-  const [entry] = await at(CHANGED, () => entriesOf(c, '2026-08'));
+/** August is filed with an entry in its books, whose rate changes after that. */
+async function entryFiled(
+  t: test.Test,
+  lines: [string, number, number?][] | 'sale' | 'cost'
+) {
+  const its = await filed(t);
+  const { c, ok, says } = its;
+  const entry = await at(CHANGED, async () => {
+    if (lines === 'sale' || lines === 'cost')
+      return (await entriesOf(c, '2026-08'))[lines === 'sale' ? 0 : 1];
+    const name = nameOf(await c.entry('2026-08-17', lines));
+    await entryRate(c, name, '25000');
+    return name;
+  });
+  const of = `rate/JournalEntry/${entry}`;
+  const record = async (
+    day: string,
+    period: string,
+    said: number | null,
+    kind?: string,
+    more: Any = {}
+  ) =>
+    at(`${day}T03:00:00.000Z`, async () => {
+      const page = (await vatFiledPage(c.fyo, period)) as Any;
+      const vat = said ?? 0;
+      const [line, way] = vat > 0 ? ['37', 'against'] : ['38', 'favour'];
+      const part = {
+        ...{ of, period: '2026-08', way },
+        vat: String(Math.abs(vat)),
+      };
+      const figures = {
+        ...(vat ? { [line]: Math.abs(vat) / M } : { '37': 0 }),
+        ...{ '40': Math.max(vat, 0) / M, '43': Math.max(-vat, 0) / M },
+        // Asked for where the books have VAT paid at customs.
+        ...(typeof lines === 'string' ? {} : { '24a': 0 }),
+      };
+      ok(
+        await file(c, period, figures, {
+          answers: vat ? { [line]: [part] } : {},
+          ...(kind ? { kind, record: page.record.record } : {}),
+          ...(kind === 'supplementary' ? { filedOn: day } : {}),
+          ...more,
+        })
+      );
+    });
   await at(CHANGED, async () => {
-    const { record } = (await vatFiledPage(c.fyo, '2026-08')) as Any;
-    const more = { kind: 'resent', record: record.record };
-    ok(await fileSaid(c, '2026-08', { '40': 1.5, '43': 0 }, more));
+    const page = (await vatFiledPage(c.fyo, '2026-08')) as Any;
+    const more = { kind: 'resent', record: page.record.record };
+    ok(await fileSaid(c, '2026-08', { '24a': 0, '40': 1.5, '43': 0 }, more));
   });
-  await at(TODAY, () => entryRate(c, entry, '27000'));
-  await at(OCTOBER, async () => {
-    const of = `rate/JournalEntry/${entry}`;
-    const part = { of, period: '2026-08', way: 'against', vat: '20000' };
-    const figures = { '37': 0.02, '40': 0.02, '43': 0 };
-    ok(await file(c, '2026-09', figures, { answers: { '37': [part] } }));
+  const rateOn = (day: string, value: string) =>
+    at(`${day}T03:00:00.000Z`, () => entryRate(c, entry, value));
+  await rateOn('2026-09-28', '27000');
+  const cancelOn = (day: string) =>
+    at(`${day}T03:00:00.000Z`, async () => {
+      const doc = await c.fyo.doc.getDoc('JournalEntry', entry);
+      await doc.cancel();
+    });
+  const listed = (day: string, period: string) =>
+    at(day, async () => {
+      const { now } = (await vatFiledPage(c.fyo, period)) as Any;
+      return now.canBe
+        .filter((x: Any) => x.of === of)
+        .map((x: Any) => [x.way, Number(x.most), Number(x.left), !!x.asks]);
+    });
+  return { ...its, says, entry, of, record, rateOn, cancelOn, listed };
+}
+type EntryFiled = Awaited<ReturnType<typeof entryFiled>>;
+const BOTH_WAYS = [
+  ['against', 0, 0, true],
+  ['favour', 0, 0, true],
+];
+const DECEMBER = '2026-12-10T03:00:00.000Z';
+
+/**
+ * The rate goes from 25,000 to 27,000, September has the entry in [37], and
+ * then: only an answer given after the last change settles that change.
+ */
+for (const [what, then, asked] of [
+  [
+    'corrected, and no other rate',
+    async (x: EntryFiled) =>
+      x.record('2026-10-23', '2026-09', 20000, 'corrected'),
+    false,
+  ],
+  [
+    'corrected, then another rate',
+    async (x: EntryFiled) => {
+      await x.record('2026-10-23', '2026-09', 20000, 'corrected');
+      await x.rateOn('2026-10-25', '28000');
+    },
+    true,
+  ],
+  [
+    'another rate, then corrected with the same amount',
+    async (x: EntryFiled) => {
+      await x.rateOn('2026-10-25', '28000');
+      await x.record('2026-10-26', '2026-09', 20000, 'corrected');
+    },
+    true,
+  ],
+  [
+    'another rate, then a supplementary return with the same amount',
+    async (x: EntryFiled) => {
+      await x.rateOn('2026-10-25', '28000');
+      await x.record('2026-11-05', '2026-09', 20000, 'supplementary');
+    },
+    true,
+  ],
+  [
+    'another rate, then a supplementary return with another amount',
+    async (x: EntryFiled) => {
+      await x.rateOn('2026-10-25', '28000');
+      await x.record('2026-11-05', '2026-09', 30000, 'supplementary');
+    },
+    false,
+  ],
+  [
+    'another rate, then October has the rest',
+    async (x: EntryFiled) => {
+      await x.rateOn('2026-10-25', '28000');
+      await x.record('2026-11-20', '2026-10', 10000);
+    },
+    false,
+  ],
+] as [string, (x: EntryFiled) => Promise<unknown>, boolean][])
+  test(`issue 470: an answer on a journal entry is for the rate of then: ${what}`, async (t) => {
+    const x = await entryFiled(t, 'sale');
+    await x.record('2026-10-21', '2026-09', 20000);
+    await then(x);
+    const { message } = await x.says('2026-08', DECEMBER);
+    t.equal(message.includes(`the VAT from ${x.entry}?`), asked, message);
+    const { periods } = await x.says('2026-11', DECEMBER);
+    t.deepEqual(periods, asked ? ['2026-08'] : [], 'later pages');
+    t.end();
   });
-  await at('2026-10-25T03:00:00.000Z', async () => {
-    const doc = await c.fyo.doc.getDoc('JournalEntry', entry);
-    await doc.cancel();
+
+/** By what September has for the entry, and what comes after the cancel. */
+for (const [what, kind, said, after, asked] of [
+  ['in [37]', 'sale', 20000, null, true],
+  ['in [38]', 'cost', -20000, null, true],
+  ['in [38] of a sale', 'sale', -7000, null, true],
+  ['on no return', 'sale', 0, null, false],
+  [
+    'September filed again without it',
+    'sale',
+    20000,
+    (x: EntryFiled) => x.record('2026-11-05', '2026-09', 0, 'supplementary'),
+    false,
+  ],
+  [
+    'September filed again with it',
+    'sale',
+    20000,
+    (x: EntryFiled) =>
+      x.record('2026-11-05', '2026-09', 20000, 'supplementary'),
+    true,
+  ],
+  [
+    'October has it the other way',
+    'sale',
+    20000,
+    (x: EntryFiled) => x.record('2026-11-20', '2026-10', -20000),
+    false,
+  ],
+  [
+    'October filed, and nothing said of it',
+    'sale',
+    20000,
+    (x: EntryFiled) => x.record('2026-11-20', '2026-10', 0),
+    true,
+  ],
+] as [
+  string,
+  'sale' | 'cost',
+  number,
+  ((x: EntryFiled) => Promise<unknown>) | null,
+  boolean
+][])
+  test(`issue 470: a journal entry declared and then cancelled: ${what}`, async (t) => {
+    const x = await entryFiled(t, kind);
+    await x.record('2026-10-21', '2026-09', said);
+    await x.cancelOn('2026-10-25');
+    if (after) await after(x);
+    const words = `You recorded an adjustment for ${x.entry} in [${
+      said > 0 ? 37 : 38
+    }] on the return for 2026-09. The entry was later cancelled in Pacioli.`;
+    for (const page of ['2026-08', '2026-11']) {
+      const { message, late } = await x.says(page, DECEMBER);
+      t.equal(message.includes(words), asked, `${page}: ${message}`);
+      t.notOk(/\d,?000(\.00)?/.test(message), 'no amount');
+      t.notOk(/VND rates? changed/.test(message), 'and nothing about a rate');
+      t.deepEqual(late?.slice(0, 2) ?? [0, 0], [0, 0], 'nor in another notice');
+    }
+    const end = (await at(DECEMBER, async () => {
+      const args = { fromDate: '2026-11-01', toDate: '2026-11-30' };
+      return (await invokeAgentTool(x.c.fyo, 'get_period_close_check', args))
+        .result;
+    })) as Any;
+    t.equal(
+      (end.ratesAfterReturn ?? []).some((i: Any) => i.message.includes(words)),
+      asked,
+      'Month end'
+    );
+    t.deepEqual(
+      await x.listed(DECEMBER, '2026-11'),
+      asked ? BOTH_WAYS : [],
+      'on the list only to answer, with no amount'
+    );
+    t.end();
   });
-  const { now } = (await at(LATER, () =>
-    vatFiledPage(c.fyo, '2026-10')
-  )) as Any;
-  t.deepEqual(
-    now.canBe.filter((x: Any) => Number(x.left)).map((x: Any) => x.of),
-    [],
-    'nothing for [37] or [38]'
-  );
-  t.deepEqual(
-    (await says('2026-10', LATER)).late?.slice(0, 2) ?? [0, 0],
-    [0, 0]
-  );
+
+/** VAT on an import has an amount only where all of the entry's VAT is that. */
+for (const [what, lines, amount] of [
+  [
+    'an import alone',
+    [
+      ['1331', 100],
+      ['33312', -100],
+    ],
+    200000,
+  ],
+  [
+    'an import, and other VAT',
+    [
+      ['1331', 150],
+      ['33312', -100],
+      ['1121-01', -50],
+    ],
+    null,
+  ],
+  [
+    'an import, and VAT on a sale',
+    [
+      ['1331', 100],
+      ['33312', -100],
+      ['1121-01', 110],
+      ['5113', -100],
+      ['33311', -10],
+    ],
+    null,
+  ],
+  [
+    'customs is paid, and other VAT',
+    [
+      ['33312', 100],
+      ['1331', 50],
+      ['1121-01', -150],
+    ],
+    null,
+  ],
+] as [string, [string, number][], number | null][])
+  test(`issue 470: a journal entry with the VAT of an import: ${what}`, async (t) => {
+    const x = await entryFiled(t, lines);
+    const { message, changed } = await x.says('2026-08');
+    t.equal(message.includes(`the VAT from ${x.entry}?`), !amount, message);
+    t.deepEqual(
+      changed.map((y: Any) => y[4]),
+      amount ? [amount] : [],
+      'an amount, or none'
+    );
+    t.notOk(!amount && /\d,?000(\.00)?/.test(message), 'nor in words');
+    t.deepEqual(
+      await x.listed(OCTOBER, '2026-09'),
+      amount ? [['favour', amount, amount, false]] : BOTH_WAYS,
+      'for [37] and [38]'
+    );
+    t.end();
+  });
+
+for (const [what, dong, isTwice] of [
+  ['without it', 1700000, false],
+  ['with it', 1500000, true],
+] as const)
+  test(`issue 470: an import in [38] of September, then August again ${what}`, async (t) => {
+    const x = await entryFiled(t, [
+      ['1331', 100],
+      ['33312', -100],
+    ]);
+    await x.record('2026-10-21', '2026-09', -200000);
+    await at(LATER, async () => {
+      const page = (await vatFiledPage(x.c.fyo, '2026-08')) as Any;
+      const more = { kind: 'supplementary', record: page.record.record };
+      const figures = { '24a': 0, '40': dong / M, '43': 0 };
+      x.ok(
+        await fileSaid(x.c, '2026-08', figures, {
+          ...{ ...more, filedOn: '2026-11-02' },
+        })
+      );
+    });
+    const { message } = await x.says('2026-08', DECEMBER);
+    t.equal(/appears twice/.test(message), isTwice, message || 'nothing');
+    t.deepEqual(
+      (await x.listed(DECEMBER, '2026-11')).filter((y: Any) => y[2]),
+      isTwice ? [['against', 200000, 200000, false]] : [],
+      'what is left to put right'
+    );
+    if (!isTwice)
+      t.match(
+        await at(DECEMBER, () => differsOn(x.c, '2026-08')),
+        /200000\.00 of it is in \[38\] of the return for 2026-09\./,
+        'and where it is'
+      );
+    t.end();
+  });
+
+test('issue 470: an entry in [37] is no reason for what August was filed without', async (t) => {
+  const x = await entryFiled(t, 'sale');
+  await x.record('2026-10-21', '2026-09', 20000);
+  await at(LATER, async () => {
+    const page = (await vatFiledPage(x.c.fyo, '2026-08')) as Any;
+    const more = { kind: 'supplementary', record: page.record.record };
+    x.ok(
+      await fileSaid(
+        x.c,
+        '2026-08',
+        { '40': 1.48, '43': 0 },
+        { ...more, filedOn: '2026-11-02' }
+      )
+    );
+  });
+  // Pacioli's own never had the entry: 20,000 less is another matter.
+  const said = await at(DECEMBER, () => differsOn(x.c, '2026-08'));
+  t.match(said, /nothing recorded here says why/);
+  t.notOk(/is in \[37\]/.test(said), said);
   t.end();
 });
 

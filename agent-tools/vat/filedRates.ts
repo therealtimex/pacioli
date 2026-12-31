@@ -17,7 +17,7 @@ import { u } from '../finance/tax/common';
 import { RATE_OF } from './filedAnswers';
 import { enteredBetween, LateItem, NOW, RateHad, VatBooks } from './filedLater';
 import type { FiledReturn, FiledRow, KeptAt } from './filedReturns';
-import { importVatAccounts } from './importVat';
+import { importKinds, inParts } from './importVat';
 import { Said, saidInEnglish, Words } from './importVatReturn';
 
 export interface RateChange extends DocRef {
@@ -33,10 +33,16 @@ export interface RateChange extends DocRef {
   /**
    * A journal entry, whose VAT is on no return that Pacioli works out. Nobody
    * but the owner knows what the filed one has of it: they are asked, without
-   * an amount, until a later return has something for it. One of an import is
-   * no such entry: Pacioli says itself how much of its VAT is for [24a].
+   * an amount, until a later return has something for it. One of an import and
+   * nothing else is no such entry: Pacioli says itself how much of its VAT is
+   * for [24a]. `isMixed`: an import, and other VAT beside it.
+   * `cancelled`: cancelled since, by what later returns have for it.
    */
-  entry?: { isAsked: boolean };
+  entry?: { isAsked: boolean; isMixed?: boolean; cancelled?: OnLine[] };
+}
+interface OnLine {
+  period: string;
+  line: '[37]' | '[38]';
 }
 
 const ENTRY = 'JournalEntry';
@@ -122,6 +128,19 @@ export async function ratesChanged(
   hadBy: Map<string, RateHad>,
   moments: Moments
 ): Promise<RateChange[]> {
+  return [
+    ...(await changedSince(fyo, one, books, hadBy, moments)),
+    ...(await cancelledSince(fyo, hadBy)),
+  ];
+}
+
+async function changedSince(
+  fyo: Fyo,
+  one: Filed,
+  books: Books,
+  hadBy: Map<string, RateHad>,
+  moments: Moments
+): Promise<RateChange[]> {
   const isHad = (ref: DocRef) =>
     hadBy.has(`${ref.referenceType}/${ref.referenceName}`);
   // A new document's first rate is no change. An entry can have had one of its
@@ -168,7 +187,10 @@ export async function ratesChanged(
       const more = old && last ? net(last) - net(old) : ZERO;
       y.twice = y.net > ZERO ? more >= y.net - WHOLE : more <= y.net + WHOLE;
     }
-  const imports = await importEntries(fyo, changed);
+  const imports = await importKinds(
+    fyo,
+    changed.filter((x) => x.referenceType === ENTRY).map((x) => x.referenceName)
+  );
   return changed.flatMap((ref) => {
     const its = [then.get(refKey(ref)), now.get(refKey(ref))];
     const [a, b] = its;
@@ -184,13 +206,17 @@ export async function ratesChanged(
     const input = on(books.inputs, BigInt(1));
     const of = `${ref.referenceType}/${ref.referenceName}`;
     const had = hadBy.get(of) ?? { net: ZERO, on: [] };
-    if (ref.referenceType === ENTRY && !imports.has(ref.referenceName)) {
+    const kind = imports.get(ref.referenceName);
+    if (ref.referenceType === ENTRY && kind !== 'alone') {
       const since = b.history
         .map((x) => Date.parse(x.recordedAt))
         .filter((x) => x > Date.parse(at));
       const isMoved = abs(output.more) >= WHOLE || abs(input.more) >= WHOLE;
       if (!since.length || (!isMoved && !had.on.length)) return [];
-      const entry = { isAsked: !had.on.some((x) => isSaid(x.by, since)) };
+      const entry = {
+        isAsked: !had.on.some((x) => isSaid(x.by, since)),
+        ...(kind === 'mixed' ? { isMixed: true } : {}),
+      };
       const asIs = { was: a.rate, rate: b.rate, output, input, had };
       return [{ ...ref, ...asIs, left: ZERO, entry }];
     }
@@ -202,45 +228,62 @@ export async function ratesChanged(
   });
 }
 
-/** So many names go into one question to the database. */
-const NAMES = 500;
-
 /**
- * Of these, the entries with VAT on imports: by their rows, as one that books
- * and pays it at once has nothing left on 33312.
+ * Entries that a later return has something for, and that were cancelled after
+ * it: by the ledger's numbers, as a computer's clock can go back. What was said
+ * of the entry since then, on any return, is the answer to that.
  */
-async function importEntries(fyo: Fyo, refs: DocRef[]) {
-  const names = refs
-    .filter((x) => x.referenceType === ENTRY)
-    .map((x) => x.referenceName);
-  const out = new Set<string>();
-  const accounts = names.length ? [...(await importVatAccounts(fyo))] : [];
-  if (!accounts.length) return out;
-  for (let i = 0; i < names.length; i += NAMES)
-    for (const r of (await fyo.db.getAllRaw(
-      ModelNameEnum.AccountingLedgerEntry,
+async function cancelledSince(
+  fyo: Fyo,
+  hadBy: Map<string, RateHad>
+): Promise<RateChange[]> {
+  const its = [...hadBy]
+    .map(([of, had]) => ({ ref: refOfHad(of), had }))
+    .filter((x) => x.ref.referenceType === ENTRY);
+  const rows: Record<'name' | 'referenceName' | 'reverts', unknown>[] = [];
+  for (const names of inParts(its.map((x) => x.ref.referenceName)))
+    rows.push(
+      ...((await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+        fields: ['name', 'referenceName', 'reverts'],
+        filters: { referenceType: ENTRY, referenceName: ['in', names] },
+      })) as typeof rows)
+    );
+  const back = new Map(
+    rows.filter((r) => r.reverts).map((r) => [String(r.reverts), r.name])
+  );
+  return its.flatMap(({ ref, had }) => {
+    const by = rows
+      .filter((r) => !r.reverts && r.referenceName === ref.referenceName)
+      .map((r) => Number(back.get(String(r.name)) ?? Infinity));
+    // One that still stands. Without any row it was cancelled and deleted.
+    if (by.includes(Infinity)) return [];
+    const when = by.length ? Math.max(...by) : Infinity;
+    if (had.on.some((x) => x.by.ledgerUpTo >= when)) return [];
+    const on = new Map(
+      had.on.map((x) => {
+        const line: OnLine['line'] = x.net > ZERO ? '[37]' : '[38]';
+        return [x.period + line, { period: x.period, line }] as const;
+      })
+    );
+    const none = { vat: ZERO, more: ZERO };
+    return [
       {
-        fields: ['referenceName'],
-        filters: {
-          referenceType: ENTRY,
-          referenceName: ['in', names.slice(i, i + NAMES)],
-          account: ['in', accounts],
-        },
-      }
-    )) as { referenceName: string }[])
-      out.add(String(r.referenceName));
-  return out;
+        ...{ ...ref, was: '', rate: '', output: none, input: none },
+        ...{ had, left: ZERO },
+        entry: { isAsked: true, cancelled: [...on.values()] },
+      },
+    ];
+  });
 }
 
 /**
- * Whether a later return speaks of the last change. A corrected record keeps
- * the moment of the one it corrects, and is the owner's later word.
+ * Whether a later return speaks of the last change: by the first record with
+ * its amount. A corrected record keeps the moment of the one it corrects, so
+ * nobody can tell whether it is an answer to a change since: then it's asked.
  */
 function isSaid(by: FiledRow, since: number[]) {
   const at = momentOf(by);
-  return (
-    by.number !== by.root || (!!at && Date.parse(at) >= Math.max(...since))
-  );
+  return !!at && Date.parse(at) >= Math.max(...since);
 }
 
 /** A document by its name in an answer: type/name, and a name can have a /. */
@@ -313,15 +356,25 @@ const W: Record<string, Words> = {
     pl: 'Jest na nim stara kwota? Zmiana była pomyłką: zanim cofniesz ją w "Kursy VND", sprawdź wszystkie dokumenty z tym kursem, bo zmieniają się razem.',
   },
   // finance-architect's words: Pacioli can't know what was filed of an entry.
+  entryOut: {
+    en: 'Pacioli doesn’t include the VAT from this journal entry in the return it prepares.',
+    vi: 'Pacioli không đưa thuế GTGT của bút toán này vào tờ khai do Pacioli lập.',
+    pl: 'Pacioli nie uwzględnia VAT z tego zapisu księgowego w sporządzanej deklaracji.',
+  },
   entry: {
-    en: 'Pacioli leaves VAT recorded by journal entry out of its VAT return. Did the return you filed for {period} include the VAT from {entry}? Check any supplementary returns too.',
-    vi: 'Pacioli không đưa thuế GTGT ghi bằng bút toán vào tờ khai do Pacioli lập. Tờ khai bạn đã nộp cho {period} có gồm thuế GTGT của {entry} không? Hãy kiểm tra cả các tờ khai bổ sung.',
-    pl: 'Pacioli pomija w swojej deklaracji VAT zapisany poleceniem księgowania. Czy złożona deklaracja za {period} zawierała VAT z {entry}? Sprawdź też korekty deklaracji.',
+    en: 'Did the return you filed for {period} include the VAT from {entry}? Check any supplementary returns too.',
+    vi: 'Tờ khai bạn đã nộp cho {period} có gồm thuế GTGT của {entry} không? Hãy kiểm tra cả các tờ khai bổ sung.',
+    pl: 'Czy złożona deklaracja za {period} zawierała VAT z {entry}? Sprawdź też korekty deklaracji.',
   },
   entryYes: {
     en: 'If yes, compare the amount in đồng you declared with the correct amount. Ask your accountant whether any difference still belongs in [37] or [38] and for which period. Don’t count it twice.',
-    vi: 'Nếu có, hãy so số tiền bằng đồng bạn đã khai với số đúng. Hãy hỏi kế toán xem phần chênh lệch có còn phải ghi vào chỉ tiêu [37] hoặc [38] không và cho kỳ nào. Đừng tính hai lần.',
-    pl: 'Jeśli tak, porównaj zadeklarowaną kwotę w đongach z prawidłową. Zapytaj księgowego, czy różnicę trzeba jeszcze ująć w polu [37] lub [38] i za który okres. Nie licz jej dwa razy.',
+    vi: 'Nếu có, hãy so sánh số tiền đã kê khai bằng VND với số tiền đúng. Hãy hỏi kế toán xem phần chênh lệch có còn phải ghi vào chỉ tiêu [37] hoặc [38] không và cho kỳ nào. Đừng tính hai lần.',
+    pl: 'Jeśli tak, porównaj zadeklarowaną kwotę w VND z prawidłową kwotą. Zapytaj księgowego, czy różnicę trzeba jeszcze ująć w polu [37] lub [38] i za który okres. Nie licz jej dwa razy.',
+  },
+  cancelled: {
+    en: 'You recorded an adjustment for {entry} in {box} on the return for {period}. The entry was later cancelled in Pacioli. Check the filed return and any supplementary returns with your accountant before making another adjustment. Cancelling the entry doesn’t change what you filed.',
+    vi: 'Bạn đã ghi nhận khoản điều chỉnh cho {entry} tại chỉ tiêu {box} trên tờ khai kỳ {period}. Sau đó, bút toán này đã bị hủy trong Pacioli. Hãy cùng kế toán kiểm tra tờ khai đã nộp và các tờ khai bổ sung trước khi điều chỉnh thêm. Việc hủy bút toán không làm thay đổi tờ khai đã nộp.',
+    pl: 'W deklaracji za {period} w polu {box} odnotowano korektę dotyczącą zapisu {entry}. Później ten zapis anulowano w Pacioli. Przed kolejną korektą sprawdź z księgowym złożoną deklarację i jej ewentualne korekty. Anulowanie zapisu nie zmienia złożonej deklaracji.',
   },
   entryNo: {
     en: 'If no or unsure, don’t use the rate change as an adjustment. Ask your accountant whether the VAT itself needs declaring.',
@@ -415,13 +468,28 @@ const onLater = (period: string, x: RateChange) =>
     })
   );
 
+/** For an entry cancelled since: which return has something for it, and where. */
+const cancelledOn = (all: RateChange[]) =>
+  all.flatMap((x) =>
+    (x.entry?.cancelled ?? []).map(
+      ({ period, line }): Said => ({
+        words: W.cancelled,
+        names: { entry: x.referenceName, period, box: line },
+        amounts: {},
+        apart: true,
+      })
+    )
+  );
+const isCancelled = (x: RateChange) => !!x.entry?.cancelled;
+
 /** At month end: which return to open, or what two returns have. */
 export function ratesAtMonthEnd(period: string, all: RateChange[]) {
   const changes = all.filter(isOpen);
   if (!changes.length) return [];
   const twice = changes.filter(isTwice);
+  const gone = changes.filter(isCancelled);
   const say = [
-    ...(twice.length < changes.length
+    ...(twice.length + gone.length < changes.length
       ? [
           {
             words: W.monthEnd,
@@ -432,6 +500,7 @@ export function ratesAtMonthEnd(period: string, all: RateChange[]) {
         ]
       : []),
     ...twice.flatMap((x) => onLater(period, x)),
+    ...cancelledOn(gone),
   ];
   return [issueOf(say, { period })];
 }
@@ -440,7 +509,8 @@ export function ratesAtMonthEnd(period: string, all: RateChange[]) {
 export function ratesOwn(period: string, all: RateChange[]) {
   const open = all.filter(isOpen);
   if (!open.length) return [];
-  const entries = open.filter((x) => x.entry);
+  const gone = open.filter(isCancelled);
+  const entries = open.filter((x) => x.entry && !isCancelled(x));
   const changes = open.filter((x) => !x.entry);
   const rows = SIDES.flatMap((side) => {
     const its = changes.filter((x) => abs(x[side].more) >= WHOLE);
@@ -472,7 +542,7 @@ export function ratesOwn(period: string, all: RateChange[]) {
     ...(apart ? { apart } : {}),
   });
   const say = [
-    plain(W.title, true),
+    ...(gone.length < open.length ? [plain(W.title, true)] : []),
     ...rows,
     ...back,
     ...(rows.length
@@ -485,11 +555,14 @@ export function ratesOwn(period: string, all: RateChange[]) {
       : []),
     ...entries.map((x): Said => {
       const names = { period, entry: x.referenceName };
-      return { words: W.entry, names, amounts: {}, apart: true };
+      // Of a mixed one, the VAT on the import can be on a return in [24a].
+      const words = x.entry?.isMixed ? W.entry : joined(W.entryOut, W.entry);
+      return { words, names, amounts: {}, apart: true };
     }),
     ...(entries.length
       ? [plain(W.entryYes, true), plain(W.entryNo, true)]
       : []),
+    ...cancelledOn(gone),
   ];
   const changed = changes.map((x) => ({
     ...{ referenceType: x.referenceType, referenceName: x.referenceName },
@@ -507,10 +580,15 @@ export function ratesOwn(period: string, all: RateChange[]) {
     ...{ referenceType: x.referenceType, referenceName: x.referenceName },
     ...{ was: x.was, rate: x.rate },
   }));
+  const cancelled = gone.map((x) => ({
+    ...{ referenceType: x.referenceType, referenceName: x.referenceName },
+    on: x.entry?.cancelled,
+  }));
   return [
     issueOf(say, {
       ...{ period, changed },
       ...(asked.length ? { entries: asked } : {}),
+      ...(cancelled.length ? { cancelled } : {}),
     }),
   ];
 }
@@ -522,16 +600,27 @@ const joined = (a: Words, b: Words): Words => ({
 });
 
 /** On a return that isn't recorded yet: which earlier ones to look at. */
-export const ratesBefore = (periods: string[], inCalendar = false) =>
-  periods.length
-    ? [
-        issueOf(
-          periods.map((period) => ({
-            ...{ words: inCalendar ? W.calendar : W.later },
-            ...{ names: { period }, amounts: {} },
-            apart: true,
-          })),
-          { periods }
-        ),
-      ]
-    : [];
+export function ratesBefore(its: { period: string; all: RateChange[] }[]) {
+  const open = its
+    .map((x) => ({ period: x.period, all: x.all.filter(isOpen) }))
+    .filter((x) => x.all.length);
+  if (!open.length) return [];
+  const say = open.flatMap(({ period, all }) => [
+    ...(all.every(isCancelled) ? [] : [lookAt(W.later, period)]),
+    ...cancelledOn(all),
+  ]);
+  return [issueOf(say, { periods: open.map((x) => x.period) })];
+}
+const lookAt = (words: Words, period: string): Said => ({
+  ...{ words, names: { period }, amounts: {} },
+  apart: true,
+});
+
+/** In the calendar, by what the page of the recorded return says. */
+export function ratesInCalendar(period: string, own: { say?: Said[] }) {
+  const all = own.say ?? [];
+  const gone = all.filter((x) => x.words === W.cancelled);
+  const isRateToo = !all.length || gone.length < all.length;
+  const say = [...(isRateToo ? [lookAt(W.calendar, period)] : []), ...gone];
+  return [issueOf(say, { periods: [period] })];
+}
