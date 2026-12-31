@@ -19,7 +19,7 @@ import { roundHalfAwayFromZero } from 'utils/currency';
 import type { QueryFilter } from 'utils/db/types';
 import { inParts } from './offAfterCancel';
 import { quantityText } from './quantities';
-import { billedLinesOf } from './receiptBilling';
+import { billedLinesOf, postedAt } from './receiptBilling';
 import { receivedNotBilledAccount } from './receiptDiscount';
 import type { StockTransfer } from './StockTransfer';
 import { isSeenIn } from './swapStays';
@@ -83,6 +83,8 @@ interface Billed {
   units: UnitsAtPrice;
   /** Each debit note that stands. */
   notes: Map<string, UnitsAtPrice>;
+  /** Cancelled ones too: a return can have been matched to one. */
+  everyNote: string[];
   /**
    * A bill, cancelled or not, or a debit note that stands posted another amount
    * than its units at its lines' prices; or a bill to anything but its goods,
@@ -100,17 +102,18 @@ async function billedAt(
 ): Promise<Billed> {
   const invoices = async (filters: QueryFilter) =>
     (await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoice, {
-      fields: ['name', 'returnAgainst'],
+      fields: ['name', 'returnAgainst', 'cancelled'],
       filters: { submitted: true, ...filters },
     })) as Row[];
   const bills = (await invoices({ backReference: receipt }))
     .filter((b) => !b.returnAgainst)
     .map((b) => String(b.name));
-  const notes = (
-    await inParts(bills, (some) =>
-      invoices({ returnAgainst: ['in', some], cancelled: false })
-    )
-  ).map((n) => String(n.name));
+  const everyNote = await inParts(bills, (some) =>
+    invoices({ returnAgainst: ['in', some] })
+  );
+  const notes = everyNote
+    .filter((n) => !n.cancelled)
+    .map((n) => String(n.name));
   const rows = await inParts(
     [...bills, ...notes],
     async (some) =>
@@ -125,6 +128,7 @@ async function billedAt(
   const out: Billed = {
     units: new UnitsAtPrice(),
     notes: new Map(notes.map((n) => [n, new UnitsAtPrice()])),
+    everyNote: everyNote.map((n) => String(n.name)),
     hasOtherCost: false,
   };
   for (const name of [...bills, ...notes]) {
@@ -193,6 +197,59 @@ async function waitForGoods(
     back.count(item) + LESS_THAN_A_UNIT;
 }
 
+/**
+ * Whether a return that isn't made from a debit note, and was posted after one,
+ * posted another amount than its units at their prices: it was matched to that
+ * note, and the rest is left to a later return.
+ */
+async function isMatchedToNote(
+  fyo: Fyo,
+  receipt: string,
+  account: string,
+  notes: string[]
+): Promise<boolean> {
+  if (!notes.length) return false;
+  const returns = (
+    (await fyo.db.getAllRaw(ModelNameEnum.PurchaseReceipt, {
+      fields: ['name', 'backReference'],
+      filters: { returnAgainst: receipt, submitted: true, cancelled: false },
+    })) as Row[]
+  )
+    .filter((r) => !r.backReference)
+    .map((r) => String(r.name));
+  const times = await postedAt(fyo, [...notes, ...returns]);
+  const first = notes.map((n) => times.get(n) ?? '').sort()[0];
+  const later = returns.filter((r) => (times.get(r) ?? '') >= first);
+  const left = new Map(later.map((r) => [r, fyo.pesa(0)]));
+  const add = (name: string, amount: Money) =>
+    left.set(name, left.get(name)!.add(amount));
+  await inParts(later, async (some) => {
+    const lines = (await fyo.db.getAllRaw(ModelNameEnum.PurchaseReceiptItem, {
+      fields: ['parent', 'rate', 'quantity'],
+      filters: { parent: ['in', some] },
+    })) as Row[];
+    for (const { parent, rate, quantity } of lines) {
+      const units = quantityText(Math.abs(Number(quantity)));
+      const amount = fyo.pesa(String(rate ?? 0)).mul(units);
+      add(String(parent), roundHalfAwayFromZero(amount, decimalsOf(fyo)).neg());
+    }
+    const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+      fields: ['referenceName', 'debit', 'credit', 'reverts'],
+      filters: {
+        account,
+        referenceType: ModelNameEnum.PurchaseReceipt,
+        referenceName: ['in', some],
+      },
+    })) as Row[];
+    for (const r of rows.filter((x) => !x.reverts)) {
+      const debit = fyo.pesa(String(r.debit ?? 0));
+      add(String(r.referenceName), debit.sub(fyo.pesa(String(r.credit ?? 0))));
+    }
+    return [];
+  });
+  return [...left.values()].some(isSeenIn(fyo));
+}
+
 /** `doc`: a draft goods return to a supplier; for any other nothing. */
 export async function returnOffPrice(doc: StockTransfer): Promise<OffPrice[]> {
   const { fyo } = doc;
@@ -215,7 +272,11 @@ export async function returnOffPrice(doc: StockTransfer): Promise<OffPrice[]> {
   if (!items.length) return [];
 
   const billed = await billedAt(fyo, receipt, account);
-  if (billed.hasOtherCost) return [];
+  if (
+    billed.hasOtherCost ||
+    (await isMatchedToNote(fyo, receipt, account, billed.everyNote))
+  )
+    return [];
   const own = new UnitsAtPrice();
   for (const l of lines)
     own.add(String(l.item), l.rate!, Math.abs(l.quantity ?? 0));

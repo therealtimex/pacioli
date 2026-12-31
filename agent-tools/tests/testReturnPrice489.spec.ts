@@ -251,6 +251,40 @@ const BOOKS: Book[] = [
     ends: 0,
   },
   {
+    name: 'a debit note, a typed return at the other price, and no more notes',
+    lines: [
+      [1, 120],
+      [2, 80],
+    ],
+    steps: [
+      ['bill', 2],
+      ['note', 3, 1, 80],
+      ['back', 4, 1, 120, 80],
+      ['back', 5, 2, 80, 200],
+      ['note', 6, 1, 120],
+      ['note', 6, 1, 80],
+    ],
+    silent: [2, 3],
+    ends: 0,
+  },
+  {
+    name: 'a second wrong return after a first, no debit note yet',
+    lines: [
+      [3, 200],
+      [4, 50],
+    ],
+    steps: [
+      ['issue', 8, 2],
+      ['issue', 8, 1],
+      ['bill', 9],
+      ['back', 10, 1, 200],
+      ['cancel', 1],
+      ['back', 11, 1, 200, 350],
+      ['cancel', 0],
+      ['back', 12, 1, 200],
+    ],
+  },
+  {
     name: 'the same, with a use cancelled between',
     lines: TWO,
     steps: [
