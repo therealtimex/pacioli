@@ -514,6 +514,45 @@ test('issue 470: a supplementary return filed without what [37] has: nothing to 
   t.end();
 });
 
+for (const [what, net, isTwice] of [
+  ['with it as well: deducted twice', 1.46, true],
+  ['filed without it', 1.5, false],
+] as const)
+  test(`issue 470: a bill in [38], then a supplementary return ${what}`, async (t) => {
+    const { c, bill, rate, ok, says } = await filed(t);
+    await at(CHANGED, () => rate(false, bill, '26000'));
+    const of = `rate/PurchaseInvoice/${bill}`;
+    const part = { of, period: '2026-08', way: 'favour', vat: '40000' };
+    await at(OCTOBER, async () =>
+      ok(
+        await file(
+          c,
+          '2026-09',
+          { '38': 0.04, '40': 0, '43': 0.04 },
+          { answers: { '38': [part] } }
+        )
+      )
+    );
+    await at(LATER, async () => {
+      const page = (await vatFiledPage(c.fyo, '2026-08')) as Any;
+      const more = { kind: 'supplementary', record: page.record.record };
+      ok(
+        await fileSaid(
+          c,
+          '2026-08',
+          { '40': net, '43': 0 },
+          { ...more, filedOn: '2026-11-02' }
+        )
+      );
+    });
+    const own = await says('2026-08', LATER);
+    t.deepEqual(own.changed.length, isTwice ? 1 : 0, 'its own page');
+    t.equal(/has 40000\.00 đồng in \[38\] for its/.test(own.message), isTwice);
+    const { periods } = await says('2026-10', LATER);
+    t.deepEqual(periods, isTwice ? ['2026-08'] : [], 'later pages');
+    t.end();
+  });
+
 test('issue 470: without a changed rate, no ledger is read for one', async (t) => {
   const { c, sale, dollars, rate } = await filed(t);
   const { fyo } = c;
