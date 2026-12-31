@@ -8,8 +8,8 @@
  *
  * Silent where another amount can be right, or isn't known to be wrong: the
  * average cost, a price that isn't the receipt's, a bill that put a discount,
- * VAT or another price on the goods, a debit note at another price than what
- * went back.
+ * VAT or another price on the goods, a debit note for goods that went back at
+ * another price.
  */
 import type { Fyo } from 'fyo';
 import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
@@ -19,7 +19,7 @@ import { roundHalfAwayFromZero } from 'utils/currency';
 import type { QueryFilter } from 'utils/db/types';
 import { inParts } from './offAfterCancel';
 import { quantityText } from './quantities';
-import { billedLinesOf, postedAt } from './receiptBilling';
+import { billedLinesOf } from './receiptBilling';
 import { receivedNotBilledAccount } from './receiptDiscount';
 import type { StockTransfer } from './StockTransfer';
 import { isSeenIn } from './swapStays';
@@ -50,8 +50,7 @@ class UnitsAtPrice {
 
   of = (item: string) => this.all.filter((x) => x.item === item);
 
-  at = (item: string, price: Money) =>
-    this.of(item).find((x) => x.price.eq(price))?.units ?? 0;
+  count = (item: string) => this.of(item).reduce((a, x) => a + x.units, 0);
 
   /** Whether each of `item`'s prices here is one in `other`. */
   isAmong = (other: UnitsAtPrice, item: string) =>
@@ -79,14 +78,17 @@ async function unitsOf(fyo: Fyo, receipts: string[]): Promise<UnitsAtPrice> {
   return out;
 }
 
-/** The bills of a receipt and their debit notes, on `account`. */
+/** The bills of a receipt, on `account`. */
 interface Billed {
-  bills: UnitsAtPrice;
+  units: UnitsAtPrice;
   /** Each debit note that stands. */
   notes: Map<string, UnitsAtPrice>;
   /**
-   * A bill, cancelled or not, posted other than its goods at its lines' prices,
-   * VAT that is deducted, and the supplier: they can cost another price then.
+   * A bill, cancelled or not, or a debit note that stands posted another amount
+   * than its units at its lines' prices; or a bill to anything but its goods,
+   * VAT that is deducted, and the supplier. Then the goods can cost another
+   * price, or a debit note is matched to goods that went back at another: the
+   * rest is left to a later return, which rightly posts beside its own price.
    */
   hasOtherCost: boolean;
 }
@@ -101,58 +103,57 @@ async function billedAt(
       fields: ['name', 'returnAgainst'],
       filters: { submitted: true, ...filters },
     })) as Row[];
-  const bills = (await invoices({ backReference: receipt })).filter(
-    (b) => !b.returnAgainst
-  );
-  const names = bills.map((b) => String(b.name));
-  const notes = await inParts(names, (some) =>
-    invoices({ returnAgainst: ['in', some], cancelled: false })
-  );
-  const out: Billed = {
-    bills: new UnitsAtPrice(),
-    notes: new Map(),
-    hasOtherCost: false,
-  };
-  let atLines = fyo.pesa(0);
-  const read = async (name: string, units: UnitsAtPrice) => {
-    for (const [key, lines] of await billedLinesOf(fyo, name, account))
-      for (const l of lines) {
-        const price = fyo.pesa(String(l.rate));
-        units.add(itemOf(key), price, l.units);
-        if (units === out.bills)
-          atLines = atLines.add(
-            roundHalfAwayFromZero(
-              price.mul(quantityText(l.units)),
-              decimalsOf(fyo)
-            )
-          );
-      }
-    return units;
-  };
-  for (const name of names) await read(name, out.bills);
-  for (const { name } of notes)
-    out.notes.set(String(name), await read(String(name), new UnitsAtPrice()));
+  const bills = (await invoices({ backReference: receipt }))
+    .filter((b) => !b.returnAgainst)
+    .map((b) => String(b.name));
+  const notes = (
+    await inParts(bills, (some) =>
+      invoices({ returnAgainst: ['in', some], cancelled: false })
+    )
+  ).map((n) => String(n.name));
   const rows = await inParts(
-    names,
+    [...bills, ...notes],
     async (some) =>
       (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
-        fields: ['account', 'debit', 'credit', 'reverts'],
+        fields: ['account', 'debit', 'credit', 'reverts', 'referenceName'],
         filters: {
           referenceType: ModelNameEnum.PurchaseInvoice,
           referenceName: ['in', some],
         },
       })) as Row[]
   );
-  // A discount can be on `account` alone, when the goods were away.
-  const posted = rows
-    .filter((r) => r.account === account && !r.reverts)
-    .reduce(
-      (a, r) =>
-        a.add(fyo.pesa(String(r.debit ?? 0))).sub(String(r.credit ?? 0)),
-      fyo.pesa(0)
-    );
-  out.hasOtherCost = isSeenIn(fyo)(posted.sub(atLines));
-  for (const other of new Set(rows.map((r) => String(r.account)))) {
+  const out: Billed = {
+    units: new UnitsAtPrice(),
+    notes: new Map(notes.map((n) => [n, new UnitsAtPrice()])),
+    hasOtherCost: false,
+  };
+  for (const name of [...bills, ...notes]) {
+    let left = fyo.pesa(0);
+    for (const [key, lines] of await billedLinesOf(fyo, name, account))
+      for (const l of lines) {
+        const price = fyo.pesa(String(l.rate));
+        left = left.add(
+          roundHalfAwayFromZero(
+            price.mul(quantityText(l.units)),
+            decimalsOf(fyo)
+          )
+        );
+        (out.notes.get(name) ?? out.units).add(itemOf(key), price, l.units);
+      }
+    // A discount can be on `account` alone, when the goods were away.
+    let posted = fyo.pesa(0);
+    for (const r of rows)
+      if (r.referenceName === name && r.account === account && !r.reverts)
+        posted = posted
+          .add(fyo.pesa(String(r.debit ?? 0)))
+          .sub(fyo.pesa(String(r.credit ?? 0)));
+    if (notes.includes(name)) posted = posted.neg();
+    if (isSeenIn(fyo)(posted.sub(left))) out.hasOtherCost = true;
+  }
+  const others = rows
+    .filter((r) => bills.includes(String(r.referenceName)))
+    .map((r) => String(r.account));
+  for (const other of new Set(others)) {
     if (other === account) continue;
     const type = await fyo.getValue(
       ModelNameEnum.Account,
@@ -165,58 +166,32 @@ async function billedAt(
 }
 
 /**
- * Whether the supplier credited each item at the price it went back at. Goods
- * that went back at one price and are credited at another leave the rest to a
- * later return, which then rightly posts another amount than its own price.
- * So each unit on a debit note has a return for that note at its price, or one
- * that went back at it before the note came: a later one can't tell.
+ * Whether debit notes that stand are for more units of an item than had gone
+ * back: this return can be matched to one of them, at the price of that one.
+ * Not a note that the return itself is made from.
  */
-async function creditedAtPrice(
+async function waitForGoods(
   fyo: Fyo,
   receipt: string,
   notes: Map<string, UnitsAtPrice>,
-  now: { note?: string; units: UnitsAtPrice }
+  own?: string
 ): Promise<(item: string) => boolean> {
-  if (!notes.size) return () => true;
-  const rows = (await fyo.db.getAllRaw(ModelNameEnum.PurchaseReceipt, {
-    fields: ['name', 'backReference'],
-    filters: { returnAgainst: receipt, submitted: true, cancelled: false },
-  })) as Row[];
-  const returns: { note: string; units: UnitsAtPrice; at: string }[] = [];
-  const times = await postedAt(fyo, [
-    ...notes.keys(),
-    ...rows.map((r) => String(r.name)),
-  ]);
-  for (const { name, backReference } of rows)
-    returns.push({
-      note: String(backReference ?? ''),
-      units: await unitsOf(fyo, [String(name)]),
-      at: times.get(String(name)) ?? '',
-    });
-  returns.push({ note: now.note ?? '', units: now.units, at: LATER });
-  const inOrder = [...notes].sort(([a], [b]) =>
-    (times.get(a) ?? '') < (times.get(b) ?? '') ? -1 : 1
+  if (!notes.size) return () => false;
+  const returns = (
+    (await fyo.db.getAllRaw(ModelNameEnum.PurchaseReceipt, {
+      fields: ['name', 'backReference'],
+      filters: { returnAgainst: receipt, submitted: true, cancelled: false },
+    })) as Row[]
+  ).filter((r) => !own || r.backReference !== own);
+  const back = await unitsOf(
+    fyo,
+    returns.map((r) => String(r.name))
   );
-  return (item) => {
-    const before = new UnitsAtPrice();
-    for (const [name, units] of inOrder)
-      for (const { price, units: credited } of units.of(item)) {
-        const sum = (some: typeof returns) =>
-          some.reduce((a, r) => a + r.units.at(item, price), 0);
-        const its = sum(returns.filter((r) => r.note === name));
-        before.add(item, price, Math.max(0, credited - its));
-        const others = returns.filter(
-          (r) => !notes.has(r.note) && r.at < (times.get(name) ?? '')
-        );
-        const back = sum(others) + LESS_THAN_A_UNIT;
-        if (credited > its + LESS_THAN_A_UNIT && before.at(item, price) > back)
-          return false;
-      }
-    return true;
-  };
+  const others = [...notes].filter(([name]) => name !== own);
+  return (item) =>
+    others.reduce((a, [, units]) => a + units.count(item), 0) >
+    back.count(item) + LESS_THAN_A_UNIT;
 }
-/** After every time that is stored. */
-const LATER = '9999';
 
 /** `doc`: a draft goods return to a supplier; for any other nothing. */
 export async function returnOffPrice(doc: StockTransfer): Promise<OffPrice[]> {
@@ -244,14 +219,16 @@ export async function returnOffPrice(doc: StockTransfer): Promise<OffPrice[]> {
   const own = new UnitsAtPrice();
   for (const l of lines)
     own.add(String(l.item), l.rate!, Math.abs(l.quantity ?? 0));
-  const isCredited = await creditedAtPrice(fyo, receipt, billed.notes, {
-    note: doc.backReference,
-    units: own,
-  });
+  const isWaitedFor = await waitForGoods(
+    fyo,
+    receipt,
+    billed.notes,
+    doc.backReference
+  );
   const isPlain = (item: string) =>
     own.isAmong(came, item) &&
-    billed.bills.isAmong(came, item) &&
-    isCredited(item);
+    billed.units.isAmong(came, item) &&
+    !isWaitedFor(item);
   const plain = items.filter(isPlain);
   if (!plain.length) return [];
 

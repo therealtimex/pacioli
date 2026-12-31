@@ -29,7 +29,15 @@ type Step =
   /** A debit note, for units at that price of the bill. */
   | [how: 'note', day: number, quantity: number, rate: number]
   /** `posts`: what is on 3389, where it isn't its units at their price. */
-  | [how: 'back', day: number, quantity: number, rate: number, posts?: number];
+  | [
+      how: 'back',
+      day: number,
+      quantity: number,
+      rate: number,
+      posts?: number,
+      /** The step of the debit note that it is made from. */
+      note?: number
+    ];
 interface Book {
   name: string;
   lines: Line[];
@@ -65,12 +73,14 @@ async function shop(
   const draft = async (
     lot: Doc,
     day: number,
-    lines: [item: string, quantity: number, rate: number][]
+    lines: [item: string, quantity: number, rate: number][],
+    note?: string
   ) => {
     const doc = fyo.doc.getNewDoc(P, {
       party: 'NCC',
       date: dateOf(on(day)),
       returnAgainst: lot.name,
+      ...(note ? { backReference: note } : {}),
     });
     for (const [item, quantity, rate] of lines)
       await doc.append('items', {
@@ -126,8 +136,9 @@ async function play(t: test.Test, c: Shop, book: Book) {
       await note.submit();
       doc = note as Doc;
     } else if (step[0] === 'back') {
-      const [, day, quantity, rate, posts = quantity * rate] = step;
-      const name = await c.draft(lot, day, [[item, quantity, rate]]);
+      const [, day, quantity, rate, posts = quantity * rate, of] = step;
+      const from = of === undefined ? undefined : docs[of]!.name;
+      const name = await c.draft(lot, day, [[item, quantity, rate]], from);
       const note = await c.says(name);
       const what = `${book.name}: ${quantity} at ${rate}`;
       if (posts === quantity * rate || book.silent?.includes(n))
@@ -206,6 +217,54 @@ const BOOKS: Book[] = [
     ],
     silent: [6],
     ends: 0,
+  },
+  {
+    // The debit note is matched to the goods at 200, which are back already.
+    name: 'made from its debit note, others not credited yet',
+    lines: [
+      [2, 50],
+      [3, 120],
+      [2, 200],
+    ],
+    steps: [
+      ['bill', 2],
+      ['back', 3, 2, 200],
+      ['note', 4, 2, 50],
+      ['back', 5, 2, 50, 400, 2],
+      ['note', 6, 2, 200],
+    ],
+    silent: [3],
+    ends: 0,
+  },
+  {
+    name: 'the debit note first, the return without a link to it',
+    lines: TWO,
+    steps: [
+      ['bill', 2],
+      ['note', 3, 1, 120],
+      // Matched to that note; then the other one to the other.
+      ['back', 4, 1, 80, 120],
+      ['note', 5, 1, 80],
+      ['back', 6, 1, 120, 80],
+    ],
+    silent: [2, 4],
+    ends: 0,
+  },
+  {
+    name: 'the same, with a use cancelled between',
+    lines: TWO,
+    steps: [
+      ['issue', 8, 4],
+      ['bill', 9],
+      ['note', 10, 2, 80],
+      ['back', 10, 2, 80],
+      ['cancel', 0],
+      ['note', 12, 1, 120],
+      ['back', 12, 1, 120, 80],
+    ],
+    // Off, but it can't be told from the one above.
+    silent: [6],
+    ends: -40,
   },
   {
     name: 'credited at its price, then wrong',
