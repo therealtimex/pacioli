@@ -18,6 +18,7 @@ import { withDbTransaction } from 'models/dbTransaction';
 import { companyTimeZone, dateIn } from 'models/companyTimeZone';
 import { AgentToolError, fieldError } from './errors';
 import { recordApproverAction } from './selfApproval';
+import { byRowNumber } from 'utils/rowNumber';
 
 export const COVENANT_SET = 'CovenantSet';
 const NOTHING = 'Nothing was saved.';
@@ -330,12 +331,7 @@ export async function savedCovenantSets(fyo: Fyo): Promise<SavedCovenantSet[]> {
   const rows = (await fyo.db.getAllRaw(COVENANT_SET, {
     fields: ['name', 'lender', 'value', 'actionId', 'created'],
   })) as Record<string, unknown>[];
-  // `created` can tie within a second: the autoincrement name breaks it.
-  rows.sort(
-    (a, b) =>
-      String(a.created ?? '').localeCompare(String(b.created ?? '')) ||
-      Number(a.name) - Number(b.name)
-  );
+  rows.sort(byRowNumber);
   const zone = rows.length ? (await companyTimeZone(fyo)).timeZone : 'UTC';
   const byLender = new Map<string, SavedCovenantSet>();
   for (const r of rows) {

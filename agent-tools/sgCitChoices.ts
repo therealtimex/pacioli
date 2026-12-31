@@ -23,6 +23,7 @@ import type { ChoiceSource } from './citReturnChoices';
 import { AgentToolErrorCode, fieldError } from './errors';
 import { recordApproverAction } from './selfApproval';
 import { chartOf, REVENUE_GROUP, SgCitChart, TAX_GROUP } from './sgCitBooks';
+import { byRowNumber } from 'utils/rowNumber';
 
 export const SG_CIT_CHOICE = 'SgCitChoice';
 const NOTHING = 'Nothing was saved.';
@@ -296,15 +297,8 @@ export async function savedSgCitChoices(fyo: Fyo): Promise<SavedSgCitChoices> {
   if (!fyo.schemaMap[SG_CIT_CHOICE]) return { ...NONE };
   const rows = (await fyo.db.getAllRaw(SG_CIT_CHOICE, {
     fields: ['name', 'choice', 'value', 'actionId', 'created'],
-    orderBy: 'created',
-    order: 'asc',
   })) as Record<string, unknown>[];
-  // `created` can tie within a second: the autoincrement name breaks it.
-  rows.sort(
-    (a, b) =>
-      String(a.created ?? '').localeCompare(String(b.created ?? '')) ||
-      Number(a.name) - Number(b.name)
-  );
+  rows.sort(byRowNumber);
   const out: SavedSgCitChoices = { ...NONE };
   const zone = rows.length ? (await companyTimeZone(fyo)).timeZone : 'UTC';
   for (const r of rows) {

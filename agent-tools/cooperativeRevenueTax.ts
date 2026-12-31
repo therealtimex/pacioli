@@ -19,6 +19,7 @@ import type { SpreadIncome } from './deferredTax';
 import { fieldError } from './errors';
 import { moneyToString } from './money';
 import { recordApproverAction } from './selfApproval';
+import { byRowNumber } from 'utils/rowNumber';
 
 export const COOP_REVENUE_CHOICE = 'CooperativeRevenueChoice';
 export const COOP_REVENUE_KINDS = [
@@ -88,14 +89,8 @@ export async function savedCoopRevenueChoice(
       'created',
     ],
     filters: { year: String(year) },
-    orderBy: 'created',
-    order: 'asc',
   })) as Record<string, unknown>[];
-  rows.sort(
-    (a, b) =>
-      String(a.created ?? '').localeCompare(String(b.created ?? '')) ||
-      Number(a.name) - Number(b.name)
-  );
+  rows.sort(byRowNumber);
   const last = rows.at(-1);
   if (!last) return null;
   const choice = JSON.parse(String(last.value)) as CoopRevenueChoice;

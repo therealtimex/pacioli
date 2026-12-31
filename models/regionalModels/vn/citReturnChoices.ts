@@ -14,6 +14,7 @@
  */
 import type { Fyo } from 'fyo';
 import { companyTimeZone, dateIn } from 'models/companyTimeZone';
+import { byRowNumber } from 'utils/rowNumber';
 
 export const CIT_RETURN_CHOICE = 'CitReturnChoice';
 
@@ -96,15 +97,8 @@ export async function savedCitReturnChoices(
   if (!fyo.schemaMap[CIT_RETURN_CHOICE]) return { ...NONE };
   const rows = (await fyo.db.getAllRaw(CIT_RETURN_CHOICE, {
     fields: ['name', 'choice', 'year', 'value', 'actionId', 'created'],
-    orderBy: 'created',
-    order: 'asc',
   })) as Record<string, unknown>[];
-  // `created` can tie within a second: the autoincrement name breaks it.
-  rows.sort(
-    (a, b) =>
-      String(a.created ?? '').localeCompare(String(b.created ?? '')) ||
-      Number(a.name) - Number(b.name)
-  );
+  rows.sort(byRowNumber);
   const y = String(year);
   const out: SavedCitReturnChoices = { ...NONE };
   const zone = rows.length ? (await companyTimeZone(fyo)).timeZone : 'UTC';

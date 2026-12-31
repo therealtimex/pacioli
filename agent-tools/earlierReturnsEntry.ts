@@ -24,6 +24,7 @@ import {
   OLDER,
 } from './earlierReturns';
 import { fieldError } from './errors';
+import { byRowNumber } from 'utils/rowNumber';
 
 const NOTHING = 'Nothing was saved.';
 const text = (v: Units) => formatUnits(v, 0);
@@ -137,12 +138,7 @@ export async function savedEarlierReturns(
     fields: ['name', 'value', 'approverId', 'actionId', 'created'],
     filters: { choice: EARLIER_RETURNS_CHOICE, year: String(year) },
   })) as Record<string, unknown>[];
-  // `created` can tie within a second: the autoincrement name breaks it.
-  const last = rows.sort(
-    (a, b) =>
-      String(a.created ?? '').localeCompare(String(b.created ?? '')) ||
-      Number(a.name) - Number(b.name)
-  )[rows.length - 1];
+  const last = rows.sort(byRowNumber)[rows.length - 1];
   const value = String(last?.value ?? '').trim();
   if (!last || !value) return null;
   const created = new Date(String(last.created));

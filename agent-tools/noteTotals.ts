@@ -126,17 +126,20 @@ export async function notesToLookAt(
 /** The owner's last word on each note, without those taken back. */
 async function answersTo(fyo: Fyo) {
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.AuditRecord, {
-    fields: ['targetType', 'targetName', 'after', 'created'],
+    fields: ['referenceName', 'targetType', 'targetName', 'after', 'created'],
     filters: { source: NOTE_ANSWERED, kind: 'NoteTotal' },
-    orderBy: 'created',
-    order: 'asc',
   })) as {
+    referenceName: string;
     targetType: string;
     targetName: string;
     after: string;
     created: string;
   }[];
   const out = new Map<string, NonNullable<NoteOnList['answer']>>();
+  // By the number of the approver action, not `created`: a clock can go back.
+  const act = (r: { referenceName: string }) =>
+    Number(/(\d+)$/.exec(r.referenceName)?.[1]);
+  rows.sort((a, b) => act(a) - act(b));
   for (const { targetType, targetName, after, created } of rows) {
     const key = `${targetType}:${targetName}`;
     const its = JSON.parse(after) as Omit<

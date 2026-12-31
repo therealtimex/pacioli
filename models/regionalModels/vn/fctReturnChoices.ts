@@ -33,6 +33,7 @@
  */
 import type { Fyo } from 'fyo';
 import { companyTimeZone, dateIn } from 'models/companyTimeZone';
+import { byRowNumber } from 'utils/rowNumber';
 
 export const FCT_RETURN_CHOICE = 'FctReturnChoice';
 export const FCT_CHOICES = ['fctContractors', 'fctPayments'] as const;
@@ -85,13 +86,7 @@ export async function savedFctChoices(
   const rows = (await fyo.db.getAllRaw(FCT_RETURN_CHOICE, {
     fields: ['name', 'choice', 'year', 'value', 'actionId', 'created'],
   })) as Record<string, unknown>[];
-  // The latest last: `created` can tie within a second, the autoincrement
-  // name breaks it.
-  rows.sort(
-    (a, b) =>
-      String(a.created ?? '').localeCompare(String(b.created ?? '')) ||
-      Number(a.name) - Number(b.name)
-  );
+  rows.sort(byRowNumber);
   const zone = rows.length ? (await companyTimeZone(fyo)).timeZone : 'UTC';
   for (const choice of FCT_CHOICES) {
     const mine = rows.filter((r) => {

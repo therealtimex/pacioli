@@ -28,6 +28,7 @@ import { companyToday } from 'models/companyTimeZone';
 import { fiscalYearOf, previousFiscalYear } from 'models/fiscalYear';
 import { ModelNameEnum } from 'models/types';
 import { calendarDateString } from 'models/posting/postingContent';
+import { byRowNumber } from 'utils/rowNumber';
 
 export const ANNUAL_FILING = 'AnnualFiling';
 export const NOTICE_WORKING_DAYS = 7;
@@ -99,14 +100,12 @@ export async function filingsOf(
 ): Promise<Partial<Record<FilingKind, { filedOn: string; name: string }>>> {
   if (!fyo.schemaMap[ANNUAL_FILING]) return {};
   const rows = (await fyo.db.getAllRaw(ANNUAL_FILING, {
-    fields: ['name', 'filing', 'filedOn', 'created'],
+    fields: ['name', 'filing', 'filedOn'],
     filters: { year },
-    orderBy: 'created',
-    order: 'asc',
   })) as Record<string, unknown>[];
   const out: Partial<Record<FilingKind, { filedOn: string; name: string }>> =
     {};
-  for (const r of rows)
+  for (const r of rows.sort(byRowNumber))
     out[r.filing as FilingKind] = {
       filedOn: day(r.filedOn),
       name: String(r.name),
