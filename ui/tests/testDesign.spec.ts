@@ -740,7 +740,9 @@ test('design: the theme choice is a preference only', (t) => {
   // (lib/deviceSettings.ts: one throwaway key, written and removed), and
   // (issue 360) which passkey signed here last (lib/device.ts: its PK-… name),
   // and (issue 394) what this device saw of the passkeys and the approval rules
-  // (lib/deviceMemory.ts: hashes, ids, names; never a key, testDeviceMemory394).
+  // (lib/deviceMemory.ts: hashes, ids, names; never a key, testDeviceMemory394),
+  // and up to when the owner read that keys were shown at a web address
+  // (lib/keysShownSeen.ts: a time, testKeyReleaseUi).
   const uses: string[] = [];
   for (const f of files(src))
     if (/localStorage/.test(fs.readFileSync(f, 'utf8')))
@@ -751,6 +753,7 @@ test('design: the theme choice is a preference only', (t) => {
       'lib/device.ts',
       'lib/deviceMemory.ts',
       'lib/deviceSettings.ts',
+      'lib/keysShownSeen.ts',
       'lib/ownerRunSeen.ts',
       'lib/session.ts',
       'lib/sidebar.ts',

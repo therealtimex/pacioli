@@ -93,6 +93,7 @@ import ChangedInvoicesNotice from '../components/ChangedInvoicesNotice.vue';
 import RecurringOpenNotice from '../components/RecurringOpenNotice.vue';
 import NoteTotalsNotice from '../components/NoteTotalsNotice.vue';
 import FirstSignIns from '../components/FirstSignIns.vue';
+import KeysShownNotice from '../components/KeysShownNotice.vue';
 import OpenAmountsNotice from '../components/OpenAmountsNotice.vue';
 import OwnerPasswordNotice from '../components/OwnerPasswordNotice.vue';
 import PasskeysNotice from '../components/PasskeysNotice.vue';
@@ -1173,6 +1174,8 @@ onMounted(() => {
     <ApprovalRulesNotice v-if="isOwnerSignIn()" />
     <!-- Issue 360: the passkeys, what the owner should know of them. -->
     <PasskeysNotice v-if="isOwnerSignIn()" />
+    <!-- Keys shown at a web address lately: the installation's owner alone. -->
+    <KeysShownNotice v-if="listed.data.value?.owner" :view="listed.data.value" />
     <!-- Issue 361: until the owner has explained it; and the record off. -->
     <BooksChangedNotice home />
     <!-- Issue 384: posted invoices whose lines the owner can put back. -->

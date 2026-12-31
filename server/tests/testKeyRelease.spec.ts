@@ -33,6 +33,7 @@ import {
   RELEASE_SETTING,
   setReleaseClocks,
   useRelease,
+  tooShortWords,
 } from '../keyRelease';
 
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -92,6 +93,16 @@ test('part 1: no folder, no value, or a short one: no release', (t) => {
   t.equal(openRelease({ [RELEASE_DIR]: folder }), null, 'no value');
   t.equal(openRelease(envFor(folder, 'elevenchars')), null, '11: too short');
   t.deepEqual(files(folder), [], 'and nothing recorded');
+  const words = tooShortWords(envFor(folder, 'elevenchars'))!;
+  t.ok(/PACIOLI_KEY_RELEASE.*fewer than 12 characters/.test(words), words);
+  t.notOk(words.includes('elevenchars'), 'and never the value');
+  t.equal(tooShortWords({ [RELEASE_DIR]: folder }), null, 'none: no words');
+  t.equal(tooShortWords(envFor(folder, 'twelve-chars')), null, 'nor for 12');
+  t.equal(
+    tooShortWords({ [RELEASE_SETTING]: 'short' }),
+    null,
+    'nor without a folder, where none is ever read'
+  );
   fs.writeFileSync(path.join(folder, 'key-release'), 'from the file 2027\n');
   const fromFile = openRelease({ [RELEASE_DIR]: folder });
   t.ok(fromFile, 'the file in the data folder gives one too');
@@ -343,12 +354,25 @@ test('part 2: the server, a made-up company', async (t) => {
   process.env.PACIOLI_APPROVER_TOKEN_FILE = path.join(dir, 'approver.token');
   process.env.PACIOLI_AGENT_TOOL_TOKEN_FILE = path.join(dir, 'agent.token');
   process.env[RELEASE_DIR] = dir;
+  process.env[RELEASE_SETTING] = 'too-short';
+  const logged: string[] = [];
+  const log = console.error;
+  console.error = (...a: unknown[]) => void logged.push(a.join(' '));
+  try {
+    running = await startServer({
+      port: 0,
+      dbPath: path.join(dir, 'pacioli.books.db'),
+      newCompany: { companyName: 'Synthetic Release Co', country: 'Vietnam' },
+    });
+  } finally {
+    console.error = log;
+  }
   delete process.env[RELEASE_SETTING];
-  running = await startServer({
-    port: 0,
-    dbPath: path.join(dir, 'pacioli.books.db'),
-    newCompany: { companyName: 'Synthetic Release Co', country: 'Vietnam' },
-  });
+  t.deepEqual(
+    logged.filter((x) => x.includes('one-time permission')),
+    [`[pacioli] ${tooShortWords({ ...process.env, [RELEASE_SETTING]: 'x' })!}`],
+    'a short one: the start says so in its log, once'
+  );
   // While there is one company, a request without the right key reaches the
   // act itself (with two, it is refused before): the owner's sign-in is asked
   // first there, so nobody else learns that a permission is open.

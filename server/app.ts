@@ -71,7 +71,7 @@ import {
   VIEWER_TOKEN_PREFIX,
   personShapeOf,
 } from '../agent-tools/personCredential';
-import { openRelease } from './keyRelease';
+import { openRelease, tooShortWords } from './keyRelease';
 
 /** Issue 303: the host gives a stop 5 seconds before it kills the process. */
 const STOP_WAIT_MS = 3000;
@@ -123,6 +123,8 @@ export async function startServer(
   // A release given before this start: its 10 minutes count from now, or
   // from when an earlier start first saw it (server/keyRelease.ts).
   openRelease();
+  const tooShort = tooShortWords();
+  if (tooShort) console.error(`[pacioli] ${tooShort}`);
   const router = new Router();
   registerRoutes(router);
   watchWrites();

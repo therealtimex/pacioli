@@ -139,6 +139,10 @@ function authorize(
     );
   }
 
+  // Issue 376: one that was replaced isn't a missing one.
+  const sent = bearer
+    ? " The token this call sent isn't it, or isn't any more: the owner may have made a new one."
+    : '';
   if (
     isLoopbackHost(headers) &&
     !throughWebServer(headers) &&
@@ -150,10 +154,6 @@ function authorize(
     // r90): the words send the owner to Connect your agent.
     if (!needed) return null;
     if (bearer && token && tokensEqual(bearer, token)) return null;
-    // Issue 376: one that was replaced isn't a missing one.
-    const sent = bearer
-      ? " The token this call sent isn't it, or isn't any more: the owner may have made a new one."
-      : '';
     // Issue 363: the owner's setting. By the setting, not the Host header: a
     // proxy that passes `localhost` on looks like this machine.
     if (needed === 'always')
@@ -191,7 +191,8 @@ function authorize(
   if (isLoopbackHost(headers))
     return new AgentToolError(
       'UNAUTHORIZED',
-      "This call came through a web server in front of Pacioli, so the agent tools need the agent's own token (Authorization: Bearer <agent token>). Ask the owner to open Connect your agent in Pacioli."
+      `This call came through a web server in front of Pacioli, so the agent tools need the agent's own token (Authorization: Bearer <agent token>).${sent} Ask the owner to open Connect your agent in Pacioli.`,
+      { reason: 'through_web_server' }
     );
   return new AgentToolError('UNAUTHORIZED', 'Missing or invalid bearer token');
 }

@@ -54,7 +54,7 @@ export type RefusalReason =
   | 'cashier_key'
   /** Issue 414: 403 VIEWER_NOT_ALLOWED: a viewer's key was. */
   | 'viewer_key'
-  /** 401 UNAUTHORIZED off loopback: the key is missing or wrong. */
+  /** 401 UNAUTHORIZED off loopback, or through a web server: no key, or a wrong one. */
   | 'remote_bad_key'
   /** 401 company_token_required: no key sent. */
   | 'no_key'

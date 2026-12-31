@@ -208,6 +208,17 @@ test('agent tools without a key: at the computer as before; through a web server
     ),
     `the words say why and what to do: ${words}`
   );
+  const replaced = await read({
+    'x-forwarded-for': '',
+    authorization: 'Bearer not-the-agent-key',
+  });
+  const sent = "The token this call sent isn't it, or isn't any more";
+  t.deepEqual(
+    [String(words).includes(sent), String(replaced.json.error).includes(sent)],
+    [false, true],
+    'a key that is wrong, or was replaced, is told apart from none'
+  );
+  t.deepEqual(replaced.json.details, { reason: 'through_web_server' });
   // Nothing was written through a web server without the key.
   const parties = (await getFyo().db.getAllRaw('Party', {
     fields: ['name'],

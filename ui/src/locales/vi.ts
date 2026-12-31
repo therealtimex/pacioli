@@ -16313,7 +16313,7 @@ export default language({
     'agentAccess.reason.approver_key':
       'Agent của bạn đã gửi mã người duyệt của bạn lúc {at}. Pacioli đã từ chối ở đây, nhưng ai giữ mã đó đều có thể duyệt. Hãy gỡ mã đó khỏi agent, đưa cho agent mã agent của nó, và thay mã người duyệt của bạn.',
     'agentAccess.reason.remote_bad_key':
-      'Một agent trên máy khác bị từ chối lúc {at}: mã của nó bị thiếu hoặc sai.',
+      'Một agent truy cập qua địa chỉ web hoặc từ máy khác bị từ chối lúc {at}: mã của nó bị thiếu hoặc sai.',
     'agentAccess.reason.no_key':
       'Một lệnh gọi đến Pacioli lúc {at} không kèm mã công ty. Vì bạn có nhiều công ty, mỗi agent cần mã của chính công ty mình, kể cả agent của công ty chính.',
     'agentAccess.reason.unknown_key':
@@ -16327,7 +16327,8 @@ export default language({
     'agentAccess.short.person_sign_ins':
       'Không có mã agent: công ty này có người duyệt hoặc người xem đăng nhập',
     'agentAccess.short.approver_key': 'Agent đã gửi mã người duyệt',
-    'agentAccess.short.remote_bad_key': 'Từ máy khác: mã bị thiếu hoặc sai',
+    'agentAccess.short.remote_bad_key':
+      'Từ địa chỉ web hoặc máy khác: mã bị thiếu hoặc sai',
     'agentAccess.short.no_key': 'Không gửi mã công ty',
     'agentAccess.short.unknown_key': 'Mã không thuộc công ty nào',
     'agentAccess.short.archived_company': 'Mã của {name} (đã lưu trữ)',
