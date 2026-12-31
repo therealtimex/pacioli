@@ -3,8 +3,9 @@
  * with a goods receipt made from the order. That receipt doesn't name the bill,
  * so by the bill's own papers they still seem to be missing.
  *
- * An order's line misses what was ordered of it, or billed if that is more,
- * less what is here. No more of a goods return can still want its debit note.
+ * An order's line misses what was ordered of it and not credited, or what is
+ * billed after the debit notes if that is more, less what is here. No more of a
+ * goods return can still want its debit note.
  * What came can also be the rest of the order: then as many are still missing.
  */
 import type { Fyo } from 'fyo';
@@ -19,6 +20,7 @@ export interface SentBack {
   units: number;
 }
 
+const NONE = { net: 0, returned: 0 };
 const near = (n: number) => Math.round(n * 1e6) / 1e6;
 
 /**
@@ -60,7 +62,7 @@ export async function stillMissing(
   const asked = [...new Set(lines.filter(Boolean))];
   if (!asked.length) return all;
 
-  /** By line of the order: what these posted, less what went back. */
+  /** By line of the order: what these posted, and what of it returns took. */
   const posted = async (schemaName: string) => {
     const its = await rows(
       `${schemaName}Item`,
@@ -80,12 +82,16 @@ export async function stillMissing(
         .filter((d) => (storedCalendarDate(d.date as string) ?? '') <= toDate)
         .map((d) => d.name)
     );
-    const by = new Map<string, number>();
-    for (const l of its)
-      if (live.has(l.parent)) {
-        const line = String(l.orderItem);
-        by.set(line, near((by.get(line) ?? 0) + Number(l.quantity ?? 0)));
-      }
+    const by = new Map<string, { net: number; returned: number }>();
+    for (const l of its) {
+      if (!live.has(l.parent)) continue;
+      const had = by.get(String(l.orderItem)) ?? NONE;
+      const units = Number(l.quantity ?? 0);
+      by.set(String(l.orderItem), {
+        net: near(had.net + units),
+        returned: near(had.returned - Math.min(0, units)),
+      });
+    }
     return by;
   };
   const [here, billed, ordered] = [
@@ -98,8 +104,9 @@ export async function stillMissing(
   const missing = new Map(
     ordered.map((l) => {
       const line = String(l.name);
-      const most = Math.max(Number(l.quantity ?? 0), billed.get(line) ?? 0);
-      return [line, Math.max(0, near(most - (here.get(line) ?? 0)))];
+      const { net, returned } = billed.get(line) ?? NONE;
+      const due = Math.max(Number(l.quantity ?? 0) - returned, net);
+      return [line, Math.max(0, near(due - (here.get(line) ?? NONE).net))];
     })
   );
   for (let i = backs.length - 1; i >= 0; i--) {

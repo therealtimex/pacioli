@@ -30,6 +30,7 @@ async function company(kind: Any, method: Method) {
     return post(schemaName, doc.name);
   };
   const order = async (quantity: number) => {
+    n = 1;
     const item = await c.item();
     const { name } = await c.write('create_draft_purchase_order', {
       ...{ party: 'NCC', date: '2026-08-01' },
@@ -89,7 +90,7 @@ async function company(kind: Any, method: Method) {
   const start = async (ordered: number, billed: number, came: number) => {
     const o = await order(ordered);
     const bill = await o.bill(billed);
-    return { ...o, bill, first: await fromBill(bill, came) };
+    return { ...o, bill2: o.bill, bill, first: await fromBill(bill, came) };
   };
   const alone = (item: string, quantity: number) =>
     c.receive([{ item, quantity, rate: 100000 }], date());
@@ -180,6 +181,40 @@ const CASES: [string, number, (h: Any) => Promise<string>][] = [
       const back = await h.back(x.first, 2);
       await x.amend(6);
       return back;
+    },
+  ],
+  [
+    'one came again, and the supplier credited the other',
+    0,
+    async (h) => {
+      const x = await h.start(6, 6, 6);
+      const back = await h.back(x.first, 2);
+      await x.receive(1);
+      await h.note(x.bill, 1);
+      return back;
+    },
+  ],
+  [
+    'one credited, and the rest of the order came',
+    1,
+    async (h) => {
+      const x = await h.start(8, 6, 6);
+      const back = await h.back(x.first, 2);
+      await h.note(x.bill, 1);
+      await x.receive(2);
+      return back;
+    },
+  ],
+  [
+    'the first two credited, ordered and billed again, then two more back',
+    2,
+    async (h) => {
+      const x = await h.start(6, 6, 6);
+      await h.back(x.first, 2);
+      await h.note(x.bill, 2);
+      await x.receive(2);
+      await x.bill2(2);
+      return h.back(x.first, 2);
     },
   ],
   [
