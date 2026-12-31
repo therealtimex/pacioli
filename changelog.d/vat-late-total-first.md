@@ -1,3 +1,0 @@
-### Fixed
-
-- **Vietnam: the VAT notice for an earlier period says the total first when a single amount goes the other way** (Refs #444). After a first return that was wrong and a supplementary return, the notice could begin with a document's VAT, such as "20 million less", while in all 10 million more is due. The right total stood only further down. The notice now shows the total first in this example and asks you to check the details with your accountant before filing. This order can still differ for VAT on accounts below 33311 or documents from before a change of VAT method. No figure changes.
