@@ -17,6 +17,7 @@ import type { Fyo } from 'fyo';
 import { AccountRootTypeEnum } from 'models/baseModels/Account/types';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
+import { CORRECTION_LINK } from './receiptDiscountCorrection';
 import { receivedNotBilledAccount } from './receiptDiscount';
 import { decimalsOf } from './valuation';
 import type { WrongAmounts } from './wrongAmounts';
@@ -102,6 +103,14 @@ export interface Entry {
   net: Map<string, number>;
   /** Those of its accounts that are costs. */
   costs: Set<string>;
+  /** The bill whose discount or VAT it moves, if the agent drafted it so. */
+  link: string | null;
+  /**
+   * Issue 467: `link`, if it moves a part on goods and no other entry is about
+   * the same: then it counts as a part of that bill. Otherwise it is weighed
+   * with the others, as an accountant's own.
+   */
+  corrects: string | null;
 }
 
 /** A stock movement isn't one: a correction can name the stock's own. */
@@ -164,9 +173,23 @@ const linesOf = async (fyo: Fyo, filters: Record<string, unknown>) =>
 async function entriesNamed(fyo: Fyo, names: string[]): Promise<Entry[]> {
   if (!names.length) return [];
   const heads = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
-    fields: ['name', 'date', 'referenceNumber', 'userRemark'],
+    fields: ['name', 'date', 'referenceNumber', 'userRemark', CORRECTION_LINK],
     filters: { name: ['in', names], submitted: true, cancelled: false },
   })) as Record<string, string | null>[];
+  const linked = heads.filter((h) => h[CORRECTION_LINK]).map((h) => h.name!);
+  const onGoods = new Set(
+    linked.length
+      ? (
+          (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
+            fields: ['referenceName'],
+            filters: {
+              referenceType: ModelNameEnum.JournalEntry,
+              referenceName: ['in', linked],
+            },
+          })) as { referenceName: string }[]
+        ).map((e) => e.referenceName)
+      : []
+  );
   const rows = await linesOf(fyo, { referenceName: ['in', names] });
   const costs = new Set(
     (
@@ -203,12 +226,55 @@ async function entriesNamed(fyo: Fyo, names: string[]): Promise<Entry[]> {
       numbers: tokensOf(text),
       net,
       costs: new Set([...net.keys()].filter((a) => costs.has(a))),
+      link: h[CORRECTION_LINK] || null,
+      corrects: onGoods.has(h.name!) ? h[CORRECTION_LINK] : null,
     };
   });
 }
 
 const byDate = (a: Entry, b: Entry) =>
   a.date + a.name < b.date + b.name ? -1 : 1;
+
+/**
+ * Issue 467: `entries`, all of those on `account`. One that corrects a bill
+ * keeps `corrects` only if no other, of any date, can be for the same or take
+ * it back: none that names it, the bill's receipt or its bills, and none of
+ * its amount or the opposite. One that the agent drafted for another bill is
+ * for that one.
+ */
+async function withAloneOnly(
+  fyo: Fyo,
+  entries: Entry[],
+  account: string
+): Promise<Entry[]> {
+  if (!entries.some((e) => e.corrects)) return entries;
+  const bills = (await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoice, {
+    fields: ['name', 'backReference', 'returnAgainst'],
+  })) as Record<string, string | null>[];
+  const sentBack = (await fyo.db.getAllRaw(ModelNameEnum.PurchaseReceipt, {
+    fields: ['name', 'returnAgainst'],
+  })) as Record<string, string | null>[];
+  const least = 0.5 / 10 ** decimalsOf(fyo);
+  const on = (e: Entry) => e.net.get(account) ?? 0;
+  return entries.map((e) => {
+    if (!e.corrects) return e;
+    const receipt = bills.find((b) => b.name === e.corrects)?.backReference;
+    const its = bills.filter((b) => b.backReference === receipt);
+    const names = new Set([e.name, e.corrects, ...its.map((b) => b.name!)]);
+    if (receipt) names.add(receipt);
+    for (const b of bills) if (names.has(b.returnAgainst!)) names.add(b.name!);
+    for (const r of sentBack)
+      if (receipt && r.returnAgainst === receipt) names.add(r.name!);
+    const isAbout = (x: Entry) =>
+      x.documents.some((n) => names.has(n)) ||
+      [...names].some((n) => namesDocument(x.text, n)) ||
+      Math.abs(Math.abs(on(x)) - Math.abs(on(e))) < least;
+    const isOther = (x: Entry) => x !== e && (!x.link || x.link === e.link);
+    return entries.some((x) => isOther(x) && isAbout(x))
+      ? { ...e, corrects: null }
+      : e;
+  });
+}
 
 /** The posted journal entries on 3389 up to `toDate`, read once. */
 export async function entriesOnOpenGoods(
@@ -219,7 +285,8 @@ export async function entriesOnOpenGoods(
   const account = on ?? receivedNotBilledAccount(fyo);
   if (!account) return [];
   const names = (await linesOf(fyo, { account })).map((r) => r.referenceName);
-  return (await entriesNamed(fyo, [...new Set(names)]))
+  const all = await entriesNamed(fyo, [...new Set(names)]);
+  return (await withAloneOnly(fyo, all, account))
     .filter((e) => e.date <= toDate)
     .sort(byDate);
 }

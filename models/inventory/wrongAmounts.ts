@@ -43,10 +43,12 @@ import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
 import { fiscalYearStartOn } from 'models/fiscalYear';
 import { organizationTypeOn } from 'models/organizationType';
 import { ModelNameEnum } from 'models/types';
+import { billsWithGoodsAway } from './billsWithGoodsAway';
 import { allGoneParts } from './goneGoods';
 import type { GonePart } from './goneGoods';
 import { leftByDocuments } from './openAfterBills';
 import { asLine } from './openAfterReturns';
+import { entriesOnOpenGoods } from './wrongAmountsCorrected';
 import type { LeftOpen } from './openAfterReturns';
 import { receivedNotBilledAccount } from './receiptDiscount';
 import { ValuationMethod } from './types';
@@ -159,7 +161,9 @@ async function afterBills(
     names.add(receipt);
     items.add(r.item);
   }
-  // And those of a bill that is wholly on the cost: it has neither.
+  // And those of a bill that is wholly on the cost: it has neither. One of
+  // v0.4.44 or earlier has no mark: some of its goods can have been away (467).
+  const unmarked = await billsWithGoodsAway(fyo, toDate);
   const lines = (await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoiceItem, {
     fields: ['parent', 'item'],
     filters: { account },
@@ -168,7 +172,11 @@ async function afterBills(
     const bill = byName.get(l.parent);
     const receipt = receiptOf(l.parent);
     if (!bill || !receipt || bill.returnAgainst) continue;
-    if (bill.vatPostedTo !== 'Cost' && bill.discountPostedTo !== 'Goods')
+    if (
+      bill.vatPostedTo !== 'Cost' &&
+      bill.discountPostedTo !== 'Goods' &&
+      !unmarked.has(bill.name)
+    )
       continue;
     names.add(receipt);
     items.add(l.item);
@@ -227,7 +235,19 @@ async function afterBills(
   await readLines(fyo, receipts, items, byName, yearOf, average);
   await readNotes(fyo, receipts, entries, toDate, yearOf);
   const told = new Set(left.map((x) => x.receipt));
-  const walked = await walk(fyo, entries, receipts, later, average, told);
+  // Issue 467: an entry that corrects a bill on its goods is a part of it.
+  const correcting = (await entriesOnOpenGoods(fyo, toDate)).filter(
+    (e) => e.corrects
+  );
+  const walked = await walk(
+    fyo,
+    entries,
+    receipts,
+    later,
+    average,
+    told,
+    new Map(correcting.map((e) => [e.name, e.corrects!]))
+  );
 
   // What the bills and notes put on goods gone, where those left.
   const cost = String(fyo.singles.InventorySettings?.costOfGoodsSold ?? '');
@@ -284,6 +304,17 @@ async function afterBills(
     add(r.cost, `${to}\u0000${left > from ? left : from}`, amount);
   }
   await postedOf(fyo, receipts, account, followed, byName, yearOf);
+  // Of those that correct a bill, the walk has what they put on the stock.
+  const entered = new Map<string, number>();
+  for (const e of correcting) {
+    const r = receipts.get(receiptOf(e.corrects!) ?? '');
+    if (!r) continue;
+    r.rows++;
+    add(entered, r.name, e.net.get(account) ?? 0);
+    r.open += e.net.get(account) ?? 0;
+    const year = await yearOf(e.date);
+    for (const a of e.costs) add(r.cost, `${a}\u0000${year}`, e.net.get(a)!);
+  }
   for (const r of receipts.values()) {
     rightOf(r, average ? null : walked);
     putNotesRight(r, walked, average);
@@ -303,7 +334,7 @@ async function afterBills(
     );
     if (!r.isRight && (isByLine || r.cant)) r.cant ??= 'returned';
   }
-  const out = result(fyo, receipts, walked, average, account, left);
+  const out = result(fyo, receipts, walked, average, account, left, entered);
   return { read: receipts, out };
 }
 
@@ -429,7 +460,8 @@ function result(
   walked: Walked,
   average: boolean,
   account: string,
-  left: LeftOpen[]
+  left: LeftOpen[],
+  entered: Map<string, number>
 ): WrongAmounts[] {
   const decimals = decimalsOf(fyo);
   const money = (n: number) => fyo.pesa(n.toFixed(decimals));
@@ -495,7 +527,10 @@ function result(
     });
   };
   const said = new Map(left.map((x) => [x.receipt, x]));
-  const saidOf = (r: string) => said.get(r)?.amount?.float;
+  const saidOf = (r: string) => {
+    const n = said.get(r)?.amount?.float;
+    return n === undefined ? n : n + (entered.get(r) ?? 0);
+  };
   /** `names` of a line by themselves; `isUnchecked`: only what is on 3389. */
   const partOf = (
     line: WrongAmounts,
@@ -563,7 +598,7 @@ function result(
     if (isAgreed) return partOf(line, rest, {});
     const none = { cost: [], stock: [], moved: [] };
     const its = rest.flatMap((receipt) => {
-      const n = open.get(receipt)!;
+      const n = open.get(receipt)! - (entered.get(receipt) ?? 0);
       return Math.abs(n) > slack ? [{ receipt, amount: money(n) }] : [];
     });
     return [
@@ -591,7 +626,12 @@ function result(
       .map(({ receipt, missing }) => ({ receipt, missing }));
     if (!waitsFor.length) return [line];
     const none = { cost: [], stock: [], moved: [] };
-    const open = line.open.filter((o) => !unsure.includes(o.receipt));
+    const open = line.open.flatMap((o) => {
+      const own = line.isUnchecked ? 0 : entered.get(o.receipt) ?? 0;
+      const amount = o.amount.float - own;
+      if (unsure.includes(o.receipt) || Math.abs(amount) <= least) return [];
+      return [{ ...o, amount: money(amount) }];
+    });
     return [
       ...partOf(line, unsure, { ...none, open: [], cant: 'waits', waitsFor }),
       ...partOf(line, line.byDocuments, { ...none, open, isUnchecked: true }),
