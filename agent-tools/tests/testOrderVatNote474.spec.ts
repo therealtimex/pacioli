@@ -386,7 +386,7 @@ test('stock movements that can be for either of two: no amount', async (t) => {
     isWhole(t, x);
   }
   isWhole(t, { words: left.summary });
-  t.match(left.todo.en, /Then don’t have the bill cancelled/);
+  t.match(left.todo.en, /nothing of this VAT put right yet\? Then have your/);
   isWhole(t, { words: left.todo });
   await closeAll();
   t.end();
@@ -413,8 +413,7 @@ test('stock movements for one of two lists silence neither', async (t) => {
 test('a part put right by an entry: don’t cancel the bill', async (t) => {
   const h = await moved();
   const receipt = await h.withVat(await h.item());
-  t.notOk(/don’t have the bill/.test((await h.words())!.todo.en), 'not before');
-  t.notOk(/A part/.test((await h.words())!.receipts[0].words.en), 'nor there');
+  t.notOk(/A part/.test((await h.words())!.receipts[0].words.en), 'not before');
   await h.entry(40000, `VAT ${receipt}`);
   t.deepEqual(await h.vat(), { [receipt]: -20000 });
   const [left] = (await h.words())!.receipts;
@@ -441,7 +440,6 @@ test('an entry for a bill on one of the lists, or on both', async (t) => {
     'it can be for either: both stay'
   );
   t.match((await same.words())!.todo.en, /Entries without such a number/);
-  t.match((await same.words())!.todo.en, /Then don’t have the bill cancelled/);
   await same.entry(60000, 'no number');
   t.equal(await same.open(), 0);
   t.deepEqual(await listed(same), [{}, {}], 'as much as both leave');

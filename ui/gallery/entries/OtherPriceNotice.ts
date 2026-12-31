@@ -100,7 +100,7 @@ const orderVatLeft: OtherPricesLeft = {
     pl: 'pl',
   },
   todo: {
-    en: 'The goods receipt and its bill were both made from the order, so this VAT isn’t in the cost of the goods. Your stock or the cost of what you sold is too low by it. What you owe is right. Is the month open, and no tax return filed for it? Then have your agent cancel the bill, its payment first if there is one, and make the bill again from the goods receipt, one from each if there are several. Otherwise cancel nothing, and show this list to your accountant. An entry that puts it right needs the number of the goods receipt or its bill in its remark: then Month end stops naming it.',
+    en: 'The goods receipt and its bill were both made from the order, so this VAT isn’t in the cost of the goods. Your stock or the cost of what you sold is too low by it. What you owe is right. Is the month open, no tax return filed for it, and nothing of this VAT put right yet? Then have your agent cancel the bill, its payment first if there is one, and make the bill again from the goods receipt, one from each if there are several. Otherwise cancel nothing, and show this list to your accountant. An entry that puts it right needs the number of the goods receipt or its bill in its remark: then Month end stops naming it.',
     vi: 'Phiếu nhập kho và hóa đơn đều được lập từ đơn mua hàng, nên số thuế GTGT này chưa nằm trong giá của hàng.',
     pl: 'pl',
   },
