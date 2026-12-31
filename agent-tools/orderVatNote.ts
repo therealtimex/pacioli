@@ -73,9 +73,9 @@ const REBILL: HouseholdWords = {
 };
 /** It has to stay, and its other goods came with another receipt. */
 const ASK: HouseholdWords = {
-  en: 'Some goods of bill {bills} came in before with a goods receipt from the order, so a goods receipt made from the bill could bring them in twice. Don’t cancel the bill either: a goods receipt was made from it, goods of it went back, or it has a debit note. So cancel nothing. Approve this goods receipt only for goods that are here and not recorded yet, and ask your accountant how to add this VAT to what the goods cost.',
-  vi: 'Một phần hàng của hóa đơn {bills} đã nhập kho trước đó bằng phiếu nhập kho lập từ đơn mua hàng, nên phiếu nhập kho lập từ hóa đơn này có thể nhập trùng. Cũng đừng hủy hóa đơn này: đã có phiếu nhập kho lập từ hóa đơn, hàng của hóa đơn đã được trả lại, hoặc hóa đơn đã có chứng từ trả lại hàng mua. Vì vậy đừng hủy gì. Chỉ duyệt phiếu nhập kho này cho hàng đã về và chưa được ghi nhận, và hãy hỏi kế toán cách tính số thuế GTGT này vào giá của hàng.',
-  pl: 'Część towaru z faktury {bills} przyszła już wcześniej na przyjęciu z zamówienia, więc przyjęcie utworzone z faktury mogłoby go wprowadzić drugi raz. Nie anuluj też tej faktury: utworzono z niej przyjęcie, jej towar odesłano albo ma korektę zakupu. Dlatego niczego nie anuluj. Zatwierdź to przyjęcie tylko na towar, który jest na miejscu i nie jest jeszcze zapisany, i zapytaj księgowego, jak doliczyć ten VAT do kosztu towaru.',
+  en: 'Some goods of bill {bills} came in before with a goods receipt from the order, so a goods receipt made from the bill could bring them in twice. Don’t cancel the bill either: a goods receipt was made from it, goods from a receipt linked to it went back, or it has a debit note. So cancel nothing. Approve this goods receipt only for goods that are here and not recorded yet, and ask your accountant how to add this VAT to what the goods cost.',
+  vi: 'Một phần hàng của hóa đơn {bills} đã nhập kho trước đó bằng phiếu nhập kho lập từ đơn mua hàng, nên phiếu nhập kho lập từ hóa đơn này có thể nhập trùng. Cũng đừng hủy hóa đơn này: đã có phiếu nhập kho lập từ hóa đơn, một số hàng trên phiếu nhập kho liên quan đến hóa đơn đã được trả lại, hoặc hóa đơn đã có chứng từ trả lại hàng mua. Vì vậy đừng hủy gì. Chỉ duyệt phiếu nhập kho này cho hàng đã về và chưa được ghi nhận, và hãy hỏi kế toán cách tính số thuế GTGT này vào giá của hàng.',
+  pl: 'Część towaru z faktury {bills} przyszła już wcześniej na przyjęciu z zamówienia, więc przyjęcie utworzone z faktury mogłoby go wprowadzić drugi raz. Nie anuluj też tej faktury: utworzono z niej przyjęcie, zwrócono towar z przyjęcia powiązanego z nią albo ma korektę zakupu. Dlatego niczego nie anuluj. Zatwierdź to przyjęcie tylko na towar, który jest na miejscu i nie jest jeszcze zapisany, i zapytaj księgowego, jak doliczyć ten VAT do kosztu towaru.',
 };
 
 /** At Month end. */
@@ -121,9 +121,9 @@ const NOTED: HouseholdWords = {
 };
 /** Bills made again from the goods receipts wouldn't come to the same. */
 const SENT_BACK: HouseholdWords = {
-  en: 'Goods of the bill went back ({backs}). Cancel nothing, and ask your accountant.',
-  vi: 'Hàng của hóa đơn đã được trả lại ({backs}). Đừng hủy gì, và hãy hỏi kế toán.',
-  pl: 'Towar z faktury odesłano ({backs}). Niczego nie anuluj i zapytaj księgowego.',
+  en: 'Goods from a receipt linked to this bill went back ({backs}). Cancel nothing and ask your accountant.',
+  vi: 'Một số hàng trên phiếu nhập kho liên quan đến hóa đơn này đã được trả lại ({backs}). Đừng hủy gì cả. Hãy hỏi kế toán.',
+  pl: 'Zwrócono towar z przyjęcia powiązanego z tą fakturą ({backs}). Niczego nie anuluj. Zapytaj księgowego.',
 };
 /** Cancelling the bill then would put that part in twice. */
 const PART: HouseholdWords = {
@@ -225,7 +225,7 @@ export async function orderVatNote(
         ? [
             `Don't cancel ${named(
               ask
-            )} (a goods receipt was made from it, goods of it went back, or it has a debit note), and some of its goods came in with a goods receipt from the order, so a new receipt from it (draft_receipt_from_invoice) could duplicate goods. Cancel and correct nothing. Show the Human the bill and the earlier receipts, use this order receipt only for the units they confirm as arrived and not recorded yet, and ask them to take the amount to their accountant.`,
+            )} (a goods receipt was made from it, goods from a receipt linked to it went back, or it has a debit note), and some of its goods came in with a goods receipt from the order, so a new receipt from it (draft_receipt_from_invoice) could duplicate goods. Cancel and correct nothing. Show the Human the bill and the earlier receipts, use this order receipt only for the units they confirm as arrived and not recorded yet, and ask them to take the amount to their accountant.`,
           ]
         : []),
     ].join(' '),

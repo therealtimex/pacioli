@@ -39,7 +39,7 @@ export interface VatOfOrderBill {
    * made from it. `rebill`: all that are in came otherwise, so the bill would
    * bring them in twice. `ask`: some of them, but the bill has to stay:
    * Pacioli refuses to cancel it (a goods receipt was made from it, or it has a
-   * debit note), or goods of it went back.
+   * debit note), or goods went back from a goods receipt linked to it.
    */
   way: 'receive' | 'rebill' | 'ask';
   /** Not posted yet: the same batch posts it. */
@@ -182,6 +182,12 @@ export async function vatOfOrderBills(
             if (await leftWithoutVat(fyo, b.name, name)) gone += units;
         take(b, r, gone);
       }
+    }
+    for (const r of receipts) {
+      // All of it can have gone back: whose goods it had can't be told then.
+      const isOfABill =
+        !!r.backReference || its.some((b) => b.backReference === r.name);
+      if (r.hasReturns && !isOfABill) for (const b of its) stands.add(b.name);
     }
     for (const b of its) for (const r of receipts) take(b, r);
     left.set(line, its);

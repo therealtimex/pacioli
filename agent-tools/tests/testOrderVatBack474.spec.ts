@@ -457,6 +457,44 @@ test('all goods went back from the receipt that the bill was made from', async (
   t.end();
 });
 
+for (const isBilledFirst of [true, false])
+  test(`a receipt from the order that went back in full, ${
+    isBilledFirst ? 'after' : 'before'
+  } the bill: it stays`, async (t) => {
+    // Six are billed; two came, both went back, two came again, and now four.
+    const h = await company('household', 'MovingAverage');
+    const x = await h.ordered();
+    const bill = async () => {
+      const { draft } = await h.write('draft_invoice_from_order', x.its(6));
+      await (await h.fyo.doc.getDoc(PI, draft.name)).submit();
+    };
+    // Each is dated a day after the one before it.
+    if (isBilledFirst) await bill();
+    const back = await h.back(await x.receive(2), 2);
+    if (!isBilledFirst) await bill();
+    const told = (its: Any) =>
+      its.goods.map((g: Any) => [g.units, Number(g.amount), g.way]);
+    // None of its goods are in: from the bill, nothing comes in twice.
+    const none = await x.drafted(2);
+    t.deepEqual(told(none.orderVat), [[2, 20000, 'receive']]);
+    await (await h.fyo.doc.getDoc(PR, none.draft.name)).submit();
+    const { draft, orderVat } = await x.drafted(4);
+    t.deepEqual(told(orderVat), [[4, 40000, 'ask']]);
+    t.match(
+      orderVat.words.en,
+      /linked to it went back, .* So cancel nothing\./
+    );
+    t.match(orderVat.next, /Cancel and correct nothing\./);
+    const makesAgain = /agent cancel the bill|draft_invoice_from_receipt/;
+    t.notOk(makesAgain.test(orderVat.next + orderVat.words.en));
+    await (await h.fyo.doc.getDoc(PR, draft.name)).submit();
+    const { words, ...seen } = await h.seen();
+    t.deepEqual(seen, { vat: [-60000], owed: [], price: [], open: 60000 });
+    t.match(words[0], new RegExp(`went back \\(${back}\\)\\. Cancel nothing`));
+    await closeAll();
+    t.end();
+  });
+
 test('goods of two bills on one draft, each its own way', async (t) => {
   const h = await company('household', 'MovingAverage');
   const x = await h.ordered(10);
@@ -566,7 +604,10 @@ for (const method of ['MovingAverage', 'FIFO'])
       [[2, 20000, 'ask']],
       'the two that the bill has more'
     );
-    t.match(orderVat.words.en, /goods of it went back, .* So cancel nothing\./);
+    t.match(
+      orderVat.words.en,
+      /linked to it went back, .* So cancel nothing\./
+    );
     await post(h, draft.name);
     const { words, ...seen } = await h.seen();
     t.deepEqual(seen, { vat: [-20000], owed: [], price: [], open: 20000 });
