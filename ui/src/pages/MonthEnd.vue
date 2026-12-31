@@ -834,6 +834,7 @@ const owner = computed(hasOwnerMenu);
                 v-if="check.data.value.usedStays"
                 :rests="check.data.value.usedStays"
                 :title="t('usedStays.title')"
+                folds
                 data-test="used-stays"
               />
               <!-- Issue 443: a stock value outside the prices of the goods. -->

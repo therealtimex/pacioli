@@ -49,28 +49,57 @@ const USED_FIRST: Words = {
   vi: 'Bạn đã dùng một phần mặt hàng này hoặc dùng để sản xuất hàng khác, rồi trả một phần hàng cùng loại cho nhà cung cấp. Tài khoản hiển thị là tài khoản Pacioli đã dùng để ghi nhận chênh lệch khi trả hàng. Đó có thể là tài khoản giá vốn hàng bán, dù phiếu xuất kho dùng tài khoản khác.',
   pl: 'Część tego towaru zużyto lub wykorzystano do produkcji, a następnie część tego samego towaru zwrócono dostawcy. Na wskazanym koncie Pacioli zaksięgował różnicę przy zwrocie. Może to być konto kosztu sprzedanych towarów, nawet jeśli na dokumencie rozchodu wskazano inne konto.',
 };
-const USED_LAST: Words = {
-  en: 'If a receipt had this item at several prices, the difference can be larger or go the other way. If any quantity or value remains at year end, ask your accountant before closing the year. If the account shown is separate from cost of goods sold, ask even if you sold everything. The total cost can be right while both accounts are wrong. A later sale won’t correct an earlier period. A journal entry alone won’t change the cost Pacioli carries in stock.',
-  vi: 'Nếu một phiếu nhập kho có mặt hàng này với nhiều giá, chênh lệch có thể lớn hơn hoặc theo chiều ngược lại. Nếu cuối năm còn hàng hoặc còn giá trị trong kho, hãy hỏi kế toán trước khi khóa sổ năm. Nếu tài khoản nêu ở đây không phải là tài khoản giá vốn hàng bán, hãy hỏi kế toán cả khi bạn đã bán hết hàng: tổng chi phí có thể đúng trong khi cả hai tài khoản đều sai. Lần bán sau không sửa được kỳ trước. Chỉ lập bút toán điều chỉnh thì không thay đổi được giá trị hàng tồn kho trong sổ kho của Pacioli.',
-  pl: 'Jeśli jedno przyjęcie towaru miało ten towar w kilku cenach, różnica może być większa albo w drugą stronę. Jeśli na koniec roku zostanie jakaś ilość albo wartość, zapytaj księgowego przed zamknięciem roku. Jeśli wskazane konto jest inne niż konto kosztu sprzedanych towarów, zapytaj księgowego nawet po sprzedaży całego zapasu. Suma kosztów może się zgadzać, choć kwoty na obu kontach są błędne. Późniejsza sprzedaż nie poprawi rozliczenia wcześniejszego okresu. Sam zapis w dzienniku nie zmieni wyceny zapasów w Pacioli.',
+const USED_SEVERAL: Words = {
+  en: 'If a receipt had this item at several prices, the difference can be larger or go the other way.',
+  vi: 'Nếu một phiếu nhập kho có mặt hàng này với nhiều giá, chênh lệch có thể lớn hơn hoặc theo chiều ngược lại.',
+  pl: 'Jeśli jedno przyjęcie towaru miało ten towar w kilku cenach, różnica może być większa albo w drugą stronę.',
 };
-const usedWords = (middle: Words): Words => ({
-  en: `${USED_FIRST.en} ${middle.en}\n${USED_LAST.en}`,
-  vi: `${USED_FIRST.vi} ${middle.vi}\n${USED_LAST.vi}`,
-  pl: `${USED_FIRST.pl} ${middle.pl}\n${USED_LAST.pl}`,
-});
-/** Beside the request to cancel the movement, and at Month end after it. */
+const USED_YEAR_END: Words = {
+  en: 'If any quantity or value remains at year end, ask your accountant before closing the year. If the account shown is separate from cost of goods sold, ask even if you sold everything. The total cost can be right while both accounts are wrong.',
+  vi: 'Nếu cuối năm còn hàng hoặc còn giá trị trong kho, hãy hỏi kế toán trước khi khóa sổ năm. Nếu tài khoản nêu ở đây không phải là tài khoản giá vốn hàng bán, hãy hỏi kế toán cả khi bạn đã bán hết hàng: tổng chi phí có thể đúng trong khi cả hai tài khoản đều sai.',
+  pl: 'Jeśli na koniec roku zostanie jakaś ilość albo wartość, zapytaj księgowego przed zamknięciem roku. Jeśli wskazane konto jest inne niż konto kosztu sprzedanych towarów, zapytaj księgowego nawet po sprzedaży całego zapasu. Suma kosztów może się zgadzać, choć kwoty na obu kontach są błędne.',
+};
+const USED_LATER: Words = {
+  en: 'A later sale won’t correct an earlier period. A journal entry alone won’t change the cost Pacioli carries in stock.',
+  vi: 'Lần bán sau không sửa được kỳ trước. Chỉ lập bút toán điều chỉnh thì không thay đổi được giá trị hàng tồn kho trong sổ kho của Pacioli.',
+  pl: 'Późniejsza sprzedaż nie poprawi rozliczenia wcześniejszego okresu. Sam zapis w dzienniku nie zmieni wyceny zapasów w Pacioli.',
+};
+const USED_ASKED: Words = {
+  en: 'If you cancel this movement, the amount on the account shown here may be wrong and stock may be off in the opposite direction. Ask your accountant before cancelling if you’re unsure.',
+  vi: 'Nếu bạn hủy phiếu này, số tiền trên tài khoản hiển thị có thể bị sai và giá trị hàng trong kho có thể lệch theo chiều ngược lại. Nếu chưa chắc, hãy hỏi kế toán trước khi hủy.',
+  pl: 'Jeśli anulujesz ten ruch, kwota na wskazanym koncie może być błędna, a wartość zapasów może się różnić od prawidłowej w przeciwną stronę. W razie wątpliwości zapytaj księgowego przed anulowaniem.',
+};
+const USED_CANCELLED: Words = {
+  en: 'After you cancelled this movement, the amount on the account shown here may be wrong.',
+  vi: 'Sau khi bạn hủy phiếu này, số tiền trên tài khoản hiển thị có thể bị sai.',
+  pl: 'Po anulowaniu tego ruchu kwota na wskazanym koncie może być błędna.',
+};
+const USED_LEFT: Words = {
+  en: 'Some or all of the difference may still be in stock. This notice can disappear when both the quantity and stock value reach zero.',
+  vi: 'Một phần hoặc toàn bộ chênh lệch có thể vẫn nằm trong giá trị hàng trong kho. Thông báo này có thể biến mất khi cả số lượng lẫn giá trị trong kho về 0.',
+  pl: 'Część lub całość różnicy może nadal być uwzględniona w wartości zapasów. Ten komunikat może zniknąć, gdy ilość i wartość w magazynie spadną do zera.',
+};
+/** Of each paragraph its texts. */
+const paragraphs = (...all: Words[][]): Words => {
+  const of = (lang: keyof Words) =>
+    all.map((some) => some.map((w) => w[lang]).join(' ')).join('\n');
+  return { en: of('en'), vi: of('vi'), pl: of('pl') };
+};
+/**
+ * Beside the request to cancel the movement, and at Month end after it. The
+ * first paragraph is what to do: the pages fold the others.
+ */
 export const USED_STAYS = {
-  asked: usedWords({
-    en: 'If you cancel this movement, the amount on the account shown here may be wrong and stock may be off in the opposite direction. Ask your accountant before cancelling if you’re unsure.',
-    vi: 'Nếu bạn hủy phiếu này, số tiền trên tài khoản hiển thị có thể bị sai và giá trị hàng trong kho có thể lệch theo chiều ngược lại. Nếu chưa chắc, hãy hỏi kế toán trước khi hủy.',
-    pl: 'Jeśli anulujesz ten ruch, kwota na wskazanym koncie może być błędna, a wartość zapasów może się różnić od prawidłowej w przeciwną stronę. W razie wątpliwości zapytaj księgowego przed anulowaniem.',
-  }),
-  cancelled: usedWords({
-    en: 'After you cancelled this movement, the amount on the account shown here may be wrong. Some or all of the difference may still be in stock. This notice can disappear when both the quantity and stock value reach zero.',
-    vi: 'Sau khi bạn hủy phiếu này, số tiền trên tài khoản hiển thị có thể bị sai. Một phần hoặc toàn bộ chênh lệch có thể vẫn nằm trong giá trị hàng trong kho. Thông báo này có thể biến mất khi cả số lượng lẫn giá trị trong kho về 0.',
-    pl: 'Po anulowaniu tego ruchu kwota na wskazanym koncie może być błędna. Część lub całość różnicy może nadal być uwzględniona w wartości zapasów. Ten komunikat może zniknąć, gdy ilość i wartość w magazynie spadną do zera.',
-  }),
+  asked: paragraphs(
+    [USED_ASKED],
+    [USED_FIRST],
+    [USED_SEVERAL, USED_YEAR_END, USED_LATER]
+  ),
+  cancelled: paragraphs(
+    [USED_CANCELLED, USED_YEAR_END],
+    [USED_FIRST, USED_LEFT],
+    [USED_SEVERAL, USED_LATER]
+  ),
 };
 export const REST_STAYS: Words = {
   en: "Goods like these went back to the supplier after the sale. If sold goods come back too, or their sale is cancelled, the cost of goods sold can be off by at most this amount. It can be more, or the other way, if one goods receipt had the item at several prices. If only some of the sold goods came back, the cost can also be right already: that depends on how your accountant works it out.\nIt evens out once the goods are sold again. If they go back to the supplier instead, it can stay as a value with no goods: ask your accountant. This notice stays until neither goods nor a value of the item are left, even if most of the difference has gone by then. If the goods won't be sold by the end of the year, ask your accountant before the year is closed. Don't correct it with a journal entry alone.",

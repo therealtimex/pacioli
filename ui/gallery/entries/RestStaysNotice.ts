@@ -87,6 +87,7 @@ const showUsed = (when: keyof typeof USED_STAYS) => {
       words: USED_STAYS[when],
     },
     title: t('usedStays.title'),
+    folds: true,
     'data-test': 'used-stays',
   });
 };
@@ -250,6 +251,16 @@ export default defineEntry({
       label: 'The same, in Polish',
       render: () =>
         as({ ...SIGNED_IN.owner, lang: 'pl' }, () => showUsed('cancelled')),
+    },
+    {
+      id: 'used-outside',
+      kind: 'other',
+      label: 'With the notice about the stock value, the same item',
+      render: () =>
+        h('div', { class: 'space-y-4' }, [
+          showUsed('cancelled'),
+          showOutside(),
+        ]),
     },
     {
       id: 'wrong-way',

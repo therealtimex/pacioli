@@ -1378,6 +1378,7 @@ const ratesAbove = computed(
               v-if="approval.usedStays"
               :rests="approval.usedStays"
               :title="t('usedStays.title')"
+              folds
               data-test="used-stays"
             />
             <!-- An invoice of a closed order, or its cancel. -->
