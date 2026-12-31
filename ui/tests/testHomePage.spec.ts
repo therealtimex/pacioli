@@ -128,6 +128,8 @@ interface Setup {
   recurring?: unknown[];
   /** Issue 398: cashiers to make a new sign-in. */
   oldCashiers?: string[];
+  /** A company's keys shown at a web address, the newest first. */
+  keysShown?: { at: string; company: string }[];
   /** Task ac1: the oldest waiting request, as the inbox answers it. */
   oldest?: Record<string, unknown>;
 }
@@ -324,6 +326,14 @@ async function home(o: Setup = {}) {
               { id: 'third', name: 'Third Shop (sample)' },
             ]
           : [],
+        ...(o.keysShown
+          ? {
+              keyRelease: {
+                openUntil: null,
+                shownThroughWebServer: o.keysShown,
+              },
+            }
+          : {}),
       })),
   };
   const page = await mountPage(HOME, {
@@ -1189,5 +1199,61 @@ test('ac1 (#245): one approval waiting, a payment with a write-off: the figure i
   const plain = await read({});
   t.ok(plain.includes('1,000.00'), 'without a write-off: the amount');
   t.notOk(plain.includes('written off'), 'and nothing more');
+  t.end();
+});
+
+test('keys shown at a web address: Home says it until it is read, and again for a later one', async (t) => {
+  ses();
+  const g = globalThis as Any;
+  const kept = new Map<string, string>();
+  const before = g.window.localStorage;
+  g.window.localStorage = {
+    getItem: (k: string) => kept.get(k) ?? null,
+    setItem: (k: string, v: string) => void kept.set(k, v),
+  };
+  const first = { at: '2026-12-30T08:05:00.000Z', company: 'main' };
+  const later = { at: '2026-12-31T09:10:00.000Z', company: 'second' };
+  const said = async (o: Setup) => {
+    const h = await home({ others: true, ...o });
+    const text = () => h.page.byTest('home-keys-shown').map(flat).join(' ');
+    return { h, text };
+  };
+  const none = await said({});
+  t.equal(none.text(), '', 'none shown: nothing said');
+  none.h.page.unmount();
+  const one = await said({ keysShown: [first] });
+  t.ok(
+    /Keys for Sample Trading \(sample\) were shown at this web address/.test(
+      one.text()
+    ),
+    one.text()
+  );
+  await one.h.page.click('home-keys-shown-dismiss');
+  await settle();
+  t.equal(one.text(), '', 'read: gone');
+  t.deepEqual(one.h.focused, ['#needs-you-heading'], 'and the focus goes on');
+  one.h.page.unmount();
+  const again = await said({ keysShown: [first] });
+  t.equal(again.text(), '', 'and stays gone in this browser');
+  again.h.page.unmount();
+  const next = await said({ keysShown: [later, first] });
+  t.ok(next.text().includes('Second Shop (sample)'), 'a later one is said');
+  t.notOk(next.text().includes('Sample Trading'), 'without the one read');
+  next.h.page.unmount();
+  kept.clear();
+  const other = await said({ keysShown: [later, first] });
+  t.ok(
+    /Second Shop.*Sample Trading/.test(other.text()),
+    'another browser: both, the newest first'
+  );
+  t.deepEqual([...kept.keys()], [], 'nothing is kept by reading alone');
+  await other.h.page.click('home-keys-shown-dismiss');
+  await settle();
+  t.equal(other.text(), '', 'one Dismiss for both');
+  other.h.page.unmount();
+  const both = await said({ keysShown: [later, first] });
+  t.equal(both.text(), '', 'and none of them comes back');
+  both.h.page.unmount();
+  g.window.localStorage = before;
   t.end();
 });

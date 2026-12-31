@@ -399,10 +399,10 @@ test('the approver key sent to the agent tools, and a remote bad key, are record
     ],
     [
       [403, 'FORBIDDEN', 'approver_key'],
-      [401, 'UNAUTHORIZED', null],
+      [401, 'UNAUTHORIZED', { reason: 'through_web_server' }],
       [401, 'UNAUTHORIZED'],
     ],
-    'the answers: the approver key 403 (details.reason added), the remote ones 401 as before'
+    'the answers: the approver key 403, the remote ones 401, each with its reason'
   );
   const c = (await access(MAIN_TOKEN)).company;
   t.deepEqual(

@@ -64,8 +64,8 @@ function dir(env: NodeJS.ProcessEnv): string | null {
   return d ? path.resolve(d) : null;
 }
 
-/** The value given, or null: the setting first, then the file. */
-function given(env: NodeJS.ProcessEnv, folder: string): string | null {
+/** What was given, of any length: the setting first, then the file. */
+function written(env: NodeJS.ProcessEnv, folder: string): string {
   let value = env[RELEASE_SETTING]?.trim() ?? '';
   if (!value) {
     try {
@@ -74,7 +74,25 @@ function given(env: NodeJS.ProcessEnv, folder: string): string | null {
       value = '';
     }
   }
+  return value;
+}
+
+/** The value given, or null: a short one counts as none. */
+function given(env: NodeJS.ProcessEnv, folder: string): string | null {
+  const value = written(env, folder);
   return value.length >= RELEASE_MIN_LENGTH ? value : null;
+}
+
+/**
+ * For the start's own log, which only who runs the computer reads: a value too
+ * short to count, or its owner restarts twice to find out. No answer says it.
+ */
+export function tooShortWords(
+  env: NodeJS.ProcessEnv = process.env
+): string | null {
+  const folder = dir(env);
+  if (!folder || !written(env, folder) || given(env, folder)) return null;
+  return `The one-time permission (${RELEASE_SETTING}, or the file ${RELEASE_FILE} in the data folder) has fewer than ${RELEASE_MIN_LENGTH} characters, so it was ignored: no key can be shown with it. Choose a longer one, then start Pacioli again.`;
 }
 
 const digestOf = (value: string) =>

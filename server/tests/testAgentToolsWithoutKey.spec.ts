@@ -208,6 +208,32 @@ test('agent tools without a key: at the computer as before; through a web server
     ),
     `the words say why and what to do: ${words}`
   );
+  // The same when the web server keeps its own name in Host, as Caddy does,
+  // with or without a header of its own.
+  const sent = "The token this call sent isn't it, or isn't any more";
+  const ways: Record<string, string>[] = [
+    { 'x-forwarded-for': '' },
+    { 'x-forwarded-for': '203.0.113.7', host: 'books.example.com' },
+    { host: 'books.example.com' },
+  ];
+  for (const h of ways) {
+    const name = JSON.stringify(h);
+    const none = await read(h);
+    const wrong = await read({ ...h, authorization: 'Bearer not-the-key' });
+    t.deepEqual(
+      [none, wrong].map((r) => [
+        ...[r.status, r.json.code, r.json.details],
+        String(r.json.error).includes(sent),
+      ]),
+      [false, true].map((isSent) => [
+        ...[401, 'UNAUTHORIZED', { reason: 'through_web_server' }],
+        isSent,
+      ]),
+      `${name}: the reason, and a wrong key told apart from none`
+    );
+    const keyed = await read({ ...h, authorization: `Bearer ${AGENT}` });
+    t.equal(keyed.status, 200, `${name}: the agent's key is answered`);
+  }
   // Nothing was written through a web server without the key.
   const parties = (await getFyo().db.getAllRaw('Party', {
     fields: ['name'],

@@ -17314,7 +17314,7 @@ export default language({
     'agentAccess.reason.approver_key':
       'Twój agent wysłał o {at} twój klucz zatwierdzającego. Pacioli go tu odrzucił, ale każdy, kto ma ten klucz, może zatwierdzać. Usuń go z agenta, daj agentowi jego klucz agenta i wymień swój klucz zatwierdzającego.',
     'agentAccess.reason.remote_bad_key':
-      'Agent na innym komputerze został odrzucony o {at}: brak klucza albo klucz jest błędny.',
+      'Agent łączący się przez adres internetowy albo z innego komputera został odrzucony o {at}: brak klucza albo klucz jest błędny.',
     'agentAccess.reason.no_key':
       'Wywołanie dotarło do Pacioli o {at} bez klucza firmy. Masz kilka firm, więc każdy agent potrzebuje klucza swojej firmy, także agent firmy głównej.',
     'agentAccess.reason.unknown_key':
@@ -17329,7 +17329,7 @@ export default language({
       'Brak klucza agenta: ta firma ma logowania zatwierdzających lub przeglądających',
     'agentAccess.short.approver_key': 'Agent wysłał klucz zatwierdzającego',
     'agentAccess.short.remote_bad_key':
-      'Z innego komputera: brak klucza albo klucz błędny',
+      'Z adresu internetowego albo innego komputera: brak klucza albo klucz błędny',
     'agentAccess.short.no_key': 'Nie wysłano klucza firmy',
     'agentAccess.short.unknown_key': 'Klucz żadnej z firm',
     'agentAccess.short.archived_company':

@@ -16610,7 +16610,7 @@ export default language({
     'agentAccess.reason.approver_key':
       'Your agent sent your approver key at {at}. Pacioli refused it here, but anyone holding that key can approve. Take it out of your agent, give the agent its agent key, and replace your approver key.',
     'agentAccess.reason.remote_bad_key':
-      'An agent on another computer was refused at {at}: its key is missing or wrong.',
+      'An agent at a web address or on another computer was refused at {at}: its key is missing or wrong.',
     'agentAccess.reason.no_key':
       'A call reached Pacioli at {at} without a company key. Since you keep several companies, every agent needs its own company’s key, your main company’s agent too.',
     'agentAccess.reason.unknown_key':
@@ -16625,7 +16625,7 @@ export default language({
       'No agent key: this company has approver or viewer sign-ins',
     'agentAccess.short.approver_key': 'The approver key sent by the agent',
     'agentAccess.short.remote_bad_key':
-      'From another computer: the key missing or wrong',
+      'From a web address or another computer: the key missing or wrong',
     'agentAccess.short.no_key': 'No company key sent',
     'agentAccess.short.unknown_key': 'A key that is no company’s',
     'agentAccess.short.archived_company': 'The key of {name} (archived)',

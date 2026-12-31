@@ -4,7 +4,7 @@
  * This device holds the preferences this browser keeps in localStorage:
  * the theme (lib/theme), the language (lib/session), the sidebar
  * (lib/sidebar), the owner's remembered sign-in name (lib/signinName) and
- * the currency notices dismissed on Home (lib/withdrawnCurrency). Nothing
+ * the notices dismissed on Home (lib/withdrawnCurrency, keysShownSeen). Nothing
  * here reads the company or the server, or stores a token: every role
  * opens it. Active company is the owner's: today's company settings.
  *
