@@ -16,8 +16,13 @@ import { ownCutTemplates } from 'models/regionalModels/vn/ownSalesTax';
 import { isVatCutTemplate, vatCutSpans } from 'models/regionalModels/vn/vatCut';
 import { ModelNameEnum } from 'models/types';
 import { VN_FUEL_VAT_RELIEF } from 'regional/vnFuelVat';
-import { aboutWords, fuelInvoicedBefore, WITHOUT_VAT } from './fuelVat';
-import { IF_ON_REVENUE, ON_REVENUE } from './invoicedBefore';
+import {
+  FUEL_QUESTION,
+  fuelInvoicedBefore,
+  fuelRule,
+  WITHOUT_VAT,
+} from './fuelVat';
+import { ON_REVENUE } from './invoicedBefore';
 import { dayOf, inParts, isLive } from './salesAcrossPeriods';
 import type { Row } from './salesAcrossPeriods';
 import {
@@ -189,12 +194,12 @@ export async function vatShippedLater(
         cutShippedLaterWords(
           ended.through,
           ended.basis,
-          // Not said, or changed between two of them: both are told.
+          // Not said, or changed between two of them: it is asked.
           !ways.has(true) && !ways.has(null)
-            ? {}
+            ? undefined
             : ways.size === 1 && ways.has(true)
-            ? { instead: ON_REVENUE }
-            : { besides: IF_ON_REVENUE }
+            ? ON_REVENUE
+            : null
         ),
         limit
       );
@@ -226,7 +231,11 @@ export async function vatShippedLater(
       }
     if (found.has())
       out.fuelShippedLater = found.view(
-        fuelShippedLaterWords(through, aboutWords(vatUnknown)),
+        fuelShippedLaterWords(
+          through,
+          { question: FUEL_QUESTION, rule: fuelRule() },
+          !vatUnknown
+        ),
         limit
       );
   }

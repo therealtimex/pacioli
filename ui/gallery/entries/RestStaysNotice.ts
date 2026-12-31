@@ -132,12 +132,23 @@ const showShippedLater = (kind: 'cut' | 'fuel', count = 2) =>
       ),
       words:
         kind === 'cut'
-          ? cutShippedLaterWords('2026-12-31', 'Nghị định 174/2025/NĐ-CP')
-          : fuelShippedLaterWords('2026-12-31', {
-              en: 'Pacioli can’t tell: is any of this petrol, diesel, kerosene, fuel oil or aviation fuel? The day of delivery decides.',
-              vi: 'Pacioli không biết được: ở đây có xăng, dầu diesel, dầu hỏa, dầu mazut hoặc nhiên liệu bay không? Ngày giao hàng quyết định.',
-              pl: 'Pacioli tego nie wie: czy jest tu benzyna, olej napędowy, nafta, olej opałowy lub paliwo lotnicze? Liczy się dzień dostawy.',
-            }),
+          ? cutShippedLaterWords('2026-12-31', 'Nghị định 174/2025/NĐ-CP', null)
+          : fuelShippedLaterWords(
+              '2026-12-31',
+              {
+                question: {
+                  en: 'Pacioli can’t tell: is any of this petrol, diesel, kerosene, fuel oil or aviation fuel?',
+                  vi: 'Pacioli không biết được: ở đây có xăng, dầu diesel, dầu hỏa, dầu mazut hoặc nhiên liệu bay không?',
+                  pl: 'Pacioli tego nie wie: czy jest tu benzyna, olej napędowy, nafta, olej opałowy lub paliwo lotnicze?',
+                },
+                rule: {
+                  en: 'Check when the buyer took ownership or got the right to use it, usually at handover. Through 31/12/2026 the usual treatment is “not declared”.',
+                  vi: 'Hãy kiểm tra khi nào bên mua nhận quyền sở hữu hoặc quyền sử dụng, thường là lúc giao hàng. Đến hết ngày 31/12/2026, thông thường là “không phải kê khai, tính nộp”.',
+                  pl: 'Sprawdź, kiedy nabywca uzyskał własność lub prawo do korzystania z niego, zwykle przy wydaniu. Do 31/12/2026 zwykle nie deklaruje się VAT.',
+                },
+              },
+              false
+            ),
     },
     title: t(`vatShippedLater.${kind}`),
     'data-test': `${kind === 'cut' ? 'vat-cut' : 'fuel'}-shipped-later`,

@@ -13,6 +13,9 @@ import { Any, closeAll, Company, group, make } from './vatCompany287';
 const [EIGHT, TEN, NONE] = ['VAT-8-OUT', 'VAT-10-OUT', 'VAT-KKKNT-OUT'];
 const [SI, SH] = ['SalesInvoice', 'Shipment'];
 const [DEC, JAN] = ['2026-12-30', '2027-01-04'];
+const method = (value: string, effectiveFrom = '2026-01-01') => ({
+  vatMethod: { method: value, effectiveFrom },
+});
 const december = () => pinClock('2026-12-30T10:00:00+07:00');
 const january = () => pinClock('2027-01-05T10:00:00+07:00');
 const MONTH = { fromDate: '2026-12-01', toDate: '2026-12-31' };
@@ -148,11 +151,35 @@ test('December’s Month end names them, by hand and by an order', async (t) => 
     after.fuelShippedLater.lines[0].vi,
     `${fuel} (30/12/2026), KH: không có thuế GTGT ở dòng 1, Hàng. Xuất ngày 04/01/2027 (${s2}).`
   );
-  t.match(
-    its.words.en,
-    /^The 8% rate ended on 31\/12\/2026 \(.+\)\. These invoices are dated on or before 31\/12\/2026\..* For goods transferred after 31\/12\/2026, 10% may apply unless relief is extended\..* Do you pay VAT on revenue\?/
+  // Nobody has said how it pays VAT: that comes before any 10 %.
+  const dated = /These invoices are dated on or before 31\/12\/2026\./;
+  const maybeTen =
+    /For goods transferred after 31\/12\/2026, 10% may apply unless relief is extended\./;
+  const inOrder = (words: Any, ...parts: RegExp[]) => {
+    const said = (words.en as string).split('\n');
+    t.equal(said.length, parts.length, 'its paragraphs');
+    parts.forEach((p, i) => t.match(said[i], p));
+  };
+  const asked =
+    /^Do you pay VAT on revenue\? .* only for the deduction method\.$/;
+  const show =
+    /^Show this list to your accountant .* Is the VAT wrong on an invoice already issued\?/;
+  inOrder(
+    its.words,
+    asked,
+    /^The 8% rate ended on 31\/12\/2026 \(.+\)\. These invoices/,
+    show
   );
-  t.match(after.fuelShippedLater.words.en, /petrol, diesel, kerosene/);
+  t.match(its.words.en, maybeTen);
+  inOrder(
+    after.fuelShippedLater.words,
+    /^Pacioli can’t tell: is any of this petrol, .* aviation fuel\?$/,
+    asked,
+    /^Check when the buyer .* After that day it is normally 10%/,
+    dated,
+    /^If none is fuel/,
+    show
+  );
   t.equal(after.ready, before.ready, 'a reminder: nothing is held up');
   t.deepEqual(after.trialBalance, before.trialBalance);
   t.equal(before.ready, true);
@@ -167,6 +194,21 @@ test('December’s Month end names them, by hand and by an order', async (t) => 
     ['2027-01-01', '2027-01-31'],
   ])
     t.deepEqual(await named(c, { fromDate, toDate }), [null, null], toDate);
+  t.end();
+});
+
+test('a company on the deduction method isn’t asked how it pays', async (t) => {
+  const c = await stocked('tt133', {}, method('deduction'));
+  const [a, b] = [await sale(c, [line(EIGHT)]), await sale(c, [line(NONE)])];
+  january();
+  await ship(c, a);
+  await ship(c, b);
+  t.deepEqual(await named(c), [[a], [b]]);
+  const r = await monthEnd(c);
+  for (const k of LATER) {
+    t.notOk(/pay VAT on revenue/.test(r[k].words.en), k);
+    t.match(r[k].words.en, /10% may apply/, k);
+  }
   t.end();
 });
 
@@ -263,7 +305,7 @@ test('whatever the financial year, and only where it applies', async (t) => {
   january();
   await ship(micro, y);
   const { words } = (await monthEnd(micro)).vatCutShippedLater;
-  t.match(words.en, /You pay VAT on revenue\. Ask your accountant whether/);
+  t.match(words.en, /^You pay VAT on revenue\. Ask your accountant whether/);
   for (const w of Object.values(words))
     t.notOk(/10 ?%/.test(String(w)), 'never 10% to a company on its revenue');
   t.end();

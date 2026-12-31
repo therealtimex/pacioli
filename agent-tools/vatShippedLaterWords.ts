@@ -79,45 +79,59 @@ const NOT_CONFIRMED: Words = {
 
 /** What the owner does; the same for both. */
 const SHOW: Words = {
-  en: 'Show this list to your accountant before you change anything, and before you file the VAT return. Is an invoice wrong that the customer has already? Then the invoice itself must be corrected: changing the books alone doesn’t correct it. If your accountant has already resolved this, do not correct it again just because it is listed.',
-  vi: 'Hãy cho kế toán xem danh sách này trước khi thay đổi bất cứ điều gì và trước khi nộp tờ khai thuế GTGT. Hóa đơn đã giao cho khách bị sai? Khi đó phải điều chỉnh hoặc thay thế chính hóa đơn đó: chỉ sửa sổ sách thì hóa đơn vẫn sai. Nếu kế toán đã xử lý xong, đừng điều chỉnh lại chỉ vì hóa đơn còn trong danh sách này.',
-  pl: 'Pokaż tę listę księgowemu, zanim cokolwiek zmienisz i zanim złożysz deklarację VAT. Faktura, którą klient już ma, jest błędna? Wtedy trzeba skorygować samą fakturę: zmiana w księgach jej nie poprawia. Jeśli księgowy już to załatwił, nie koryguj ponownie tylko dlatego, że faktura jest na liście.',
+  en: 'Show this list to your accountant before you change anything, and before you file the VAT return. Is the VAT wrong on an invoice already issued? Ask your accountant how to adjust or replace the invoice. Changing the books alone won’t correct it. If you already filed, ask whether the return needs correcting too. If your accountant has already resolved this, do not correct it again just because it is listed.',
+  vi: 'Hãy cho kế toán xem danh sách này trước khi thay đổi bất cứ điều gì và trước khi nộp tờ khai thuế GTGT. Hóa đơn đã lập có sai sót về thuế GTGT không? Hãy hỏi kế toán cách điều chỉnh hoặc thay thế hóa đơn. Chỉ sửa sổ sách thì hóa đơn vẫn sai. Nếu đã nộp tờ khai, hãy hỏi kế toán xem có cần khai bổ sung không. Nếu kế toán đã xử lý xong, đừng điều chỉnh lại chỉ vì hóa đơn còn trong danh sách này.',
+  pl: 'Pokaż tę listę księgowemu, zanim cokolwiek zmienisz i zanim złożysz deklarację VAT. Czy na wystawionej fakturze jest błąd w VAT? Zapytaj księgowego, jak skorygować lub zastąpić fakturę. Sama zmiana w księgach jej nie poprawi. Jeśli deklaracja została już złożona, zapytaj, czy ją też trzeba skorygować. Jeśli księgowy już to załatwił, nie koryguj ponownie tylko dlatego, że faktura jest na liście.',
 };
 
 /**
- * `onRevenue`: for a company that pays VAT on its revenue, said `instead` of
- * 10 %; `besides` it while nobody has said how it pays (invoicedBefore.ts).
+ * While nobody has said how the company pays VAT: asked before any 10 %
+ * (finance-architect). The sale is posted, so nothing is to be added or taken.
+ */
+const METHOD_NOT_SAID: Words = {
+  en: 'Do you pay VAT on revenue? Then ask your accountant whether the reduction in your percentage still applies to these deliveries. If you aren’t sure how you pay VAT, ask your accountant first, and change nothing. What follows about 10% is only for the deduction method.',
+  vi: 'Bạn nộp thuế GTGT theo tỷ lệ trên doanh thu? Khi đó hãy hỏi kế toán xem mức giảm tỷ lệ này có còn áp dụng cho các lần giao hàng này không. Nếu chưa rõ mình nộp thuế GTGT theo phương pháp nào, hãy hỏi kế toán trước và đừng thay đổi gì. Phần dưới đây về mức 10% chỉ dành cho phương pháp khấu trừ.',
+  pl: 'Płacisz VAT od przychodu? Wtedy zapytaj księgowego, czy do tych dostaw nadal stosuje się obniżony procent przychodu przy obliczaniu VAT. Jeśli nie masz pewności, jak rozliczasz VAT, najpierw zapytaj księgowego i niczego nie zmieniaj. Dalsze informacje o 10% dotyczą tylko metody odliczenia.',
+};
+
+/**
+ * `method`: the words for a company that pays VAT on its revenue
+ * (invoicedBefore.ts `ON_REVENUE`), which is never told 10 %; null while nobody
+ * has said how it pays; undefined on the deduction method.
  */
 export const cutShippedLaterWords = (
   through: string,
   basis: string,
-  onRevenue: { instead?: Words; besides?: Words } = {}
+  method?: Words | null
 ): Words => {
   const last = dmy(through);
   const rate: Words = {
-    en: `The 8% rate ended on ${last} (${basis}). `,
-    vi: `Thuế suất 8% hết hiệu lực sau ngày ${last} (${basis}). `,
-    pl: `Stawka 8% skończyła się ${last} (${basis}). `,
+    en: `The 8% rate ended on ${last} (${basis}).`,
+    vi: `Thuế suất 8% hết hiệu lực sau ngày ${last} (${basis}).`,
+    pl: `Stawka 8% skończyła się ${last} (${basis}).`,
   };
-  const { instead, besides } = onRevenue;
-  const what = instead
-    ? join(' ', seen(last), instead)
-    : join(
-        '',
-        seen(last),
-        TEN(last),
-        NOT_CONFIRMED,
-        ...(besides ? [besides] : [])
-      );
-  return join('\n', join('', rate, what), SHOW);
+  const its = join(' ', rate, seen(last));
+  if (method) return join('\n', method, its, SHOW);
+  return join(
+    '\n',
+    ...(method === null ? [METHOD_NOT_SAID] : []),
+    join('', its, TEN(last), NOT_CONFIRMED),
+    SHOW
+  );
 };
 
-/** `about`: the question and the rule on fuel (fuelVat.ts `aboutWords`). */
-export const fuelShippedLaterWords = (through: string, about: Words): Words => {
+/** `question` and `rule`: fuelVat.ts `FUEL_QUESTION` and `fuelRule`. */
+export const fuelShippedLaterWords = (
+  through: string,
+  { question, rule }: { question: Words; rule: Words },
+  isMethodKnown: boolean
+): Words => {
   const last = dmy(through);
   return join(
     '\n',
-    about,
+    question,
+    ...(isMethodKnown ? [] : [METHOD_NOT_SAID]),
+    rule,
     join('', seen(last), TEN(last), NOT_CONFIRMED),
     {
       en: 'If none is fuel, this fuel warning does not apply.',
