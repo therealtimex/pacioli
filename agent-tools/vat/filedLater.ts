@@ -282,9 +282,13 @@ export interface VatBooks {
   /** Rows taken back since the first record, read once for all periods. */
   takenBack?: TakenBack;
   /** Issue 470: what changed by a VND rate alone, said by itself. */
-  ratesChanged?: (
-    one: FiledReturn
-  ) => Promise<{ output: { more: Units }; input: { more: Units } }[]>;
+  ratesChanged?: (one: FiledReturn) => Promise<
+    {
+      referenceType: string;
+      output: { more: Units };
+      input: { more: Units };
+    }[]
+  >;
   /** What later returns have of changed rates, more to pay, by document. */
   ratesHad?: (one: FiledReturn) => Map<string, RateHad>;
 }
@@ -732,9 +736,11 @@ async function sinceFiled(
   );
   if (!since.length && !anyway && !below) return null;
   const rates = (await books.ratesChanged?.(filed)) ?? [];
+  // The VAT of a journal entry is on no line, so its rate changes none.
+  const onLines = rates.filter((x) => INVOICES.includes(x.referenceType));
   const byRate: Record<string, Units> = {
-    '25': sum(rates.map((x) => x.input.more)),
-    '35': sum(rates.map((x) => x.output.more)),
+    '25': sum(onLines.map((x) => x.input.more)),
+    '35': sum(onLines.map((x) => x.output.more)),
   };
   // One that is gone since takes along what a later return had for its rate.
   const had = books.ratesHad?.(filed);

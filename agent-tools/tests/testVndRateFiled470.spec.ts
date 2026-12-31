@@ -861,6 +861,59 @@ test('issue 470: Month end says which return to open, or what two returns have',
   t.end();
 });
 
+test('issue 470: the changed rate of a journal entry is named once, by its rate', async (t) => {
+  const { c, bill, dollars, rate, ok, says } = await filed(t);
+  const own = (name: string, value: string) =>
+    invokeAgentTool(c.fyo, 'set_vnd_rates', {
+      idempotencyKey: `t470-rate-${++n}`,
+      ...{ agentId: 'agent', reason: 'the e-invoice' },
+      rates: [
+        {
+          ...{ referenceType: 'JournalEntry', referenceName: name },
+          ...{ rate: value, source: 'Sample e-invoice' },
+        },
+      ],
+    });
+  // $10 of VAT on a sale and on a cost, each entry at 25,000 by its own line.
+  const [sold, spent] = await at(THEN, async () => [
+    nameOf(
+      await c.entry('2026-09-15', [
+        ['1121-09', 110, 2750000],
+        ['5113', -100],
+        ['33311', -10],
+      ])
+    ),
+    nameOf(
+      await c.entry('2026-09-16', [
+        ['6422', 100],
+        ['1331', 10],
+        ['1121-09', -110, 2750000],
+      ])
+    ),
+  ]);
+  await at(OCTOBER, async () =>
+    ok(await file(c, '2026-09', { '37': 0, '40': 0, '43': 0 }))
+  );
+  t.deepEqual((await says('2026-09', LATER)).changed, [], 'nothing yet');
+  await at(OCTOBER, () => own(sold, '27000'));
+  const sale = await says('2026-09', LATER);
+  t.deepEqual(sale.changed, [[sold, 25000, 27000, 20000, 0]], 'the sale');
+  t.equal(sale.late, undefined, 'and not as a difference as well');
+  await at(OCTOBER, () => own(spent, '27000'));
+  const both = await says('2026-09', LATER);
+  t.equal(both.changed.length, 2, 'the cost too');
+  t.equal(both.late, undefined, 'and no line that reads otherwise');
+  // A bill entered late has its own amount, whatever else changed.
+  await at(LATER, async () => {
+    const late = await dollars(false, '2026-09-20', 10);
+    await rate(false, late, '25000');
+  });
+  t.deepEqual((await says('2026-10', LATER)).late, [-250000, 0], 'a late bill');
+  await at(LATER, () => rate(false, bill, '26000'));
+  t.equal((await says('2026-08', LATER)).late, undefined, 'one on the return');
+  t.end();
+});
+
 test('issue 470: without a changed rate, no ledger is read for one', async (t) => {
   const { c, sale, dollars, rate } = await filed(t);
   const { fyo } = c;
