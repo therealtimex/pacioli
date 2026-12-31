@@ -1,3 +1,0 @@
-### Fixed
-
-- **Vietnam · The tax calendar now flags VAT estimates that need checking** (Refs #482). Before you record a return as filed, the calendar can flag purchases and sales around a change of VAT method, sales or credit notes left off a completed period’s return, and amounts in [37] or [38] recorded for a different filing period. It can also point to an earlier return that may affect the credit in [22]. The cash forecast with tax, weekly brief and board summary carry the warnings too. Around a method change, check till sales and sales without VAT yourself. The estimates haven’t been adjusted for these warnings. Review the return with your accountant before filing or paying.

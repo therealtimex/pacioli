@@ -1,3 +1,0 @@
-### Fixed
-
-- **Pacioli now checks the value of finished goods before cancelling a production or a transfer of those goods** (Refs #480). If a supplier return, debit note or purchase invoice changed their value, cancelling the movement could leave the wrong amount in stock. When Pacioli detects this risk, it refuses the cancellation and names the documents involved. It lists the steps in order when they can be completed. Otherwise it asks you to cancel nothing and consult your accountant. For earlier cancellations, Month end can now flag the finished goods, the amount and the documents involved. It no longer suggests a material receipt and issue for that difference. The update leaves existing postings unchanged.
