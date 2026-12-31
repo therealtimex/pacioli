@@ -442,11 +442,15 @@ test('a change to VAT on revenue on 1 January keeps the way to 8%', async (t) =>
   await c.ship(so, D, 6);
   const typed = await refusal(c.typed());
   t.ok(typed.message.includes(REVENUE), 'on revenue by now');
-  t.match(typed.message, /by 2026-12-31, give deliveredOn/, 'delivered before');
+  t.match(
+    typed.message,
+    /by 2026-12-31: On the invoice date this business pays VAT on revenue\..* If they confirm 8%, give deliveredOn/,
+    'delivered before: the accountant first'
+  );
   const split = await refusal(c.fromOrder(so.name));
   t.match(
     split.message,
-    /If part of the line left by 2026-12-31, invoice that quantity first, on its own invoice, at 8%\. For the rest: This business pays VAT on revenue\./
+    /If part of the line left by 2026-12-31: On the invoice date .* If they confirm 8% for that part, invoice it first, on its own invoice\. For the rest: This business pays VAT on revenue\./
   );
   const kept = await c.typed(line(), D, { deliveredOn: '2026-12-30' });
   t.equal(
@@ -482,14 +486,39 @@ test('a change to deduction on 1 January: no 8% for December’s goods', async (
     c.write('draft_invoice_from_shipment', { shipment: second, date: D })
   );
   t.ok(r.said, 'refused');
-  t.match(r.message, /left while .* paid VAT on revenue, and it uses the ded/);
+  const CHANGED =
+    'On 2026-12-31 this business paid VAT on revenue. It uses the deduction method on the invoice date. Stop before changing the draft or requesting approval.';
+  t.ok(r.message.includes(CHANGED));
   t.notOk(r.message.includes('This business pays VAT on revenue.'));
   t.equal(r.params?.usual, null, 'and its params name no template');
   const typed = await refusal(c.typed());
-  t.ok(typed.message.includes(USE), 'a new sale: 10%');
-  t.notOk(/deliveredOn/.test(typed.message));
+  const at = typed.message.indexOf(CHANGED);
+  t.ok(
+    at > 0 &&
+      at < typed.message.indexOf('Otherwise: use VAT-10-OUT, the usual'),
+    'December’s goods first, then a new sale at 10%'
+  );
+  t.notOk(/deliveredOn|at 8%/.test(typed.message), 'no way to 8%');
+  await c.ship(so, D, 4);
+  const both = await refusal(c.fromOrder(so.name));
+  t.ok(
+    both.message.includes(
+      `left by 2026-12-31, leave that quantity out: ${CHANGED}`
+    ),
+    'an order shipped on both sides'
+  );
+  t.notOk(/invoice, at 8%/.test(both.message), 'not at 8%');
+  const status = await c.read('get_vat_cut_status');
+  t.match(
+    status.whatToDo,
+    /If it changed or either is uncertain, stop and ask/
+  );
+  t.notOk(/deliveredOn|no VAT line/.test(status.whatToDo), 'in no direction');
   const due = JSON.stringify(await c.write('draft_due_recurring', { asOf: D }));
-  t.ok(due.includes("the body's tax to VAT-10-OUT"));
+  t.ok(
+    due.indexOf(CHANGED) > 0 &&
+      due.indexOf(CHANGED) < due.indexOf("the body's tax to VAT-10-OUT")
+  );
   t.notOk(/deliveredOn/.test(due), 'nor by hand');
   t.end();
 });
@@ -500,6 +529,42 @@ test('VAT on revenue from 1 January: December’s status names no 10%', async (t
   const s = await c.read('get_vat_cut_status');
   t.deepEqual([s.inForce, s.onRevenue, s.items[0].usual], [true, true, null]);
   t.match(s.whatToDo, /needs both deliveredOn/, 'December’s goods keep 8%');
+  t.match(s.whatToDo, /From 2027-01-01 this business pays VAT on revenue/);
+  t.notOk(s.whatToDo.includes('This company pays VAT'), 'not in December');
+  t.end();
+});
+
+test('a draft sale without a tax says whether the item’s group has one', async (t) => {
+  const c = await company('household', undefined);
+  await c.fyo.doc
+    .getNewDoc('ItemGroup', { name: 'Kệ tủ', tax: 'VAT-8-OUT' })
+    .sync();
+  await (await c.doc('Item', GOODS)).setAndSync('itemGroup', 'Kệ tủ');
+  pinClock(JANUARY);
+  const sales = async () =>
+    ((await c.fyo.db.getAllRaw('SalesInvoice')) as Any[]).length;
+  const before = await sales();
+  const probe = async (item: string) => {
+    const e = await c.typed(line({ item, tax: null })).catch((x: Any) => x);
+    return [e.details?.issues?.[0]?.code, await sales()];
+  };
+  const { message } = await refusal(c.typed());
+  for (const [item, code] of [
+    [GOODS, 'ITEM_TAX_ON_REVENUE_GROUP'],
+    [SERVICE, 'ITEM_TAX_ON_REVENUE'],
+  ]) {
+    t.deepEqual(await probe(item), [code, before], `${item}: nothing saved`);
+    await c.write('update_item', { name: item, tax: null });
+  }
+  t.deepEqual(
+    (await probe(GOODS))[0],
+    'ITEM_TAX_ON_REVENUE_GROUP',
+    'and with the tax of its group only'
+  );
+  t.ok(message.includes(REVENUE), 'on revenue');
+  const { whatToDo } = await c.read('get_vat_cut_status');
+  for (const code of ['_GROUP means that the group has a tax', 'none'])
+    t.ok(whatToDo.includes(code), 'the status says how to look');
   t.end();
 });
 

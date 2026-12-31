@@ -50,7 +50,7 @@ import { s } from './spec';
 import { taxOnRevenueOn } from './taxOnRevenue';
 import {
   CONFIRM_METHOD,
-  LEFT_ON_REVENUE,
+  methodChanged,
   METHOD_FIRST,
   ON_REVENUE_RECURRING,
   ON_REVENUE_SALE,
@@ -108,12 +108,16 @@ function refusalOf(
     ofOrder: boolean;
     /** How the company pays VAT on the day that decides. */
     pays: PaysVat;
-    /** On the cut's last day it paid VAT on revenue: no 8 % then either. */
-    noneBefore: boolean;
+    /** The same on the cut's last day: on revenue, no 8 % then either. */
+    before: PaysVat;
+    /** And on the invoice's date. */
+    now: PaysVat;
   }
 ): string {
   const head = `line ${l.line}, ${l.item}: the 8% VAT rate ended on ${l.through} (${l.basis}), and`;
-  const { pays, noneBefore } = options;
+  const { pays, before } = options;
+  const noneBefore = before === 'onRevenue';
+  const changed = methodChanged(r.cut.through, before, options.now);
   const first = pays === 'unknown' ? ` ${METHOD_FIRST}` : '';
   // An order's line can have left on several days, and `day` is the last:
   // the part that left in time still takes 8 %, invoiced by itself.
@@ -122,10 +126,12 @@ function refusalOf(
     if (pays === 'onRevenue')
       return noneBefore
         ? `${shipped} ${ON_REVENUE_SALE}`
-        : `${shipped} If part of the line left by ${r.cut.through}, invoice that quantity first, on its own invoice, at 8%. For the rest: ${ON_REVENUE_SALE}`;
+        : `${shipped} If part of the line left by ${r.cut.through}: ${changed} If they confirm 8% for that part, invoice it first, on its own invoice. For the rest: ${ON_REVENUE_SALE}`;
     const rest = l.usual
       ? `${l.usual}, the usual rate, or another template`
       : 'another template (get_company_context.taxTemplates)';
+    if (noneBefore)
+      return `${shipped}${first} If part of the line left by ${r.cut.through}, leave that quantity out: ${changed} The rest goes on its own invoice, with ${rest}. If none of it did, use that tax for the whole line.`;
     return `${shipped}${first} If part of the line left by ${r.cut.through}, invoice that quantity first, on its own invoice, at 8%; then the rest with ${rest}. If none of it did, use that tax for the whole line.`;
   }
   const day =
@@ -134,9 +140,18 @@ function refusalOf(
       : l.of === 'stated'
       ? `deliveredOn is ${l.day}`
       : `this sale is dated ${l.day}`;
-  const by = first
-    ? `${first.trim()} If it uses the deduction method, use`
-    : 'Use';
+  // Goods of 8 %'s time come before any template, where the method changed.
+  const early =
+    noneBefore && pays !== 'onRevenue' && l.of === 'invoice'
+      ? `If the goods were delivered or the service completed by ${r.cut.through}: ${changed} Otherwise: `
+      : '';
+  const by = `${early}${
+    first
+      ? `${first.trim()} If it uses the deduction method, use`
+      : early
+      ? 'use'
+      : 'Use'
+  }`;
   const use =
     pays === 'onRevenue'
       ? ON_REVENUE_SALE
@@ -145,7 +160,11 @@ function refusalOf(
       : `${by} another template (get_company_context.taxTemplates).`;
   const state =
     options.mayState && l.of === 'invoice' && !noneBefore
-      ? ` If the goods were delivered or the service completed by ${r.cut.through}, give deliveredOn (never the day money was received); for an invoice that replaces one of that time, the original's delivery day.`
+      ? ` If the goods were delivered or the service completed by ${
+          r.cut.through
+        }${
+          pays === 'onRevenue' ? `: ${changed} If they confirm 8%` : ''
+        }, give deliveredOn (never the day money was received); for an invoice that replaces one of that time, the original's delivery day.`
       : '';
   return `${head} ${day}. ${use}${state}`;
 }
@@ -209,13 +228,14 @@ export async function assertSaleInCut(
       ? ''
       : await dayLeftOut(doc, ended, options.daysLeftOut ?? []);
   const pays = await Promise.all(ended.map((l) => paysVatOn(doc.fyo, l.day)));
+  const now = await paysVatOn(doc.fyo, reading.invoiceDate);
   const issues: FieldIssue[] = ended.map((l, i) => ({
     field: options.field(l.line),
     message: `${refusalOf(reading, l, {
       mayState,
       ofOrder: !doc.backReference,
       pays: pays[i],
-      noneBefore,
+      ...{ before, now },
     })}${i === ended.length - 1 ? `${leftOut} ${kept}` : ''}`,
     code: VAT_CUT_ENDED,
     params: {
@@ -467,7 +487,9 @@ async function assertUnitsLeft(
     const later = enough
       ? ` Don't move units that left by ${through} to ${rest}.`
       : pays === 'onRevenue'
-      ? ` Units that left later go on an invoice of their own; units that came back aren't billed. ${ON_REVENUE_SALE}`
+      ? `${
+          noneBefore ? '' : ` ${methodChanged(through, before, pays)}`
+        } Units that left later go on an invoice of their own; units that came back aren't billed. ${ON_REVENUE_SALE}`
       : pays === 'unknown'
       ? ` Units that came back aren't billed; units that left later go on an invoice of their own. ${METHOD_FIRST} If it uses the deduction method, give them ${rest}.`
       : ` Units that left later go on an invoice of their own with ${rest}; units that came back aren't billed.`;
@@ -484,7 +506,9 @@ async function assertUnitsLeft(
       } ${
         noneBefore
           ? `This draft has ${quantity} at 8%. ${
-              pays === 'onRevenue' ? ON_REVENUE_SALE : LEFT_ON_REVENUE
+              pays === 'onRevenue'
+                ? ON_REVENUE_SALE
+                : methodChanged(through, before, pays)
             }`
           : `So this draft can have ${left.units} at 8%, not ${quantity}.${theirs}${credit}${later}`
       } ${kept}`,
@@ -531,12 +555,22 @@ export function recurringCutRefusal(err: unknown): AgentToolError | null {
         } change the body's tax ${
           p.usual ? `to ${p.usual}, the usual rate, or another template, ` : ''
         }with update_recurring_template`;
+  const through = String(p.through);
+  // Goods of 8 %'s time come before the template, where the method changed.
+  const early =
+    p.paidBefore && p.paysVat !== 'onRevenue'
+      ? ` If this period's goods or service were delivered by ${through}: ${methodChanged(
+          through,
+          'onRevenue',
+          p.paysVat ? 'unknown' : 'deduction'
+        )} Otherwise:`
+      : '';
   // No 8 % by hand either, where it paid VAT on revenue by then.
   const byHand = p.paidBefore
     ? ''
     : ` If ${
         p.paysVat === 'onRevenue'
-          ? 'it paid VAT by deduction until then and '
+          ? 'it paid VAT by deduction until then, their accountant confirms 8% and '
           : ''
       }the Human says this period's goods or service were delivered by ${String(
         p.through
@@ -549,7 +583,7 @@ export function recurringCutRefusal(err: unknown): AgentToolError | null {
       p.day
     )}. The period stays due until it is drafted. Draft the periods up to ${String(
       p.through
-    )} first, since a changed template changes them too. ${change} and call draft_due_recurring again.${byHand}`,
+    )} first, since a changed template changes them too.${early} ${change} and call draft_due_recurring again.${byHand}`,
     err.details
   );
 }

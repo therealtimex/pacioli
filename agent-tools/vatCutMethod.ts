@@ -24,11 +24,27 @@ const adviceOnRevenue = (change: string) =>
 /** The same, with how the sale is entered once they have confirmed it. */
 export const ON_REVENUE_SALE = `${adviceOnRevenue(
   'the draft'
-)} Once they have, enter the sale without a separate VAT line (tax: null), at the full price agreed with the customer. An order or a quote can still have the price before tax: check the total with the owner, and correct the rate with update_draft_invoice before request_approval if it isn't right.`;
+)} Once they have, enter the sale without a separate VAT line (tax: null), at the full price agreed with the customer. An order or a quote can still have the price before tax: check the total with the owner and, if needed, correct the draft's unit price with update_draft_invoice before request_approval.`;
 
-/** Goods that left while it paid VAT on revenue, invoiced by deduction. */
-export const LEFT_ON_REVENUE =
-  'These goods left while the business paid VAT on revenue, and it uses the deduction method now. Change nothing yet: the owner asks their accountant which VAT this sale has.';
+/**
+ * Its method on 8 %'s last day isn't the one of the invoice's date, and one of
+ * them is VAT on revenue: which VAT goods of that time have isn't ours to say
+ * (finance-architect). To the agent, instead of a template or 8 %.
+ */
+export const methodChanged = (
+  through: string,
+  before: PaysVat,
+  now: PaysVat
+): string =>
+  `${
+    before === 'onRevenue'
+      ? `On ${through} this business paid VAT on revenue. ${
+          now === 'deduction'
+            ? 'It uses the deduction method on the invoice date.'
+            : 'Its VAT method on the invoice date is different or unconfirmed.'
+        }`
+      : `On the invoice date this business pays VAT on revenue. Its VAT method on ${through} was different or unconfirmed.`
+  } Stop before changing the draft or requesting approval. Ask the owner to show their accountant the transfer date for each delivery, the invoice date and the date the VAT method changed, and confirm which method and VAT treatment apply.`;
 
 export const ON_REVENUE_OFFER = `${adviceOnRevenue(
   'it'
@@ -39,11 +55,11 @@ export const ON_REVENUE_OFFER = `${adviceOnRevenue(
  * group's tax stays, and an item of another name has none of the stock.
  */
 export const GROUP_FIRST =
-  "First check whether the item's group has a tax. If it does, stop before changing the item or selling it, including at the till: the group's tax can be added to the new price, and no tool changes a group. The owner asks their accountant how to keep the correct stock and cost on the sale. Don't sell existing stock under a new item. Check that the sale shows the agreed total with no extra VAT before approving.";
+  "First check whether the item's group has a tax. No item list shows it: try a draft sale of the item, dated today, with tax: null on its line. It is refused and nothing is saved: ITEM_TAX_ON_REVENUE_GROUP means that the group has a tax, ITEM_TAX_ON_REVENUE that it has none. If it has one, stop before changing the item or selling it, including at the till: the group's tax can be added to the new price, and you can't change the group's tax here. The owner asks their accountant how to keep the correct stock and cost on the sale. Don't sell existing stock under a new item. Check that the sale shows the agreed total with no extra VAT before approving.";
 
 export const ON_REVENUE_ITEM = `${adviceOnRevenue(
   'the item'
-)} ${GROUP_FIRST} Its sales have no separate VAT line: once they have confirmed, and the group has no tax, take the tax off the item and set its full selling price (update_item { tax: null, rate }), as the till uses it too. A price list or a pricing rule with a price before tax for it needs the same change.`;
+)} ${GROUP_FIRST} Its sales have no separate VAT line: once they have confirmed, and the group has no tax, take the tax off the item and set its full selling price (update_item { tax: null, rate }), as the till uses it too. Check each price list and pricing rule separately with the owner. Preserve the full price agreed for each sale.`;
 
 export const ON_REVENUE_RECURRING = `${adviceOnRevenue(
   "the template's body"

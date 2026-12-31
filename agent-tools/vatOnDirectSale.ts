@@ -349,7 +349,7 @@ export function itemStep(i: ItemWithVat): string {
   ];
   if (i.group)
     return [
-      `Item "${i.item}" sells with ${i.tax}, and its item group "${i.group}" has a tax that no tool changes. Don't take the tax off this item or raise its price: the group's tax would come on top. Only for a new, separate sale of this service: a service item without a group and without a tax (create_item), at the full price agreed with the customer, with the same income account and unit. A sale made from an order, a shipment or a recurring document, or invoiced already, isn't changed that way: if unsure, stop and ask.`,
+      `Item "${i.item}" sells with ${i.tax}, and its item group "${i.group}" has a tax that no tool changes. Don't take the tax off this item or raise its price: the group's tax would come on top. Only for a new, separate sale of this service with no stock to track: a service item without a group and without a tax (create_item), at the full price agreed with the customer, with the same income account and unit and the total agreed after discounts. A sale made from an order, a shipment or a recurring document, or invoiced already, isn't changed that way: if unsure, stop and ask.`,
       ...more,
     ].join(' ');
   return [
@@ -399,7 +399,16 @@ function stepsOf(n: Omit<VatOnDirectSaleNote, 'steps' | 'message'>, doc: Doc) {
     return [askAccountant(n.ask, { day: n.date, date: n.invoiceDate })];
   const items = n.items.length ? [ASK_ITEM, ...n.items.map(itemStep)] : [];
   const inGroup = new Set(n.items.filter((i) => i.group).map((i) => i.item));
-  const stop = new Set(n.items.filter(isStopped).map((i) => i.item));
+  // A service of an order, a shipment or a recurring document isn't swapped.
+  const isMadeFrom =
+    !!n.template ||
+    !!doc.backReference ||
+    ((doc.items ?? []) as Doc[]).some((row) => row.orderItem);
+  const stop = new Set(
+    n.items
+      .filter((i) => isStopped(i) || (!!i.group && isMadeFrom))
+      .map((i) => i.item)
+  );
   const stopped = n.lines.filter((l) => stop.has(l.item));
   const open = n.lines.filter((l) => !stop.has(l.item));
   if (n.issued) return [WHEN_ISSUED, ...items];
@@ -437,7 +446,11 @@ function stepsOf(n: Omit<VatOnDirectSaleNote, 'steps' | 'message'>, doc: Doc) {
             open.some((l) => inGroup.has(l.item))
               ? 'the total agreed with the customer'
               : `still ${n.total}`
-          }. When rounding makes it differ, tell the owner. An approval asked for before is then out of date: ask again.`,
+          }. When rounding makes it differ, tell the owner.${
+            stopped.length
+              ? ''
+              : ' An approval asked for before is then out of date: ask again.'
+          }`,
           ...(n.template
             ? [
                 `update_recurring_template { name: "${n.template}", … }: the same change, or the next draft has VAT again.`,

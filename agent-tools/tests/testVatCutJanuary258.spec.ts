@@ -172,7 +172,7 @@ test('setup, and December says nothing new (case 13)', async (t) => {
   const { whatToDo } = await read('get_vat_cut_status');
   t.match(
     whatToDo,
-    /^8% VAT applies to 2026-12-31 .*Change an item from the first day after 2026-12-31 \(update_item tax\), not before: until then 8% is right\./
+    /^8% VAT applies to 2026-12-31 .*Review the items now\. Apply the new settings from the first day after 2026-12-31 \(update_item tax\), not before; .* Check the VAT method and eligibility separately for earlier sales\./
   );
   t.end();
 });

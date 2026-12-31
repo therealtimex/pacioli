@@ -477,31 +477,44 @@ function whatToDo(v: VatCutStatus): string {
   const since = begun
     ? ` The owner recorded 8% VAT from ${begun.from} to ${begun.through} (${begun.basis}). Pacioli hasn't read that text. Items moved to 10% stay there until you change them: ask the Human which go back. Sales since ${begun.from} may have been invoiced at 10%. Under the last decree (174/2025 Art. 1(5)) such an invoice was corrected first, and then seller and buyer adjusted their VAT. Ask the accountant what the new text says before you change any.`
     : '';
+  /** While 8 % runs: it pays on revenue only from the day after. */
+  const startsLater =
+    v.inForce && v.onRevenue && !v.onRevenueThen ? addDays(v.through, 1) : null;
   const ask = v.onRevenue
-    ? "This company pays VAT on its revenue, so 10% isn't its rate: ask the Human to have their accountant say whether the reduction in its percentage still applies after that day, and what these items should have. Its sales have no separate VAT line."
+    ? `${
+        startsLater ? `From ${startsLater} this business` : 'This company'
+      } pays VAT on ${
+        startsLater ? '' : 'its '
+      }revenue, so 10% isn't its rate: ask the Human to have their accountant say whether the reduction in its percentage still applies after that day, and what these items should have. Its sales${
+        startsLater ? ' from that day' : ''
+      } have no separate VAT line.`
     : `${
         v.vatUnknown ? `${METHOD_FIRST} ` : ''
       }Before changing anything, ask the Human which rate each item takes: 10% is the usual one, and some goods have their own.`;
   const change = v.inForce
-    ? `Change an item from the first day after ${v.through} (update_item tax), not before: until then 8% is right.`
+    ? `Review the items now. Apply the new settings from the first day after ${v.through} (update_item tax), not before; read this again then. Check the VAT method and eligibility separately for earlier sales.`
     : v.onRevenue
     ? `${GROUP_FIRST} Once they have confirmed, and the group has no tax, take the tax off the items you sell that are still on 8% and set their full selling price (update_item { tax: null, rate }): the till uses both.`
     : 'Items still on 8% can be changed now (update_item tax).';
   const periods = `Draft recurring periods up to ${v.through} before changing a recurring document's body, which its undrafted periods take too.`;
   const extended =
     "If the State has extended the rate, the owner records it in Settings; you can't.";
-  const noLine = `A sale made later for goods delivered by ${v.through} has no VAT line either.`;
+  // finance-architect: the method of both days first, then a tax.
+  const later = (tax: string) =>
+    `For a later invoice, first check the VAT method when the goods were transferred and on the invoice date. If it changed or either is uncertain, stop and ask the owner's accountant before choosing a tax or requesting approval. If the business paid VAT on revenue throughout, use the full agreed price without a separate VAT line.${
+      v.onRevenueThen
+        ? ''
+        : ` Use 8% only on the deduction method for a confirmed eligible delivery: a sale made later for goods delivered by ${v.through} needs both deliveredOn and that line's tax as ${tax}, since the item now gives another rate.`
+    }`;
   const own = v.ownTemplates
     ? ` The company also has a tax template of its own at 8%: ${v.ownTemplates.names.join(
         ', '
       )}. \`ownTemplates\` names the items, item groups and recurring documents on it, not its orders, quotes and drafts. A sale on it isn't refused after the rate ends, so tell the Human about them${
         anyAt8(v)
           ? ', and change them as the others.'
-          : `. ${ask} ${change} ${
-              v.onRevenueThen
-                ? noLine
-                : `A sale made later for goods delivered by ${v.through} needs both deliveredOn and that line's tax as the template at 8%, since the item now gives another rate.`
-            } ${periods} ${extended}`
+          : `. ${ask} ${change} ${later(
+              'the template at 8%'
+            )} ${periods} ${extended}`
       }`
     : '';
   if (!anyAt8(v))
@@ -516,13 +529,11 @@ function whatToDo(v: VatCutStatus): string {
     : 'after it';
   return `${when} Sales dated ${refused} are refused at 8%${
     v.onRevenueThen ? '' : ` unless delivered by ${next ? v.through : 'then'}`
-  }; suppliers' bills are kept as issued. ${ask} ${change} ${
-    v.onRevenueThen
-      ? noLine
-      : `A sale made later for goods delivered by ${v.through} needs both deliveredOn and that line's tax as VAT-8-OUT, since the item now gives another rate.`
-  } ${periods} An order or a quote needs no change: give lineTaxes when you make its invoice${
+  }; suppliers' bills are kept as issued. ${ask} ${change} ${later(
+    'VAT-8-OUT'
+  )} ${periods} An order or a quote needs no change: once the method of both days is checked as above, give lineTaxes when you make its invoice${
     v.onRevenue
-      ? ' (tax: null), and check that its price is the full one agreed: it can still be the price before tax'
+      ? ' (tax: null for a sale without a VAT line), and check that its price is the full one agreed: it can still be the price before tax'
       : ''
   }. ${extended}${own}${since}`;
 }

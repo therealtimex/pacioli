@@ -605,7 +605,27 @@ test('#321: an item group with a tax: never the item’s own off, a new item', a
       t.match(g, /Leave line 1 of this draft as it is/);
       t.notOk(/line 1 with/.test(g), 'no change to that line');
       t.ok(g.includes('line 2 with the new item, tax: null'), 'the service');
+      t.notOk(g.includes('ask again'), 'no approval while a line waits');
     }
+    // The service of an order isn't swapped for another item.
+    const so = await c.write('create_draft_sales_order', {
+      ...{ party: 'KH', date: '2026-08-05' },
+      items: [{ ...S, item: 'Cốc', tax: own ?? 'VAT-10-OUT' }],
+    });
+    await c.write('confirm_order', { order: so.name });
+    const { draft: ordered } = await c.write('draft_invoice_from_order', {
+      ...{ order: so.name, date: '2026-08-05' },
+    });
+    const kept = (await shown(c, ordered.name)).vatOnDirectSale.steps.join(
+      '\n'
+    );
+    t.match(kept, /isn't changed that way: if unsure, stop and ask\./);
+    t.match(kept, /Leave line 1 of this draft as it is/);
+    t.notOk(
+      /line 1 with|update_draft_invoice/.test(kept),
+      'and no step for it'
+    );
+    await c.write('discard_draft', { schemaName: SI, name: ordered.name });
     await cup(c, { name: 'Cốc mới', tax: null, rate: i.fullRate });
     t.equal(await till('Cốc mới'), paid, 'and once followed');
     const fixed = await c.write('update_draft_invoice', {
