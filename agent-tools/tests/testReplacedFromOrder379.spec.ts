@@ -59,10 +59,10 @@ async function company(kind: Any, method: Method) {
           (await c.write('draft_invoice_from_order', its(units, date()))).draft
             .name
         ),
-      amend: (units: number) =>
-        c.write('amend_order', {
-          order: name,
-          lines: [{ orderItem: lines[0].orderItem, quantity: units }],
+      /** As amend_order leaves it, which the tests' own approval refuses. */
+      amend: async (units: number) =>
+        c.fyo.db.update('PurchaseOrderItem', {
+          ...{ name: lines[0].orderItem, quantity: units },
         }),
     };
   };
@@ -82,9 +82,11 @@ async function company(kind: Any, method: Method) {
     const { backsWithoutNote } = await c.read('get_period_close_check', {
       ...{ fromDate: `2026-${month}-01`, toDate: `2026-${month}-${last}` },
     });
-    return (backsWithoutNote?.documents ?? []).map((x: Any) => [
-      ...[x.name, x.goods[0].units, Number(x.owed), Number(x.amount)],
-    ]);
+    return (backsWithoutNote?.documents ?? [])
+      .map((x: Any) => [
+        ...[x.name, x.goods[0].units, Number(x.owed), Number(x.amount)],
+      ])
+      .sort((a: Any, b: Any) => (a[0] < b[0] ? -1 : 1));
   };
   /** An order, its bill, and what came from that. */
   const start = async (ordered: number, billed: number, came: number) => {
