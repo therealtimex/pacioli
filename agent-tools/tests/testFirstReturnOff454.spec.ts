@@ -152,9 +152,7 @@ for (const row of ROWS)
       if (named || since || isCredit) {
         t.match(
           words,
-          new RegExp(
-            `(already had|showed) ${size} ${way} VAT than (Pacioli|the books showed then)`
-          ),
+          new RegExp(`already had (at least )?${size} ${way} VAT than Pacioli`),
           'said beside the amounts'
         );
         // Issue 444: first of all, if an amount named goes the other way.

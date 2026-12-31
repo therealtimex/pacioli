@@ -571,14 +571,39 @@ test('the tax adds up, beside an amount below 33311 and another [22]', async (t)
  * first mistake right: the figures are those of one without it. So the amount
  * of the document goes the other way, and the total has to come first.
  */
-for (const { w, off, late, then, first } of [
+for (const { w, off, late, then, first, isAfter } of [
   { w: 'a bill of 20', off: -30, late: -20, then: -30, first: true },
   { w: 'a sale of 20', off: 30, late: 20, then: 30, first: true },
   { w: 'a sale of 40', off: 50, late: 40, then: 50, first: true },
   { w: 'a bill of 40', off: -50, late: -40, then: -50, first: true },
   // The control: the document goes the same way as the total.
   { w: 'the same way', off: -30, late: 20, then: -30, first: false },
-])
+  // 9097690a's: what the last return still has isn't what the first was off
+  // by. The document comes after both returns.
+  {
+    w: 'a bill of 5, partly corrected',
+    off: -50,
+    late: -5,
+    then: -10,
+    first: true,
+    isAfter: true,
+  },
+  {
+    w: 'a sale of 20, partly corrected',
+    off: 30,
+    late: 20,
+    then: 25,
+    first: true,
+    isAfter: true,
+  },
+] as {
+  w: string;
+  off: number;
+  late: number;
+  then: number;
+  first: boolean;
+  isAfter?: boolean;
+}[])
   for (const byQuarter of [false, true])
     test(`total first: ${w}${byQuarter ? ', by quarter' : ''}`, async (t) => {
       const c = (await (byQuarter
@@ -591,8 +616,9 @@ for (const { w, off, late, then, first } of [
       if (!byQuarter)
         for (const p of ['2026-09', '2026-10']) await c.record(p, [100, 0]);
       await c.update();
-      await enter(c, late);
+      if (!isAfter) await enter(c, late);
       await c.record(period, [base + then, 0], { kind: 'supplementary' });
+      if (isAfter) await enter(c, late);
       // By hand: the books, less what was filed last.
       const more = base + late - (base + then);
       const later = byQuarter ? '2026-Q4' : '2026-11';
@@ -622,6 +648,13 @@ for (const { w, off, late, then, first } of [
           first,
           by
         );
+        const [, had] =
+          words.match(
+            /first return for \S+ already had at least (\d+)000\.00/
+          ) ?? [];
+        t.equal(!!had, first, `${by}: what the first return was off by`);
+        if (had)
+          t.ok(Number(had) <= Math.abs(off), `${by}: no more than it was`);
         t.equal(
           words.includes(`with the returns you filed for ${period}. Show your`),
           first,

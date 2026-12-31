@@ -650,24 +650,24 @@ const W: Record<string, Words> = {
   },
   /** After the total: it counts already, so nobody adds it once more. */
   totalKeptMore: {
-    en: 'The first return for {period} showed {part} more VAT than the books showed then. Pacioli can’t tell why. The latest return may already have corrected part of that difference. Don’t add it to the total above.',
-    vi: 'Số thuế GTGT trên tờ khai lần đầu của kỳ {period} cao hơn số trên sổ sách lúc đó {part}. Pacioli không xác định được lý do. Tờ khai gần nhất có thể đã điều chỉnh một phần chênh lệch này. Đừng cộng khoản chênh lệch này vào số tổng cộng ở trên.',
-    pl: 'W pierwszej deklaracji za {period} wykazano o {part} VAT więcej niż wtedy w księgach. Pacioli nie zna przyczyny. Ostatnia deklaracja mogła już skorygować część tej różnicy. Nie doliczaj jej do wyniku powyżej.',
+    en: 'The first return for {period} already had at least {part} more VAT than Pacioli, for a reason it doesn’t know. The latest return may already have corrected part of that difference. Don’t add it to the total above.',
+    vi: 'Tờ khai lần đầu của kỳ {period} đã có thuế GTGT nhiều hơn Pacioli ít nhất {part}, vì lý do Pacioli không biết. Tờ khai gần nhất có thể đã điều chỉnh một phần chênh lệch này. Đừng cộng khoản chênh lệch này vào số tổng cộng ở trên.',
+    pl: 'Już pierwsza deklaracja za {period} miała o co najmniej {part} VAT więcej niż Pacioli, z powodu, którego Pacioli nie zna. Ostatnia deklaracja mogła już skorygować część tej różnicy. Nie doliczaj jej do wyniku powyżej.',
   },
   totalFirstMore: {
-    en: 'The return for {period} showed {part} more VAT than the books showed then. Pacioli can’t tell why. Don’t add it to the total above.',
-    vi: 'Số thuế GTGT trên tờ khai của kỳ {period} cao hơn số trên sổ sách lúc đó {part}. Pacioli không xác định được lý do. Đừng cộng khoản chênh lệch này vào số tổng cộng ở trên.',
-    pl: 'W deklaracji za {period} wykazano o {part} VAT więcej niż wtedy w księgach. Pacioli nie zna przyczyny. Nie doliczaj jej do wyniku powyżej.',
+    en: 'The return for {period} already had {part} more VAT than Pacioli, for a reason it doesn’t know. Don’t add it to the total above.',
+    vi: 'Tờ khai của kỳ {period} đã có thuế GTGT nhiều hơn Pacioli {part}, vì lý do Pacioli không biết. Đừng cộng khoản chênh lệch này vào số tổng cộng ở trên.',
+    pl: 'Już deklaracja za {period} miała o {part} VAT więcej niż Pacioli, z powodu, którego Pacioli nie zna. Nie doliczaj jej do wyniku powyżej.',
   },
   totalKeptLess: {
-    en: 'The first return for {period} showed {part} less VAT than the books showed then. Pacioli can’t tell why. The latest return may already have corrected part of that difference. Don’t add it to the total above.',
-    vi: 'Số thuế GTGT trên tờ khai lần đầu của kỳ {period} thấp hơn số trên sổ sách lúc đó {part}. Pacioli không xác định được lý do. Tờ khai gần nhất có thể đã điều chỉnh một phần chênh lệch này. Đừng cộng khoản chênh lệch này vào số tổng cộng ở trên.',
-    pl: 'W pierwszej deklaracji za {period} wykazano o {part} VAT mniej niż wtedy w księgach. Pacioli nie zna przyczyny. Ostatnia deklaracja mogła już skorygować część tej różnicy. Nie doliczaj jej do wyniku powyżej.',
+    en: 'The first return for {period} already had at least {part} less VAT than Pacioli, for a reason it doesn’t know. The latest return may already have corrected part of that difference. Don’t add it to the total above.',
+    vi: 'Tờ khai lần đầu của kỳ {period} đã có thuế GTGT ít hơn Pacioli ít nhất {part}, vì lý do Pacioli không biết. Tờ khai gần nhất có thể đã điều chỉnh một phần chênh lệch này. Đừng cộng khoản chênh lệch này vào số tổng cộng ở trên.',
+    pl: 'Już pierwsza deklaracja za {period} miała o co najmniej {part} VAT mniej niż Pacioli, z powodu, którego Pacioli nie zna. Ostatnia deklaracja mogła już skorygować część tej różnicy. Nie doliczaj jej do wyniku powyżej.',
   },
   totalFirstLess: {
-    en: 'The return for {period} showed {part} less VAT than the books showed then. Pacioli can’t tell why. Don’t add it to the total above.',
-    vi: 'Số thuế GTGT trên tờ khai của kỳ {period} thấp hơn số trên sổ sách lúc đó {part}. Pacioli không xác định được lý do. Đừng cộng khoản chênh lệch này vào số tổng cộng ở trên.',
-    pl: 'W deklaracji za {period} wykazano o {part} VAT mniej niż wtedy w księgach. Pacioli nie zna przyczyny. Nie doliczaj jej do wyniku powyżej.',
+    en: 'The return for {period} already had {part} less VAT than Pacioli, for a reason it doesn’t know. Don’t add it to the total above.',
+    vi: 'Tờ khai của kỳ {period} đã có thuế GTGT ít hơn Pacioli {part}, vì lý do Pacioli không biết. Đừng cộng khoản chênh lệch này vào số tổng cộng ở trên.',
+    pl: 'Już deklaracja za {period} miała o {part} VAT mniej niż Pacioli, z powodu, którego Pacioli nie zna. Nie doliczaj jej do wyniku powyżej.',
   },
   /** In the place of that total (issue 336). */
   leftDepends: {
@@ -1745,7 +1745,7 @@ export function laterIssues(later: FiledLater[]): FiledIssue[] {
           apart: true,
         },
         said(W.totalCheck, { period }),
-        ...(x.causes.length ? [said(W.totalMayHave, {})] : [])
+        ...(causes.length ? [said(W.totalMayHave, {})] : [])
       );
     return out.length
       ? out
