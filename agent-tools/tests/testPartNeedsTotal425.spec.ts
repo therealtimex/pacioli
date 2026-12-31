@@ -2,11 +2,12 @@
  * Issue 425: a further bill of a supplier's VAT invoice needs the total
  * printed on it. Without it, a bill for goods that aren't on the invoice (new
  * ones for those that went back) got its number, and it was owed twice.
+ * A draft that becomes more beside another bill needs it too.
  * No right way is lost: a first bill needs none, nor one from an older file;
  * a receipt with more than the invoice covers, and a part with a debit note.
  */
 import test from 'tape';
-import { closeAll, make } from './helpers';
+import { closeAll, make } from './vatCompany287';
 
 type Any = any;
 const PI = 'PurchaseInvoice';
@@ -122,6 +123,57 @@ test('issue 425: the second receipt has more than the invoice covers', async (t)
   t.equal(its.partOfInvoice.together, '1100000.00', 'its part: entered');
   await c.post(PI, b.name);
   t.equal(its.invoiceStillMisses, undefined, 'the invoice, once');
+  await closeAll();
+  t.end();
+});
+
+test('issue 425: a draft that becomes more beside another bill', async (t) => {
+  const c = await company();
+  const a = await c.billOf(await c.receive(6), { ...VAT, invoiceDate: DATE });
+  t.ok((await c.change(a.name, 4)).name, 'alone: less, and nothing asked');
+  t.ok((await c.change(a.name, 5)).name, 'alone: more, and nothing asked');
+  await c.change(a.name, 4);
+  const b = await c.billOf(await c.receive(6), paper(1210000));
+  t.equal(b.partOfInvoice.together, '1100000.00');
+  for (const [what, name, had] of [
+    ['the first', a.name, 4],
+    ['the second', b.name, 6],
+  ] as [string, string, number][]) {
+    t.ok((await c.change(name, had)).name, `${what}, the same: not asked`);
+    t.ok((await c.change(name, had - 1)).name, `${what}, less: not asked`);
+    const no = await refused(() => c.change(name, had));
+    t.equal(no?.details?.field, 'partOfInvoiceTotal', `${what}, more: asked`);
+    const its = await c.doc(PI, name);
+    t.equal(Number(its.items[0].quantity), had - 1, 'the draft is unchanged');
+    const paid = { partOfInvoiceTotal: '1210000' };
+    t.ok((await c.change(name, had, paid)).name, `${what}: with it, changed`);
+  }
+  const over = await refused(() =>
+    c.change(a.name, 6, { partOfInvoiceTotal: '1210000' })
+  );
+  t.match(String(over?.message), /more than the 1210000/, 'over it: refused');
+  await c.discard(b.name);
+  t.ok((await c.change(a.name, 6)).name, 'alone again: nothing asked');
+  await closeAll();
+  t.end();
+});
+
+test('issue 425: a further bill of an invoice with a discount', async (t) => {
+  const c = await company();
+  const off = { discountPercent: '10' };
+  const a = await c.billOf(await c.receive(5));
+  await c.change(a.name, 5, { ...off, ...VAT, invoiceDate: DATE });
+  await c.post(PI, a.name);
+  const second = await c.receive(5);
+  const no = await refused(() => c.billOf(second, paper(990000)));
+  const says = String(no?.message);
+  t.ok(says.includes('more than the 990000'), `before its discount: ${says}`);
+  t.ok(says.includes("is the invoice's discount not on it yet?"), 'the way');
+  const b = await c.billOf(second);
+  const its = await c.change(b.name, 5, { ...off, ...paper(990000) });
+  t.equal(its.partOfInvoice.together, '990000.00', 'by it: the whole invoice');
+  t.equal(its.invoiceStillMisses, undefined, 'and nothing is missing');
+  await c.post(PI, b.name);
   await closeAll();
   t.end();
 });

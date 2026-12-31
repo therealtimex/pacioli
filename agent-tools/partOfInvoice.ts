@@ -7,8 +7,9 @@
  * not in contentHash, the snapshot or the signature.
  *
  * Issue 465: one of them can be a bill without a goods receipt, the `rest`
- * (restOf): a service, or units that never came. The agent gives the paper's
- * total then; more than that is refused, and nothing keeps it.
+ * (restOf): a service, or units that never came. Issue 425: the agent gives the
+ * paper's total for each further bill, and for a draft that becomes more beside
+ * another; more than that is refused, and nothing keeps it.
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
@@ -185,12 +186,7 @@ export async function againstPaper(
   if (parts.length < 2) return {};
   if (!paper) {
     const now = parts.find((p) => p.name === doc.name);
-    if (
-      was !== undefined &&
-      now &&
-      restOf(parts) &&
-      totalOf(now) > (parseUnits(was) ?? ZERO)
-    )
+    if (was !== undefined && now && totalOf(now) > (parseUnits(was) ?? ZERO))
       throw fieldError(
         field,
         `is required, as ${String(
@@ -199,7 +195,7 @@ export async function againstPaper(
           doc.invoiceSeries
         )} ${String(
           doc.invoiceNumber
-        )}: the total to pay printed on it, VAT included. ${kept}`
+        )}: the total to pay printed on it, VAT included. Read it there or ask the Human for it, never add it up from the bills. ${kept}`
       );
     return {};
   }
@@ -223,7 +219,7 @@ export async function againstPaper(
         together
       )} ${currency} with VAT, more than the ${formatUnits(
         whole
-      )} on the invoice. Give this bill only what the others don't have. ${kept}`,
+      )} on the invoice. Compare the goods, the prices and the discount with the supplier's invoice, and never change its total to get past this. Goods that aren't on it get no bill with its number. Does this bill have more units than the invoice has left, or is the invoice's discount not on it yet? Then give update_draft_invoice the right units and the discount together with the series, the number, partOfInvoice and partOfInvoiceTotal, in one call. A bill that isn't saved yet: draft it first without the series and the number. ${kept}`,
       'BUSINESS_RULE_VIOLATION'
     );
   if (whole <= together + spare) return {};

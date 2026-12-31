@@ -60,7 +60,7 @@ const SOLD =
   'If some of them are already sold, the owner asks the accountant first';
 
 const COMPARE =
-  "Give all of them the supplier's invoice number (from the second on with partOfInvoice: true and partOfInvoiceTotal, the total printed on it). Then compare all of them together with the supplier's invoice: goods, discount, VAT and total. The discount and the VAT can each differ by 1 đồng, or one cent in another currency, for each further bill, and so the total by 2: that is rounding, tell the Human. If more differs, don't ask for the approval";
+  "Give all of them the supplier's invoice number (from the second on with partOfInvoice: true and partOfInvoiceTotal, the total printed on it; draft that one without the number first, and give the number with its discount). Then compare all of them together with the supplier's invoice: goods, discount, VAT and total. The discount and the VAT can each differ by 1 đồng, or one cent in another currency, for each further bill, and so the total by 2: that is rounding, tell the Human. If more differs, don't ask for the approval";
 const GONE = 'has been sold, used, sent back or billed';
 const ASK = 'ask the accountant before you enter the bill';
 const NOT_AFTER =
@@ -287,7 +287,7 @@ function moreThanLeft(receipt: string, over: Over[], bills: string[]): string {
       WRONG_COST,
       `So bill only what ${receipt} has left. When the rest has come in, enter a goods receipt for it and make another bill from that one`,
       SPLIT,
-      "Both bills take the supplier's one invoice number (the second with partOfInvoice: true and partOfInvoiceTotal, the total printed on it). Then compare both bills together with the supplier's invoice: goods, discount, VAT and total"
+      "Both bills take the supplier's one invoice number (the second with partOfInvoice: true and partOfInvoiceTotal, the total printed on it; draft that one without the number first, and give the number with its discount). Then compare both bills together with the supplier's invoice: goods, discount, VAT and total"
     );
     if (gone.length || twice.length)
       out.push(
@@ -331,7 +331,7 @@ function moreThanLeft(receipt: string, over: Over[], bills: string[]): string {
       (x) => x.has - x.left
     )}: with the Human's go-ahead cancel the goods return, bill all of it with the whole discount, then create_draft_credit_note for what went back and draft_stock_return_for_note`,
     left.length
-      ? `The same goods again, on this invoice: bill ${its}, with its part of the discount. When the others are in, enter a goods receipt for them and make another bill from that one, with the rest of the discount (the same invoice number, partOfInvoice: true and partOfInvoiceTotal, the total printed on it)`
+      ? `The same goods again, on this invoice: bill ${its}, with its part of the discount. When the others are in, enter a goods receipt for them and make another bill from that one, with the rest of the discount (the same invoice number, partOfInvoice: true and partOfInvoiceTotal, the total printed on it; draft that one without the number first, and give the number with its discount)`
       : 'The same goods again, on this invoice: discard this bill, and make it from their goods receipt once they are in',
     "Neither yet: ask the supplier for one of them first. If the goods return can't be cancelled, the owner asks the accountant"
   );
