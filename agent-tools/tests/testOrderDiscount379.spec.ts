@@ -19,6 +19,11 @@ interface Life {
   off: 'bill' | 'line' | 'none';
   /** Units received, of four. */
   came?: number;
+  /** Off the bill, instead of 10%. */
+  percent?: number;
+  /** Units on the bill with the discount, of four; `rest`: on one without. */
+  billed?: number;
+  rest?: number;
   /** A supplier in dollars, at this rate. */
   dollarsAt?: number;
 }
@@ -60,19 +65,22 @@ async function start(method: Any, kind: Any, life: Life) {
         })
       ).draft.name
     );
-  const { name } = (
-    await c.write('draft_invoice_from_order', {
+  const billOf = async (quantity: number, more?: Any) => {
+    const { draft } = await c.write('draft_invoice_from_order', {
       ...{ order, date: '2026-08-05', ...rate },
-      lines: [{ orderItem, quantity: 4 }],
-    })
-  ).draft;
-  const bill = await posted(PI, name, async (doc: Any) => {
-    if (life.off === 'bill') await doc.set('discountPercent', 10);
+      lines: [{ orderItem, quantity }],
+    });
+    return posted(PI, draft.name, more);
+  };
+  const bill = await billOf(life.billed ?? 4, async (doc: Any) => {
+    if (life.off === 'bill')
+      await doc.set('discountPercent', life.percent ?? 10);
     if (life.off === 'line')
       await doc.items[0].set({
         ...{ setItemDiscountAmount: false, itemDiscountPercent: 10 },
       });
   });
+  const other = life.rest ? await billOf(life.rest) : null;
   let receipt: string;
   if (life.way === 'order')
     receipt = await fromOrder(life.came ?? 4, '2026-08-10');
@@ -120,7 +128,18 @@ async function start(method: Any, kind: Any, life: Life) {
     (await c.read('get_received_not_billed', { asOf: '2026-08-31' }))
       .receipts[0]?.discountLeft;
   const sell = () => c.ship(item, '2026-08-25', 3);
-  return { bill, receipt, monthEnd, entry, asked, row, sell, open, stock };
+  return {
+    bill,
+    other,
+    receipt,
+    monthEnd,
+    entry,
+    asked,
+    row,
+    sell,
+    open,
+    stock,
+  };
 }
 
 for (const method of METHODS)
@@ -162,6 +181,7 @@ for (const [what, kind, life] of [
   ['no discount', 'tt133', { way: 'order', off: 'none' }],
   ['VAT alone, on its own list', 'household', { way: 'order', off: 'none' }],
   ['one is still to come', 'tt133', { way: 'order', off: 'bill', came: 3 }],
+  ['one waits for its bill', 'tt133', { way: 'order', off: 'bill', billed: 3 }],
   ['in dollars', 'tt133', { way: 'order', off: 'bill', dollarsAt: 25000 }],
   ['in dollars at 1', 'tt133', { way: 'order', off: 'bill', dollarsAt: 1 }],
 ] as [string, Any, Life][])
@@ -174,6 +194,36 @@ for (const [what, kind, life] of [
     await closeAll();
     t.end();
   });
+
+for (const method of METHODS)
+  test(`${method}: more VAT than discount, so the cost is too low`, async (t) => {
+    const life: Life = { way: 'order', off: 'bill', percent: 7 };
+    const x = await start(method, 'household', life);
+    // 93,000 with 10% VAT is right.
+    t.equal(x.stock - 4 * 102300, -9200, 'by hand');
+    const { orderDiscountLeft: list } = await x.monthEnd();
+    // Below 0: on the debit side of 3389.
+    t.equal(Number(list?.receipts[0].amount), -9200, 'Month end names it');
+    t.match(list?.receipts[0].words.en, /may be too low by this amount/);
+    t.equal(await x.row(), '9200.00', 'the page has the same, without a sign');
+    await closeAll();
+    t.end();
+  });
+
+test('two bills, one of them with a discount', async (t) => {
+  const life: Life = { way: 'order', off: 'bill', billed: 2, rest: 2 };
+  const x = await start('FIFO', 'tt133', life);
+  t.equal(x.stock - 2 * 90000 - 2 * 100000, 20000, 'by hand');
+  const { orderDiscountLeft: list } = await x.monthEnd();
+  t.equal(Number(list?.receipts[0].amount), 20000, 'Month end names it');
+  t.deepEqual(
+    [...(list?.receipts[0].invoices ?? [])].sort(),
+    [x.bill, x.other].sort(),
+    'with both bills'
+  );
+  await closeAll();
+  t.end();
+});
 
 test('some of the goods are sold: the amount is of all of them', async (t) => {
   const x = await start('FIFO', 'tt133', { way: 'order', off: 'bill' });
