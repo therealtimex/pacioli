@@ -29,8 +29,8 @@ const before: FreeGoods = {
     { schemaName: 'PurchaseInvoice', name: 'PINV-1001' },
   ],
   words: {
-    en: "2 of Tea box went back to the supplier before PINV-1001. If the supplier's invoice has them, ask for the credit note. If it doesn't, or you got new ones for them, don't enter a debit note, and count the goods: 2 can be missing in Pacioli. Have you entered a goods receipt for them already? Then nothing is left to do.",
-    vi: '2 Hộp trà đã được trả lại cho nhà cung cấp trước PINV-1001. Nếu hóa đơn của nhà cung cấp có số hàng đó, hãy yêu cầu hóa đơn điều chỉnh giảm. Nếu không có, hoặc bạn đã nhận hàng mới thay thế, đừng nhập chứng từ trả lại hàng mua, và hãy kiểm đếm hàng: Pacioli có thể thiếu 2. Bạn đã lập phiếu nhập kho cho số hàng đó rồi? Vậy thì không cần làm gì thêm.',
+    en: "2 of Tea box went back to the supplier before PINV-1001. Compare the supplier's invoice with all bills recorded for it. If the invoice excludes the returned units but the bill includes them, or the combined bills exceed the invoice, ask your accountant before paying, filing or changing anything. Check which units were credited or replaced and whether any of the 2 units actually arrived but haven't been recorded. If the supplier gave you credit, record only the missing part once as a debit note. Don't enter the same receipt or credit twice.",
+    vi: '2 Hộp trà đã được trả lại cho nhà cung cấp trước PINV-1001. Hãy đối chiếu hóa đơn của nhà cung cấp với tất cả các phần đã nhập cho hóa đơn đó. Nếu hóa đơn của nhà cung cấp không bao gồm số hàng đã trả lại nhưng hóa đơn trong Pacioli lại có, hoặc tổng số tiền đã nhập vượt quá số tiền trên hóa đơn, hãy hỏi kế toán trước khi thanh toán, nộp tờ khai hoặc thay đổi bất cứ điều gì. Hãy kiểm tra xem số hàng nào đã được điều chỉnh giảm hoặc thay thế và trong số 2 đơn vị hàng có bao nhiêu đã về nhưng chưa được ghi nhận. Khi nhà cung cấp đã điều chỉnh giảm, chỉ nhập phần còn thiếu, một lần, bằng chứng từ trả lại hàng mua. Đừng ghi nhận cùng một lần nhập kho hoặc cùng một khoản điều chỉnh giảm hai lần.',
     pl: 'pl',
   },
 };
