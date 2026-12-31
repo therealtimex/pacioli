@@ -160,6 +160,8 @@ const VAT_RETURN: Record<string, Said> = {
   filed: [FILED, "'vatFiled.on'"],
   lateDocuments:
     'issue 403: the owner’s list, from `vat-filed`; FILED_LATER names them',
+  entriesAnswered:
+    'issue 470: the owner’s answers, from `vat-filed` (VatFiledEntries)',
   purchasesWithoutVat: PLAIN,
   notByBank: [SHEET, '<NotByBankNotice'],
   namedFor: [SHEET, 'namedOf(i.id)'],

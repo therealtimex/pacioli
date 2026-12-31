@@ -3019,6 +3019,64 @@ export function ratesHad(all: FiledReturn[], one: FiledReturn) {
   return after;
 }
 
+/** What a later return has for a document in one box, as it stands. */
+export interface OnBox {
+  period: string;
+  line: '[37]' | '[38]';
+  /** Below zero: taken off in that box. */
+  vat: Units;
+  /** The first record that says the same of the document as the last one. */
+  by: FiledRow;
+}
+
+/**
+ * Issue 470: as ratesHad, but each box by itself: a [37] and an equal [38] come
+ * to nothing, and that doesn't say that both are right.
+ */
+export function ratesOnBoxes(
+  all: FiledReturn[],
+  one: FiledReturn
+): Map<string, OnBox[]> {
+  const out = new Map<string, OnBox[]>();
+  for (const later of all) {
+    if (later.from <= one.from) continue;
+    const inRow = (row: FiledRow, of: string) =>
+      ASKED_LINES.map(
+        (line): Pick<OnBox, 'line' | 'vat'> => ({
+          line: `[${line}]`,
+          vat: sum(
+            (row.answers?.[line] ?? [])
+              .filter((x) => x.of === RATE_OF + of && x.period === one.period)
+              .map((x) => (x.way === wayOf(line) ? vatOf(x) : -vatOf(x)))
+          ),
+        })
+      ).filter((x) => x.vat !== ZERO);
+    const textOf = (row: FiledRow, of: string) =>
+      inRow(row, of)
+        .map((x) => `${x.line} ${x.vat}`)
+        .join();
+    const named = ASKED_LINES.flatMap(
+      (line) => later.last.answers?.[line] ?? []
+    )
+      .filter((x) => x.of.startsWith(RATE_OF) && x.period === one.period)
+      .map((x) => x.of.slice(RATE_OF.length));
+    for (const of of new Set(named)) {
+      const now = textOf(later.last, of);
+      let by = later.last;
+      for (const row of [...later.standing].reverse()) {
+        if (textOf(row, of) !== now) break;
+        by = row;
+      }
+      const its = inRow(later.last, of).map((x) => ({
+        ...x,
+        ...{ period: later.period, by },
+      }));
+      if (its.length) out.set(of, [...(out.get(of) ?? []), ...its]);
+    }
+  }
+  return out;
+}
+
 /**
  * Of what later returns had for changed rates before a period's last return
  * was recorded, what that one was filed without, as it should be: `net` is more

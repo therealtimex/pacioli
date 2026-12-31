@@ -32,11 +32,13 @@ import {
   answersIn,
   FiledAnswers,
   HeldPlace,
+  isAnswerUnread,
   LaterAnswer,
   laterAnswerIn,
   Way,
   RATE_OF,
 } from './filedAnswers';
+import { AnswerAct, Review, reviewIn, reviewsOf } from './entryReviews';
 import { importKinds } from './importVat';
 import { BELOW } from './below33311';
 
@@ -166,6 +168,8 @@ export interface FiledReturn {
    * the VAT of an import and no other: Pacioli's own return can have that.
    */
   imports?: Set<string>;
+  /** Issue 470: by journal entry of the period, the owner's last answer. */
+  reviews?: Map<string, Review>;
 }
 
 /** Why a record is left out: changed since, or signed with an earlier key. */
@@ -336,6 +340,10 @@ interface Checked {
   period: string;
   row: FiledRow | null;
   why: LeftOutWhy | null;
+  /** The number of the act that saved it; 0: not known. */
+  act: number;
+  /** A part of its [37] or [38] can't be read here. */
+  isUnread?: boolean;
 }
 
 /** The number of an approver action: a later act has a higher one. */
@@ -388,7 +396,7 @@ async function checkedRows(fyo: Fyo): Promise<Checked[]> {
   };
   /** By period, the last act that has its row. */
   const lastAct = new Map<string, number>();
-  const checked = rows.map((r): Checked & { act: number } => {
+  const checked = rows.map((r): Checked => {
     const id = str(r.actionId);
     const action = actions.get(id);
     const period = str(r.period);
@@ -415,7 +423,9 @@ async function checkedRows(fyo: Fyo): Promise<Checked[]> {
     })();
     const row = readRow(r);
     if (row && action && !why) Object.assign(row, saidIn(action));
-    return { period, row, why: row ? why : 'mismatch', act };
+    const isUnread =
+      !!action && !why && isAnswerUnread(JSON.parse(str(action.detail)));
+    return { period, row, why: row ? why : 'mismatch', act, isUnread };
   });
   // An act of the owner that no row has: it stood before the next one's.
   for (const [id, action] of actions) {
@@ -436,25 +446,53 @@ async function checkedRows(fyo: Fyo): Promise<Checked[]> {
   return checked;
 }
 
-/** The owner's later answers that verify, in the order they were given. */
-async function laterAnswers(fyo: Fyo): Promise<LaterAnswer[]> {
+type LaterAct = AnswerAct & { answer: LaterAnswer | null };
+/** The owner's later answers, in the order they were given. */
+async function laterActs(fyo: Fyo): Promise<LaterAct[]> {
   const token = approverToken();
   if (!token) return [];
   const acts = (await fyo.db.getAllRaw(APPROVER_ACTION, {
-    fields: ACTION_SIGNED_FIELDS,
+    fields: [...ACTION_SIGNED_FIELDS, 'created'],
     filters: { action: ANSWER_VAT_FILED },
   })) as Raw[];
   return acts
-    .filter((a) => a.approverKind === 'human' && actionRowVerifies(token, a))
-    .sort((a, b) => actNumber(str(a.name)) - actNumber(str(b.name)))
-    .flatMap((a) => {
+    .map((a): LaterAct => {
+      const act = actNumber(str(a.name));
+      const unread = { act, answer: null, isUnread: true };
+      if (a.approverKind !== 'human' || !actionRowVerifies(token, a))
+        return unread;
+      let detail: unknown;
       try {
-        return laterAnswerIn(JSON.parse(str(a.detail))) ?? [];
+        detail = JSON.parse(str(a.detail));
       } catch {
-        return [];
+        return unread;
       }
-    });
+      const answer = laterAnswerIn(detail);
+      const review = reviewIn(detail);
+      if (!answer || review === null) return { ...unread, answer };
+      const { answered } = detail as { answered: unknown };
+      return {
+        ...{ act, answer, isUnread: isAnswerUnread(answered) },
+        ...(review
+          ? {
+              review: {
+                key: review.key,
+                is: {
+                  ...{ actionId: str(a.name), part: review.part },
+                  ...{ by: str(a.approverId), reason: str(a.reason) },
+                  at: isoOf(a.created),
+                },
+              },
+            }
+          : {}),
+      };
+    })
+    .sort((a, b) => a.act - b.act);
 }
+const isoOf = (v: unknown) => {
+  const at = v ? new Date(v as string) : null;
+  return at && !Number.isNaN(+at) ? at.toISOString() : null;
+};
 
 /** The last word on each document, while the record it goes by stands. */
 function placesOf(later: LaterAnswer[], all: FiledReturn[]): HeldPlace[] {
@@ -472,13 +510,11 @@ function placesOf(later: LaterAnswer[], all: FiledReturn[]): HeldPlace[] {
   );
 }
 
-/** The records that count. None: every figure is as without them. */
-export async function filedReturns(fyo: Fyo): Promise<FiledReturns> {
-  if (!fyo.schemaMap[VAT_RETURN_FILING]) return NONE_FILED;
-  const rows = await checkedRows(fyo);
-  if (!rows.length) return NONE_FILED;
+/** The returns by these rows, with what was said of them later. */
+function foldAll(checked: Checked[], later: LaterAnswer[]) {
+  // Of its own: the same rows are read as of another moment too.
+  const rows = checked.map((x) => ({ ...x, row: x.row && { ...x.row } }));
   // Answered later: as if it had been said with the record.
-  const later = await laterAnswers(fyo);
   for (const { record, period, answers } of later) {
     const row = rows.find(
       (x) => !x.why && x.row?.number === record && x.period === period
@@ -507,6 +543,33 @@ export async function filedReturns(fyo: Fyo): Promise<FiledReturns> {
     all.push({ period, from, to, ...counts });
   }
   all.sort((a, b) => a.from.localeCompare(b.from));
+  return { all, bad };
+}
+
+/** The records that count. None: every figure is as without them. */
+export async function filedReturns(fyo: Fyo): Promise<FiledReturns> {
+  if (!fyo.schemaMap[VAT_RETURN_FILING]) return NONE_FILED;
+  const rows = await checkedRows(fyo);
+  if (!rows.length) return NONE_FILED;
+  const acts = await laterActs(fyo);
+  const later = acts.flatMap((x) => x.answer ?? []);
+  const { all, bad } = foldAll(rows, later);
+  const reviews = reviewsOf(
+    rows.map((x) => ({ ...x, isUnread: !!(x.why || !x.row || x.isUnread) })),
+    acts,
+    (act) =>
+      foldAll(
+        rows.filter((x) => x.act <= act),
+        acts.flatMap((x) => (x.act <= act && x.answer) || [])
+      ).all
+  );
+  for (const x of reviews.size ? all : [])
+    x.reviews = new Map(
+      [...reviews].flatMap(([key, review]) => {
+        const [period, of] = JSON.parse(key) as [string, string];
+        return period === x.period ? [[of, review] as const] : [];
+      })
+    );
   const imports = await importsNamed(fyo, all);
   if (imports.size) for (const x of all) x.imports = imports;
   const places = placesOf(later, all);

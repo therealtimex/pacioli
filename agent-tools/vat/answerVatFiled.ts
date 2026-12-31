@@ -3,6 +3,7 @@
  * 403): POST /api/approvals/settings `vatAnswered`, an approver action
  * `answer_vat_filed`. The owner's only, as a Human; no agent tool does it. It
  * posts nothing and changes no record: what it says is in the signed act.
+ * `reviewed` is about a journal entry (entryReviews.ts), in an act of its own.
  */
 import type { Fyo } from 'fyo';
 import { withDbTransaction } from 'models/dbTransaction';
@@ -13,6 +14,8 @@ import { nextActionId, recordApproverAction } from '../selfApproval';
 import { s } from '../spec';
 import { isNoDocument } from './filedLater';
 import { vatPeriod } from '../tools/taxPeriod';
+import { entriesOnRecord } from '../tools/vatReturn';
+import { ReviewPart, ReviewSay, REVIEW_SAYS } from './entryReviews';
 import {
   ANSWER_VAT_FILED,
   AnswerPlace,
@@ -62,6 +65,19 @@ export const vatAnsweredInput = s.object({
       )
     )
   ),
+  /** Issue 470: that a journal entry needs nothing more; an act of its own. */
+  reviewed: s.optional(
+    s.nullable(
+      s.object({
+        of: s.string({ min: 1, max: 300 }),
+        say: s.enum(REVIEW_SAYS),
+        /** "No further action is needed": for every answer but `open`. */
+        nothingToDo: s.optional(s.boolean()),
+        /** The page's mark of what it showed. */
+        shown: s.string({ min: 64, max: 64 }),
+      })
+    )
+  ),
 });
 
 export interface VatAnsweredInput {
@@ -77,6 +93,12 @@ export interface VatAnsweredInput {
         in?: string | null;
       }[]
     | null;
+  reviewed?: {
+    of: string;
+    say: ReviewSay;
+    nothingToDo?: boolean;
+    shown: string;
+  } | null;
 }
 
 const refuse = (
@@ -168,6 +190,59 @@ function checkedPlace(
   return { ...place, root: (x.at === 'own' ? own.first : own.last).root };
 }
 
+/** A reason that says something, as to reopen a period. */
+const REASON_AT_LEAST = 10;
+
+/** An answer on a journal entry, against what the page has of it now. */
+async function checkedReview(
+  fyo: Fyo,
+  g: Ground,
+  x: NonNullable<VatAnsweredInput['reviewed']>,
+  reason: string
+): Promise<ReviewPart> {
+  const { period } = g;
+  const its = g.record
+    ? (await entriesOnRecord(fyo, g.filed.all, g.record)).find(
+        (y) => y.of === x.of
+      )
+    : undefined;
+  if (!its || its.shown !== x.shown)
+    throw refuse(
+      'reviewed',
+      `What Pacioli asks about ${x.of} for ${period} changed since the page showed it. Open the page again.`,
+      'CONFLICT',
+      { reason: 'ENTRY_CHANGED', of: x.of }
+    );
+  if ((x.say === 'open') !== !!its.answer)
+    throw refuse(
+      'reviewed.say',
+      its.answer
+        ? `${x.of} has an answer: take it back first.`
+        : `${x.of} has no answer to take back.`,
+      'CONFLICT'
+    );
+  if (x.say === 'never' && !its.canNever)
+    throw refuse(
+      'reviewed.say',
+      `That can't be said of ${x.of}: it was cancelled, a recorded [37] or [38] names it, or it has VAT on an import beside other VAT.`,
+      'BUSINESS_RULE_VIOLATION'
+    );
+  if (x.say !== 'open') {
+    if (!x.nothingToDo)
+      throw refuse(
+        'reviewed.nothingToDo',
+        'Only an entry that was checked and needs nothing more is answered. Otherwise leave the question open.'
+      );
+    if (reason.trim().length < REASON_AT_LEAST)
+      throw refuse(
+        'reviewed.reason',
+        `Say what was checked, in at least ${REASON_AT_LEAST} characters.`
+      );
+  }
+  const { of, rate, cancelled } = its;
+  return { of, period, say: x.say, rate, cancelled };
+}
+
 export async function answerVatFiled(
   fyo: Fyo,
   input: VatAnsweredInput,
@@ -193,6 +268,15 @@ export async function answerVatFiled(
     // Null takes an answer back: "I don't know".
     const { '37': a37, '38': a38 } = input.answers ?? {};
     const says = a37 !== undefined || a38 !== undefined;
+    if (input.reviewed) {
+      if (input.answers || input.places)
+        throw refuse(
+          'reviewed',
+          'An answer on a journal entry goes by itself.'
+        );
+      const part = await checkedReview(fyo, g, input.reviewed, who.reason);
+      return save({ period, reviewed: part });
+    }
     if (!says && !input.places?.length)
       throw refuse('answers', 'No answer is given.');
     if (says && (!last || last.number !== input.record))
@@ -219,22 +303,20 @@ export async function answerVatFiled(
       '37': whole(r.last, '37'),
       '38': whole(r.last, '38'),
     }));
+    return save({
+      period,
+      ...(says && last
+        ? { record: last.number, answers: toStore(answers) }
+        : {}),
+      ...(places.length ? { places } : {}),
+      ...(places.some((x) => x.at === 'none') ? { seen } : {}),
+    });
+  });
+
+  async function save(answered: { period: string } & Record<string, unknown>) {
     const actionId = await recordApproverAction(
       fyo,
-      {
-        action: ANSWER_VAT_FILED,
-        ...who,
-        detail: {
-          answered: {
-            period,
-            ...(says && last
-              ? { record: last.number, answers: toStore(answers) }
-              : {}),
-            ...(places.length ? { places } : {}),
-            ...(places.some((x) => x.at === 'none') ? { seen } : {}),
-          },
-        },
-      },
+      { action: ANSWER_VAT_FILED, ...who, detail: { answered } },
       {
         id: await nextActionId(fyo),
         token: requireApproverToken(fyo),
@@ -243,13 +325,13 @@ export async function answerVatFiled(
       }
     );
     return {
-      period,
+      period: answered.period,
       // As the other settings say it: with passkeys the route goes by it.
       changed: true,
       actionId,
       words: `Answered: what filed VAT returns had. Recorded as ${actionId}.`,
     };
-  });
+  }
 }
 
 const whole = (row: Parameters<typeof lineOr0>[0], line: AskedLine) =>

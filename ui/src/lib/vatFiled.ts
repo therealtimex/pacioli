@@ -75,6 +75,27 @@ export interface FiledSlip {
   answer: string | null;
 }
 
+/** Issue 470: a journal entry that is asked about, or answered for. */
+export interface FiledEntry {
+  of: string;
+  name: string;
+  /** Of the return that it is in. */
+  period: string;
+  cancelled: boolean;
+  /** Whether the owner can say that no return for the period had its VAT. */
+  canNever: boolean;
+  /** The later returns that have something for it. */
+  on: { period: string; line: string; amount: string }[];
+  say: {
+    words: { en: string; vi: string; pl: string };
+    names?: Record<string, string>;
+  }[];
+  /** The owner's answer, while it holds. */
+  answer?: { say: string; by: string; at: string | null; reason: string };
+  /** Goes back with an answer: what the page showed. */
+  shown: string;
+}
+
 /** GET /api/view/vat-filed. */
 export interface VatFiledPage {
   period: string;
@@ -101,6 +122,7 @@ export interface VatFiledPage {
   slips?: FiledSlip[];
   /** What the recorded [37] and [38] count for, and what of them is open. */
   countedFor?: FiledCounted[];
+  entries?: FiledEntry[];
   /** Answers that the record of this return speaks against. */
   speaksAgainst?: {
     of: string;
@@ -141,6 +163,8 @@ export interface VatAnsweredBody {
     at: FiledPlace;
     in?: string;
   }[];
+  /** Issue 470: goes by itself. */
+  reviewed?: { of: string; say: string; nothingToDo?: boolean; shown: string };
 }
 
 const above = (n: bigint) => (n > 0n ? n : 0n);

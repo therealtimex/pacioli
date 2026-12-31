@@ -4790,6 +4790,29 @@ export default language({
     'vatFiled.leftOut':
       'Wcześniejszego zapisu nie można już użyć. Zapisz deklarację ponownie. Najpierw zapisz, co wpisano lub anulowano po jej złożeniu i która późniejsza deklaracja ma to w polu [37] lub [38], jeśli jakaś ma. Potem Pacioli nie będzie już tego wymieniać. Pokaż to księgowemu.',
     'vatFiled.reason': 'Złożona deklaracja, na stronie deklaracji VAT',
+    'vatFiled.entry.title': 'Zapis księgowy {entry}',
+    'vatFiled.entry.never':
+      'VAT z zapisu {entry} nie został ujęty ani w deklaracji za {period}, ani w żadnej korekcie deklaracji za ten okres.',
+    'vatFiled.entry.checked':
+      'Po sprawdzeniu tego zapisu stwierdzam, że nie trzeba nic więcej robić.',
+    'vatFiled.entry.either':
+      'Przed wyborem odpowiedzi sprawdź z księgowym, czy trzeba wykazać lub skorygować ten VAT. W razie wątpliwości pozostaw pytanie otwarte.',
+    'vatFiled.entry.only':
+      'Przed udzieleniem odpowiedzi sprawdź z księgowym, czy trzeba wykazać lub skorygować ten VAT. W razie wątpliwości pozostaw pytanie otwarte.',
+    'vatFiled.entry.why':
+      'Dlaczego nie trzeba nic więcej robić? Opisz, co zostało sprawdzone.',
+    'vatFiled.entry.effect':
+      'Pacioli zapisze odpowiedź i na razie przestanie o to pytać. Kwoty i złożone deklaracje pozostaną bez zmian.',
+    'vatFiled.entry.takeBack': 'Wycofaj moją odpowiedź',
+    'vatFiled.entry.answer': 'Odpowiedz w sprawie {entry}',
+    'vatFiled.entry.on':
+      'Kwota przypisana do tego zapisu w polu {line} deklaracji za {period}: {amount}',
+    'vatFiled.entry.by': 'Odpowiedź: {who}, {date}',
+    'vatFiled.entry.choose': 'Wybierz odpowiedź.',
+    'vatFiled.entry.confirm':
+      'Potwierdź, że zapis został sprawdzony i nie trzeba nic więcej robić, albo pozostaw pytanie otwarte.',
+    'vatFiled.entry.reasonShort':
+      'Opisz, co zostało sprawdzone (co najmniej {count} znaków).',
     'vatNumbers.title': 'Twoje konta VAT',
     'vatNumbers.ownerOnly': 'Żadne konto nie ma tu numeru, z którego Pacioli odczytuje VAT. Właściciel może nadać kontom numery na tej stronie.',
     'vatNumbers.intro': 'Pacioli odczytuje VAT z dwóch kont po ich numerach: 33311 dla VAT od sprzedaży i 1331 dla VAT od zakupów. Twój VAT jest na kontach bez numeru, jak w pliku z Frappe Books. Wskaż te konta, a będzie można sporządzić ewidencje VAT i tę deklarację. Nazwy zostają i nic nie jest księgowane.',
@@ -17304,6 +17327,12 @@ export default language({
     'settings.agentKeyAlways.offNeeded':
       'Wyłączone · klucz jest teraz potrzebny z innego powodu',
     'settings.agentKeyAlways.manage': 'Zarządzaj',
+    'settings.log.entryReviewed.never':
+      'Deklaracja VAT za {period}, zapis {entry}: VAT z tego zapisu nie został ujęty ani w deklaracji za ten okres, ani w żadnej jej korekcie. Sprawdzono, nie trzeba nic więcej robić',
+    'settings.log.entryReviewed.checked':
+      'Deklaracja VAT {period}, zapis {entry}: sprawdzono, nie trzeba nic więcej robić',
+    'settings.log.entryReviewed.open':
+      'Deklaracja VAT {period}, zapis {entry}: wycofano odpowiedź',
     'settings.log.agentKeyAlways.on': 'Agenci zawsze potrzebują klucza: włączono',
     'settings.log.agentKeyAlways.off': 'Agenci zawsze potrzebują klucza: wyłączono',
     'settings.log.action.set_tell_owner':

@@ -20,6 +20,18 @@ export function approverActionWords(
   // Issue 363: which way the owner set it.
   if (action === 'set_agent_key_always' && ['on', 'off'].includes(str(d.after)))
     return t(`settings.log.agentKeyAlways.${str(d.after)}`);
+  // Issue 470: the owner signs it by these words.
+  const its = (d.answered as { reviewed?: Record<string, unknown> } | undefined)
+    ?.reviewed;
+  const say = str(its?.say);
+  if (
+    action === 'answer_vat_filed' &&
+    ['never', 'checked', 'open'].includes(say)
+  )
+    return t(`settings.log.entryReviewed.${say}`, {
+      entry: str(its?.of).replace(/^JournalEntry\//, ''),
+      period: str(its?.period),
+    });
   return t(key, {
     name:
       str(d.fullName) ||

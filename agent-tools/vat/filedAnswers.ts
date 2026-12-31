@@ -86,6 +86,18 @@ export function answersIn(detail: unknown): FiledAnswers | undefined {
   return Object.keys(out).length ? out : undefined;
 }
 
+/** Whether a line of them has something that can't be read here. */
+export function isAnswerUnread(detail: unknown): boolean {
+  const given = (detail as { answers?: unknown } | null)?.answers;
+  if (given === undefined || given === null) return false;
+  if (typeof given !== 'object') return true;
+  const its = given as Record<string, unknown>;
+  const read = answersIn(detail) ?? {};
+  return ASKED_LINES.some(
+    (line) => (its[line] ?? null) !== null && !read[line]
+  );
+}
+
 export const vatOf = (x: AnswerPart): Units => parseUnits(x.vat) ?? ZERO;
 
 /** What the parts of a line come to: those of the other way are taken off. */
