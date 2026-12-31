@@ -240,6 +240,18 @@ export interface AverageRestView {
 }
 
 /**
+ * Issue 489: a goods return to a supplier that posts another amount to goods
+ * received, not yet invoiced, than its units at the prices it states. `posts`
+ * below 0 is on the other side.
+ */
+export interface ReturnPriceView {
+  item: string;
+  account: string;
+  posts: string;
+  atPrice: string;
+}
+
+/**
  * Issue 221: why a Vietnamese purchase invoice posts to stock and to the cost
  * of goods sold (agent-tools/viewTypes.ts).
  */
@@ -629,6 +641,8 @@ export interface BatchItem {
   beforeItsBill?: BeforeItsBill[];
   receiptDiscount?: ReceiptDiscount;
   averageRest?: AverageRestView[];
+  /** Issue 489: it posts another amount than its prices say; display only. */
+  returnPrice?: ReturnPriceView[];
   /** Issue 440: what can stay on the cost of goods sold; display only. */
   restStays?: RestStaysView;
   /** The same after goods were used, or made into others. */
@@ -2133,6 +2147,8 @@ export interface Approval extends RulesView {
   payrollMonth?: PayrollMonth;
   receiptDiscount?: ReceiptDiscount;
   averageRest?: AverageRestView[];
+  /** Issue 489: it posts another amount than its prices say; display only. */
+  returnPrice?: ReturnPriceView[];
   /** Issue 440: what can stay on the cost of goods sold; display only. */
   restStays?: RestStaysView;
   /** The same after goods were used, or made into others. */

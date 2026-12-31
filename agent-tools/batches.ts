@@ -4119,7 +4119,12 @@ async function receiptDiscountsIn(
           withReceiptDiscount(fyo, i)
         )
       );
-      if (value?.averageRest) out.set(i.id, { averageRest: value.averageRest });
+      const { averageRest, returnPrice } = value ?? {};
+      if (averageRest || returnPrice)
+        out.set(i.id, {
+          ...(averageRest ? { averageRest } : {}),
+          ...(returnPrice ? { returnPrice } : {}),
+        });
     }
     if (isBack(i) && !i.consumedAt) {
       const extra = await withPendingStockEntries(fyo, [...pending], () =>

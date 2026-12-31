@@ -12470,6 +12470,16 @@ export default language({
     'averageRest.left': 'Jednostki, które zostają na stanie: {units}, po {price}.',
     'averageRest.ask':
       'Część tych towarów została zużyta, a nie sprzedana. Zapytaj księgowego, czy różnica należy do {account}.',
+    'returnPrice.title':
+      'Kwota do zaksięgowania nie zgadza się z ilościami i cenami na dokumencie zwrotu',
+    'returnPrice.debits':
+      'Według cen na dokumencie zwrotu kwota dla towaru {item} po stronie Wn konta {account} powinna wynosić {atPrice}. Pacioli zaksięguje {posts} po stronie Wn.',
+    'returnPrice.credits':
+      'Według cen na dokumencie zwrotu kwota dla towaru {item} po stronie Wn konta {account} powinna wynosić {atPrice}. Pacioli zaksięguje jednak {posts} po stronie Ma.',
+    'returnPrice.nothing':
+      'Według cen na dokumencie zwrotu kwota dla towaru {item} po stronie Wn konta {account} powinna wynosić {atPrice}. Pacioli nie zaksięguje na tym koncie żadnej kwoty dla tego towaru.',
+    'returnPrice.approve':
+      'Przed zatwierdzeniem sprawdź, co zwrócono, a także dokument przyjęcia, ilości i ceny. Pokaż obie kwoty księgowej lub księgowemu, nawet jeśli towar już wrócił do dostawcy. Wartość zapasów i koszt sprzedanych lub zużytych towarów też mogą być błędne.',
     'controlFindings.title': 'Możliwy duplikat',
     'controlFindings.billExact': 'Wygląda na tę samą fakturę co {others}: {what}.',
     'controlFindings.billLikely': 'Może to być ta sama faktura co {others}: ten sam dostawca i ta sama kwota, daty najwyżej tydzień od siebie.',
