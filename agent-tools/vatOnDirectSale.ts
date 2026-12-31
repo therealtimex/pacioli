@@ -51,6 +51,11 @@ export interface ItemWithVat {
    * the item's off leaves the group's, and no tool changes a group.
    */
   group: string | null;
+  /**
+   * A service without stock. Goods keep their item: a new one has none of
+   * their stock or cost.
+   */
+  isService: boolean;
   /** Its price now, before that tax; null when it has none. */
   rate: string | null;
   /** What the customer pays: its price with that tax, not rounded. */
@@ -211,7 +216,7 @@ export async function itemsWithVat(
   const wanted = [...new Set(names)];
   if (!wanted.length) return [];
   const items = (await fyo.db.getAllRaw(ModelNameEnum.Item, {
-    fields: ['name', 'tax', 'itemGroup', 'rate'],
+    fields: ['name', 'tax', 'itemGroup', 'rate', 'trackItem', 'itemType'],
     filters: { name: ['in', wanted] },
   })) as Raw[];
   const groups = new Map(
@@ -241,6 +246,7 @@ export async function itemsWithVat(
         group: groups.get(String(i.itemGroup ?? ''))
           ? String(i.itemGroup)
           : null,
+        isService: i.itemType === 'Service' && !Number(i.trackItem),
         rate: rate.gt(0) ? moneyToString(rate) : null,
         fullRate: rate.gt(0)
           ? moneyToString(withTax(rate, rates.get(tax)!))
@@ -310,8 +316,15 @@ export const whyNoVat = (n: Pick<NoDeduction, 'who'>): string =>
 
 const quoted = (names: string[]) => names.map((n) => `"${n}"`).join(', ');
 
+/** Its stock and cost stay on it, so nothing is changed before they are asked. */
+const isStopped = (i: ItemWithVat) => !!i.group && !i.isService;
+
 /** What to change so that this item's next sales have no VAT line. */
 export function itemStep(i: ItemWithVat): string {
+  if (isStopped(i))
+    return `Item "${i.item}" sells with ${i.tax}, and its item group "${String(
+      i.group
+    )}" has a tax that no tool changes. Stop before changing the item or selling it, including at the till: with its own tax off, the group's can be added to a new price. The owner asks their accountant how to keep the correct stock and cost on the sale. Don't sell existing stock under a new item. Check that the sale shows the agreed total with no extra VAT before approving.`;
   const more = [
     ...(i.priceLists.length
       ? [
@@ -336,11 +349,7 @@ export function itemStep(i: ItemWithVat): string {
   ];
   if (i.group)
     return [
-      `Item "${i.item}" sells with ${i.tax}, and its item group "${
-        i.group
-      }" has a tax that no tool changes. Don't take the tax off this item or raise its price: the group's tax would come on top. Make another item without a group and without a tax (create_item)${
-        i.fullRate ? ` at rate "${i.fullRate}"` : ''
-      }, and sell that one.`,
+      `Item "${i.item}" sells with ${i.tax}, and its item group "${i.group}" has a tax that no tool changes. Don't take the tax off this item or raise its price: the group's tax would come on top. Only for a new, separate sale of this service: a service item without a group and without a tax (create_item), at the full price agreed with the customer, with the same income account and unit. A sale made from an order, a shipment or a recurring document, or invoiced already, isn't changed that way: if unsure, stop and ask.`,
       ...more,
     ].join(' ');
   return [
@@ -390,6 +399,9 @@ function stepsOf(n: Omit<VatOnDirectSaleNote, 'steps' | 'message'>, doc: Doc) {
     return [askAccountant(n.ask, { day: n.date, date: n.invoiceDate })];
   const items = n.items.length ? [ASK_ITEM, ...n.items.map(itemStep)] : [];
   const inGroup = new Set(n.items.filter((i) => i.group).map((i) => i.item));
+  const stop = new Set(n.items.filter(isStopped).map((i) => i.item));
+  const stopped = n.lines.filter((l) => stop.has(l.item));
+  const open = n.lines.filter((l) => !stop.has(l.item));
   if (n.issued) return [WHEN_ISSUED, ...items];
   if (n.till)
     return [
@@ -400,23 +412,37 @@ function stepsOf(n: Omit<VatOnDirectSaleNote, 'steps' | 'message'>, doc: Doc) {
     ...(n.since ? [deliveredBefore(n.since, KEEP_DRAFT)] : []),
     ASK_ISSUED,
     ...items,
-    `update_draft_invoice { schemaName: "SalesInvoice", name: "${String(
-      doc.name
-    )}", … }: ${n.lines
-      .map(
-        (l) =>
-          `line ${l.line} with ${
-            inGroup.has(l.item) ? 'the new item, ' : ''
-          }tax: null and rate: "${l.fullRate}"`
-      )
-      .join(
-        ', '
-      )}, the full price the customer pays; the rest as it is. A discount given as an amount before tax goes up too: choose it so that the answer's grandTotal is still ${
-      n.total
-    }. When rounding makes it differ, tell the owner. An approval asked for before is then out of date: ask again.`,
-    ...(n.template
+    ...(stopped.length
       ? [
-          `update_recurring_template { name: "${n.template}", … }: the same change, or the next draft has VAT again.`,
+          `Leave line ${stopped
+            .map((l) => l.line)
+            .join(
+              ', '
+            )} of this draft as it is, and don't ask for its approval, until the accountant has answered.`,
+        ]
+      : []),
+    ...(open.length
+      ? [
+          `update_draft_invoice { schemaName: "SalesInvoice", name: "${String(
+            doc.name
+          )}", … }: ${open
+            .map((l) =>
+              inGroup.has(l.item)
+                ? `line ${l.line} with the new item, tax: null and the full price agreed as its rate`
+                : `line ${l.line} with tax: null and rate: "${l.fullRate}"`
+            )
+            .join(
+              ', '
+            )}, the full price the customer pays; the rest as it is. A discount given as an amount before tax goes up too: choose it so that the answer's grandTotal is ${
+            open.some((l) => inGroup.has(l.item))
+              ? 'the total agreed with the customer'
+              : `still ${n.total}`
+          }. When rounding makes it differ, tell the owner. An approval asked for before is then out of date: ask again.`,
+          ...(n.template
+            ? [
+                `update_recurring_template { name: "${n.template}", … }: the same change, or the next draft has VAT again.`,
+              ]
+            : []),
         ]
       : []),
   ];

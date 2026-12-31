@@ -50,6 +50,7 @@ import { s } from './spec';
 import { taxOnRevenueOn } from './taxOnRevenue';
 import {
   CONFIRM_METHOD,
+  LEFT_ON_REVENUE,
   METHOD_FIRST,
   ON_REVENUE_RECURRING,
   ON_REVENUE_SALE,
@@ -222,6 +223,7 @@ export async function assertSaleInCut(
       item: l.item,
       tax: l.tax,
       ...methodParams(pays[i], l.usual),
+      ...(noneBefore ? { paidBefore: before } : {}),
       through: l.through,
       basis: l.basis,
       day: l.day,
@@ -434,6 +436,7 @@ async function assertUnitsLeft(
     const before = await paysVatOn(doc.fyo, through);
     const rest =
       pays === 'onRevenue' ? 'another tax' : l.usual ?? 'another template';
+    const noneBefore = before === 'onRevenue';
     const { uncredited } = left;
     // Goods that left in time aren't sent to 10 % when a credit note is due.
     const enough = uncredited.units > 0 && quantity <= uncredited.after + 1e-6;
@@ -479,8 +482,10 @@ async function assertUnitsLeft(
             )}.`
           : ''
       } ${
-        before === 'onRevenue'
-          ? `This draft has ${quantity} at 8%. ${ON_REVENUE_SALE}`
+        noneBefore
+          ? `This draft has ${quantity} at 8%. ${
+              pays === 'onRevenue' ? ON_REVENUE_SALE : LEFT_ON_REVENUE
+            }`
           : `So this draft can have ${left.units} at 8%, not ${quantity}.${theirs}${credit}${later}`
       } ${kept}`,
       code: VAT_CUT_ENDED,
@@ -488,7 +493,7 @@ async function assertUnitsLeft(
         line: l.line,
         item: l.item,
         tax: l.tax,
-        ...methodParams(pays, l.usual),
+        ...methodParams(noneBefore ? 'onRevenue' : pays, l.usual),
         through,
         units: left.units,
         others: left.others.join(', '),
@@ -519,9 +524,23 @@ export function recurringCutRefusal(err: unknown): AgentToolError | null {
   const change =
     p.paysVat === 'onRevenue'
       ? ON_REVENUE_RECURRING
-      : `${p.paysVat ? `${METHOD_FIRST} Then` : 'Then'} change the body's tax ${
+      : `${
+          p.paysVat
+            ? `${METHOD_FIRST} If it uses the deduction method,`
+            : 'Then'
+        } change the body's tax ${
           p.usual ? `to ${p.usual}, the usual rate, or another template, ` : ''
         }with update_recurring_template`;
+  // No 8 % by hand either, where it paid VAT on revenue by then.
+  const byHand = p.paidBefore
+    ? ''
+    : ` If ${
+        p.paysVat === 'onRevenue'
+          ? 'it paid VAT by deduction until then and '
+          : ''
+      }the Human says this period's goods or service were delivered by ${String(
+        p.through
+      )}, draft it by hand with create_draft_sales_invoice and deliveredOn. The period still stays due: before you change the tax, tell the Human to choose "Entered another way" for it on Home, under Recurring documents that weren’t entered; then it isn't drafted again. If a second draft was made, its billedTwice names the one made by hand: once the Human confirms that both are for the same delivery, discard only the second (discard_draft), and the Human says so on Home.`;
   return new AgentToolError(
     err.code,
     `${lines}: the 8% VAT rate ended on ${String(p.through)} (${String(
@@ -530,13 +549,7 @@ export function recurringCutRefusal(err: unknown): AgentToolError | null {
       p.day
     )}. The period stays due until it is drafted. Draft the periods up to ${String(
       p.through
-    )} first, since a changed template changes them too. ${change} and call draft_due_recurring again. If ${
-      p.paysVat === 'onRevenue'
-        ? 'it paid VAT by deduction until then and '
-        : ''
-    }the Human says this period's goods or service were delivered by ${String(
-      p.through
-    )}, draft it by hand with create_draft_sales_invoice and deliveredOn. The period still stays due: before you change the tax, tell the Human to choose "Entered another way" for it on Home, under Recurring documents that weren’t entered; then it isn't drafted again. If a second draft was made, its billedTwice names the one made by hand: discard the second (discard_draft), and the Human says so on Home.`,
+    )} first, since a changed template changes them too. ${change} and call draft_due_recurring again.${byHand}`,
     err.details
   );
 }
@@ -790,7 +803,7 @@ export async function vatCutNote(doc: Doc): Promise<VatCutNote | null> {
       line: l.line,
       item: l.item,
       tax: l.tax,
-      usual: l.usual,
+      usual: r.side === 'sales' && vat ? null : l.usual,
       day: l.day,
       of: l.of,
       ended: l.ended,

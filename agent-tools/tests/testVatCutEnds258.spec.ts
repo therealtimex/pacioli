@@ -837,7 +837,7 @@ test('a recurring sale stays due; its other periods go on', async (t) => {
   t.match(first.skipped[0].message, /update_recurring_template/, 'way out');
   t.match(
     first.skipped[0].message,
-    /delivered by 2026-12-31, draft it by hand .* "Entered another way" .* discard the second/,
+    /delivered by 2026-12-31, draft it by hand .* "Entered another way" .* discard only the second/,
     'and what to do when the Human says it was delivered in time'
   );
   const view = async () =>

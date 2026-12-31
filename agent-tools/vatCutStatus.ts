@@ -37,7 +37,7 @@ import { listTemplates, loadTemplate, nextDue } from './recurring/recurring';
 import { s } from './spec';
 import type { ReadTool } from './types';
 import { taxOnRevenueOn } from './taxOnRevenue';
-import { METHOD_FIRST } from './vatCutMethod';
+import { GROUP_FIRST, METHOD_FIRST, paysVatOn } from './vatCutMethod';
 
 type Row = Record<string, unknown>;
 
@@ -92,6 +92,8 @@ export interface VatCutStatus {
   ownTemplates: OwnTemplates | null;
   /** It pays VAT as a share of its revenue: 8 % and 10 % aren't its rates. */
   onRevenue: boolean;
+  /** The same on the last day of 8 %: no sale of that time is at 8 % either. */
+  onRevenueThen: boolean;
   /** Nobody has said yet how it pays VAT: that comes before any rate. */
   vatUnknown: boolean;
   /** Issue 462: apart from the lists and counts; null when there is nothing. */
@@ -321,7 +323,11 @@ export async function vatCutStatus(
       (await fyo.db.getAllRaw(ModelNameEnum.Tax, { fields: ['name'] })) as Row[]
     ).map((r) => String(r.name))
   );
-  const { vat } = await taxOnRevenueOn(fyo, today);
+  // While the rate runs, what comes after it goes by the method of then.
+  const { vat } = await taxOnRevenueOn(
+    fyo,
+    now.inForce ? addDays(now.through, 1) : today
+  );
   const onRevenue = vat === true;
   const usualOf = (tax: string) => {
     if (onRevenue) return null;
@@ -419,6 +425,7 @@ export async function vatCutStatus(
         }
       : null,
     onRevenue,
+    onRevenueThen: (await paysVatOn(fyo, now.through)) === 'onRevenue',
     vatUnknown: vat === null,
     notDeclared: await notDeclaredStatus(fyo, today, spans, {
       items: taxed.filter((i) => isNotDeclared(i.tax)),
@@ -478,18 +485,23 @@ function whatToDo(v: VatCutStatus): string {
   const change = v.inForce
     ? `Change an item from the first day after ${v.through} (update_item tax), not before: until then 8% is right.`
     : v.onRevenue
-    ? 'Once they have, take the tax off the items still on 8% and set their full selling price (update_item { tax: null, rate }): the till uses both.'
+    ? `${GROUP_FIRST} Once they have confirmed, and the group has no tax, take the tax off the items you sell that are still on 8% and set their full selling price (update_item { tax: null, rate }): the till uses both.`
     : 'Items still on 8% can be changed now (update_item tax).';
   const periods = `Draft recurring periods up to ${v.through} before changing a recurring document's body, which its undrafted periods take too.`;
   const extended =
     "If the State has extended the rate, the owner records it in Settings; you can't.";
+  const noLine = `A sale made later for goods delivered by ${v.through} has no VAT line either.`;
   const own = v.ownTemplates
     ? ` The company also has a tax template of its own at 8%: ${v.ownTemplates.names.join(
         ', '
       )}. \`ownTemplates\` names the items, item groups and recurring documents on it, not its orders, quotes and drafts. A sale on it isn't refused after the rate ends, so tell the Human about them${
         anyAt8(v)
           ? ', and change them as the others.'
-          : `. ${ask} ${change} A sale made later for goods delivered by ${v.through} needs both deliveredOn and that line's tax as the template at 8%, since the item now gives another rate. ${periods} ${extended}`
+          : `. ${ask} ${change} ${
+              v.onRevenueThen
+                ? noLine
+                : `A sale made later for goods delivered by ${v.through} needs both deliveredOn and that line's tax as the template at 8%, since the item now gives another rate.`
+            } ${periods} ${extended}`
       }`
     : '';
   if (!anyAt8(v))
@@ -502,11 +514,13 @@ function whatToDo(v: VatCutStatus): string {
   const refused = next
     ? `after ${v.through} and before ${next.from}`
     : 'after it';
-  return `${when} Sales dated ${refused} are refused at 8% unless delivered by ${
-    next ? v.through : 'then'
-  }; suppliers' bills are kept as issued. ${ask} ${change} A sale made later for goods delivered by ${
-    v.through
-  } needs both deliveredOn and that line's tax as VAT-8-OUT, since the item now gives another rate. ${periods} An order or a quote needs no change: give lineTaxes when you make its invoice${
+  return `${when} Sales dated ${refused} are refused at 8%${
+    v.onRevenueThen ? '' : ` unless delivered by ${next ? v.through : 'then'}`
+  }; suppliers' bills are kept as issued. ${ask} ${change} ${
+    v.onRevenueThen
+      ? noLine
+      : `A sale made later for goods delivered by ${v.through} needs both deliveredOn and that line's tax as VAT-8-OUT, since the item now gives another rate.`
+  } ${periods} An order or a quote needs no change: give lineTaxes when you make its invoice${
     v.onRevenue
       ? ' (tax: null), and check that its price is the full one agreed: it can still be the price before tax'
       : ''

@@ -559,8 +559,15 @@ test('#321: an item group with a tax: never the item’s own off, a new item', a
     t.deepEqual([i.group, i.fullRate], ['Đồ uống', paid]);
     const steps = d.vatOnDirectSale.steps.join('\n');
     t.notOk(steps.includes('update_item'), 'the item stays as it is');
-    t.ok(steps.includes(`(create_item) at rate "${String(paid)}"`));
+    t.ok(
+      steps.includes(
+        `(create_item), at the full price agreed with the customer, with the same`
+      )
+    );
     t.ok(steps.includes('line 1 with the new item, tax: null'));
+    // Its price can be the full one already: with the tax again it is too much.
+    t.notOk(steps.includes(String(i.fullRate)), 'and no price worked out');
+    t.ok(steps.includes('grandTotal is the total agreed with the customer.'));
     t.ok(
       steps.includes('"Lẻ" has a price for it too: give the new item one'),
       'the old one keeps its tax, so its price stays'
@@ -573,8 +580,32 @@ test('#321: an item group with a tax: never the item’s own off, a new item', a
       'ITEM_TAX_ON_REVENUE_GROUP',
       'the same way out where a line without a tax is refused'
     );
-    t.ok(none?.details?.issues?.[0]?.message.includes(`at rate "${paid!}"`));
+    t.ok(
+      none?.details?.issues?.[0]?.message.includes('at the full price agreed')
+    );
 
+    // Goods: a new item would have none of their stock or cost.
+    for (const goods of [
+      { itemType: 'Product', trackItem: true, expenseAccount: undefined },
+      { itemType: 'Product' },
+    ]) {
+      const name = goods.trackItem ? 'Kho' : 'Hàng lẻ';
+      await cup(c, { ...goods, name, tax: own });
+      await (await c.doc('Item', name)).setAndSync('itemGroup', 'Đồ uống');
+      const g = (
+        await sale(c, {
+          items: [
+            { ...S, item: name, tax: own ?? 'VAT-10-OUT' },
+            { ...S, item: 'Cốc', tax: own ?? 'VAT-10-OUT' },
+          ],
+        })
+      ).vatOnDirectSale.steps.join('\n');
+      t.match(g, /Stop before changing the item or selling it, incl/, name);
+      t.match(g, /Don't sell existing stock under a new item\./);
+      t.match(g, /Leave line 1 of this draft as it is/);
+      t.notOk(/line 1 with/.test(g), 'no change to that line');
+      t.ok(g.includes('line 2 with the new item, tax: null'), 'the service');
+    }
     await cup(c, { name: 'Cốc mới', tax: null, rate: i.fullRate });
     t.equal(await till('Cốc mới'), paid, 'and once followed');
     const fixed = await c.write('update_draft_invoice', {

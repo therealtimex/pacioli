@@ -10,6 +10,7 @@
 import test from 'tape';
 import { pinClock } from 'tests/pinClock';
 import { handleApprovalsRequest } from '../approverHttp';
+import { serializeInvoice } from '../helpers';
 import { handleTillRequest } from '../till/tillHttp';
 import { vatCutNote } from '../vatCut';
 import { CONFIRM_METHOD } from '../vatCutMethod';
@@ -191,6 +192,16 @@ for (const [kind, pays, type, settings] of KINDS)
       text.includes("the body's tax to VAT-10-OUT"),
       pays !== 'onRevenue'
     );
+    t.equal(
+      text.includes("If it uses the deduction method, change the body's tax"),
+      pays === 'unknown',
+      'only on the deduction method'
+    );
+    t.equal(
+      text.includes('draft it by hand with create_draft_sales_invoice'),
+      pays !== 'onRevenue',
+      'no 8% by hand either'
+    );
 
     const offer = await c.write('create_draft_quote', {
       ...{ party: 'KH', date: D, items: [line()] },
@@ -213,6 +224,22 @@ for (const [kind, pays, type, settings] of KINDS)
       t.equal(message.includes(ASK), pays === 'unknown', `${what}: not said`);
       t.equal(/usual (rate is )?10%/.test(message), pays !== 'onRevenue', what);
     }
+    // Before the tax comes off or the price goes up.
+    const groupFirst = (said: string) =>
+      said.indexOf('stop before changing the item or selling it') <
+        said.search(/take the tax off|remove the separate tax/) &&
+      said.includes("Don't sell existing stock under a new item.");
+    if (pays === 'onRevenue') {
+      t.ok(groupFirst(made.vatCutEnded.message), 'an item: its group first');
+      t.ok(groupFirst(text), 'a recurring sale: the same');
+    }
+    if (pays === 'onRevenue') {
+      const d = await c.typed(line(), D, { deliveredOn: LAST });
+      t.equal(d.vatCut.lines[0].usual, null, 'the note names no template');
+      await c.write('discard_draft', {
+        ...{ schemaName: 'SalesInvoice', name: d.name },
+      });
+    }
 
     const status = await c.read('get_vat_cut_status');
     t.deepEqual(
@@ -226,6 +253,12 @@ for (const [kind, pays, type, settings] of KINDS)
     );
     t.equal(status.whatToDo.includes(ASK), pays === 'unknown', 'what to do');
     t.equal(/10% is the usual/.test(status.whatToDo), pays !== 'onRevenue');
+    t.equal(
+      /deliveredOn|unless delivered by/.test(status.whatToDo),
+      pays !== 'onRevenue',
+      'the way to 8% for December'
+    );
+    if (pays === 'onRevenue') t.ok(groupFirst(status.whatToDo), 'the group');
 
     // Recorded by the owner: 8 % goes on, for everybody.
     await c.set({
@@ -297,7 +330,12 @@ test('on revenue: what the refusal says works, at the full price', async (t) => 
     });
     const paid = async (label: string, name: string) => {
       const before = await c.balances('131', '3331', '511');
-      const { vatOnDirectSale, vatCut } = await c.post('SalesInvoice', name);
+      // As every tool's answer has the draft.
+      const { vatOnDirectSale, vatCut } = (await serializeInvoice(
+        c.fyo,
+        await c.doc('SalesInvoice', name)
+      )) as Any;
+      await c.post('SalesInvoice', name);
       const after = await c.balances('131', '3331', '511');
       t.deepEqual(
         ['131', '3331', '511'].map((k) => after[k] - before[k]),
@@ -416,6 +454,52 @@ test('a change to VAT on revenue on 1 January keeps the way to 8%', async (t) =>
     'VAT-8-OUT',
     'its December delivery at 8%'
   );
+  t.end();
+});
+
+test('a change to deduction on 1 January: no 8% for December’s goods', async (t) => {
+  const c = await company(null, method('direct'));
+  await c.set(method('deduction', D));
+  const december = await c.read('get_vat_cut_status');
+  t.deepEqual(
+    [december.onRevenue, december.items[0].usual],
+    [false, 'VAT-10-OUT'],
+    'in December the status goes by the method after the rate'
+  );
+  const so = await c.order(line({ item: GOODS, quantity: 10 }));
+  await c.ship(so, LAST, 3);
+  const second = await c.ship(so, LAST, 3);
+  const { orderItem } = so.progress.lines[0];
+  await c.write('create_recurring_template', {
+    ...{ name: 'Phí tháng', documentType: 'SalesInvoice' },
+    ...{ body: { party: 'KH', items: [line()] }, frequency: 'monthly' },
+    ...{ dayOfMonth: 1, startDate: '2026-12-01' },
+  });
+  await c.write('draft_due_recurring', { asOf: LAST });
+  pinClock(JANUARY);
+  await c.fromOrder(so.name, D, { lines: [{ orderItem, quantity: 5 }] });
+  const r = await refusal(
+    c.write('draft_invoice_from_shipment', { shipment: second, date: D })
+  );
+  t.ok(r.said, 'refused');
+  t.match(r.message, /left while .* paid VAT on revenue, and it uses the ded/);
+  t.notOk(r.message.includes('This business pays VAT on revenue.'));
+  t.equal(r.params?.usual, null, 'and its params name no template');
+  const typed = await refusal(c.typed());
+  t.ok(typed.message.includes(USE), 'a new sale: 10%');
+  t.notOk(/deliveredOn/.test(typed.message));
+  const due = JSON.stringify(await c.write('draft_due_recurring', { asOf: D }));
+  t.ok(due.includes("the body's tax to VAT-10-OUT"));
+  t.notOk(/deliveredOn/.test(due), 'nor by hand');
+  t.end();
+});
+
+test('VAT on revenue from 1 January: December’s status names no 10%', async (t) => {
+  const c = await company(null, method('deduction'));
+  await c.set(method('direct', D));
+  const s = await c.read('get_vat_cut_status');
+  t.deepEqual([s.inForce, s.onRevenue, s.items[0].usual], [true, true, null]);
+  t.match(s.whatToDo, /needs both deliveredOn/, 'December’s goods keep 8%');
   t.end();
 });
 

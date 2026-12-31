@@ -24,23 +24,34 @@ const adviceOnRevenue = (change: string) =>
 /** The same, with how the sale is entered once they have confirmed it. */
 export const ON_REVENUE_SALE = `${adviceOnRevenue(
   'the draft'
-)} Once they have, enter the sale without a separate VAT line (tax: null), at the full price agreed with the customer. An order or a quote can still have the price before tax: check the total with the owner.`;
+)} Once they have, enter the sale without a separate VAT line (tax: null), at the full price agreed with the customer. An order or a quote can still have the price before tax: check the total with the owner, and correct the rate with update_draft_invoice before request_approval if it isn't right.`;
+
+/** Goods that left while it paid VAT on revenue, invoiced by deduction. */
+export const LEFT_ON_REVENUE =
+  'These goods left while the business paid VAT on revenue, and it uses the deduction method now. Change nothing yet: the owner asks their accountant which VAT this sale has.';
 
 export const ON_REVENUE_OFFER = `${adviceOnRevenue(
   'it'
 )} Its sales have no separate VAT line: the price is the full one agreed with the customer.`;
 
+/**
+ * Before an item's tax comes off or its price goes up (finance-architect): a
+ * group's tax stays, and an item of another name has none of the stock.
+ */
+export const GROUP_FIRST =
+  "First check whether the item's group has a tax. If it does, stop before changing the item or selling it, including at the till: the group's tax can be added to the new price, and no tool changes a group. The owner asks their accountant how to keep the correct stock and cost on the sale. Don't sell existing stock under a new item. Check that the sale shows the agreed total with no extra VAT before approving.";
+
 export const ON_REVENUE_ITEM = `${adviceOnRevenue(
   'the item'
-)} Its sales have no separate VAT line: once they have, take the tax off the item and set its full selling price (update_item { tax: null, rate }), as the till uses it too.`;
+)} ${GROUP_FIRST} Its sales have no separate VAT line: once they have confirmed, and the group has no tax, take the tax off the item and set its full selling price (update_item { tax: null, rate }), as the till uses it too. A price list or a pricing rule with a price before tax for it needs the same change.`;
 
 export const ON_REVENUE_RECURRING = `${adviceOnRevenue(
   "the template's body"
-)} Its sales have no separate VAT line: once they have, take the tax off the item and the body's line and give both the full price agreed (update_item, update_recurring_template)`;
+)} ${GROUP_FIRST} Once confirmed, and the group has no tax, remove the separate tax from the item (update_item) and the template line (update_recurring_template). Set the item's full selling price and the full price agreed for that recurring sale separately. Check both totals with the owner before saving`;
 
 /** To the agent, before a template is named. */
 export const METHOD_FIRST =
-  'Nobody has said yet how this business pays VAT: ask the owner first, and have them say it in Settings. If it pays VAT on revenue, do not use VAT-10-OUT or add 10% to the price: ask their accountant whether the reduced percentage applies.';
+  'Nobody has said yet how this business pays VAT: ask the owner first, and have them say it in Settings, from the day it began. If it pays VAT on revenue, do not use VAT-10-OUT or add 10% to the price: ask their accountant whether the reduced percentage applies.';
 
 /** To the owner, before any rate is named (finance-architect, 31 Dec). */
 export const CONFIRM_METHOD: Words = {
