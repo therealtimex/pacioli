@@ -45,6 +45,7 @@ import type { Shares } from 'models/inventory/wrongAmountsShares';
 import { ModelNameEnum } from 'models/types';
 import { filingsOf } from 'models/regionalModels/vn/profitRemittance';
 import type { Money } from 'pesa';
+import { maybeReplaced } from 'models/inventory/replacedGoods';
 import { fillReturnWords } from 'regional/vnHouseholdReturns';
 import type { HouseholdWords } from 'regional/vnHouseholdTax';
 import { amountIn, joinWords } from './lateBills';
@@ -103,6 +104,12 @@ export interface WrongAmountLine {
   entries: { name: string; date: string }[];
   /** Those that may be one: the same amount, and no number of the receipt. */
   possible: { name: string; date: string; text: string }[];
+  /**
+   * Issue 476: the same goods came again after some went back. If they were
+   * replaced on the same bill, there may be nothing to correct: `words` ask
+   * that before the amounts, and nobody corrects anything before the answer.
+   */
+  maybeReplaced?: { receipt: string; returns: string[]; came: string[] }[];
   words: HouseholdWords;
 }
 
@@ -484,6 +491,27 @@ const COST_UNKNOWN: HouseholdWords = {
   vi: 'Chi phí của số hàng này trong {year} cũng chưa kiểm tra được.',
   pl: 'Nie udało się też sprawdzić kosztu tych towarów w okresie {year}.',
 };
+/** Issue 476: the documents don't say it, so the owner is asked. */
+const REPLACED: HouseholdWords = {
+  en: 'You returned goods from {receipt} to the supplier ({returns}). Other receipts from that supplier include the same item ({came}). Did the supplier replace any of the returned goods under the original bill without giving you credit or billing you again for those units?',
+  vi: 'Bạn đã trả hàng thuộc phiếu nhập kho {receipt} cho nhà cung cấp ({returns}). Các phiếu nhập kho khác của nhà cung cấp này cũng có mặt hàng đó ({came}). Nhà cung cấp có giao hàng thay thế cho một phần hoặc toàn bộ số hàng đã trả theo hóa đơn ban đầu mà không ghi giảm tiền hàng hay lập thêm hóa đơn cho số hàng thay thế đó không?',
+  pl: 'Towar z przyjęcia {receipt} zwrócono dostawcy ({returns}). Ten sam towar widnieje też na innych przyjęciach od tego dostawcy ({came}). Czy dostawca wymienił choć część zwróconego towaru w ramach pierwotnej faktury, bez obniżenia należności ani ponownego fakturowania tej części?',
+};
+const IF_REPLACED: HouseholdWords = {
+  en: 'If yes or unsure, there may be nothing to correct. Ask your accountant before changing anything.',
+  vi: 'Nếu có hoặc chưa rõ, có thể không cần điều chỉnh gì. Hãy hỏi kế toán trước khi thay đổi bất cứ điều gì.',
+  pl: 'Jeśli tak lub jeśli nie masz pewności, korekta może być zbędna. Przed wprowadzeniem zmian zapytaj księgowego.',
+};
+const IF_REPLACED_ENTRIES: HouseholdWords = {
+  en: 'If yes or unsure, ask your accountant to check the entries named here before changing anything. A correction may have been unnecessary.',
+  vi: 'Nếu có hoặc chưa rõ, hãy nhờ kế toán kiểm tra các bút toán nêu ở đây trước khi thay đổi bất cứ điều gì. Có thể đã có bút toán điều chỉnh không cần thiết.',
+  pl: 'Jeśli tak lub jeśli nie masz pewności, przed wprowadzeniem zmian poproś księgowego o sprawdzenie wymienionych tu zapisów. Korekta mogła być zbędna.',
+};
+const IF_NOT_REPLACED: HouseholdWords = {
+  en: 'If none were replacements, check whether the supplier credited the return. If so, check the debit note against the original bill and ask your accountant about any missing credit. Check Month end again before acting on the amounts below.',
+  vi: 'Nếu không có hàng thay thế, hãy kiểm tra xem nhà cung cấp đã ghi giảm tiền hàng trả lại chưa. Nếu có, hãy đối chiếu chứng từ trả lại hàng mua với hóa đơn ban đầu và hỏi kế toán về khoản ghi giảm còn thiếu. Kiểm tra lại mục Cuối tháng trước khi dùng các số tiền bên dưới.',
+  pl: 'Jeśli nie było wymiany, sprawdź, czy dostawca obniżył należność za zwrócony towar. Jeśli tak, porównaj notę debetową z pierwotną fakturą i zapytaj księgowego o ewentualną brakującą kwotę. Sprawdź ponownie zestawienie na koniec miesiąca, zanim wykorzystasz poniższe kwoty.',
+};
 const ASK: HouseholdWords = {
   en: 'Ask your accountant. If they have corrected it within this period already, nothing is left to do.',
   vi: 'Hãy hỏi kế toán. Nếu kế toán đã sửa ngay trong kỳ này rồi thì không cần làm gì thêm.',
@@ -855,6 +883,43 @@ const isForMore = (e: Entry, found: WrongAmounts[], shares: Shares) =>
       f.open.length > 0 &&
       [...f.receipts, ...f.documents].some((d) => e.documents.includes(d))
   );
+
+/**
+ * Issue 476: puts the question before the words of each line with amounts or
+ * entries. The amounts stay, for when none of the goods were replaced and the
+ * supplier's credit for them has been checked.
+ */
+async function askIfReplaced(
+  fyo: Fyo,
+  lines: WrongAmountLine[],
+  toDate: string
+): Promise<void> {
+  const its = lines.filter((l) => l.state !== 'cantTell' || l.open.length);
+  const found = await maybeReplaced(
+    fyo,
+    its.flatMap((l) => l.receipts),
+    toDate
+  );
+  for (const line of its) {
+    const mine = found.filter((x) => line.receipts.includes(x.receipt));
+    if (!mine.length) continue;
+    line.maybeReplaced = mine;
+    line.words = joinWords([
+      ...mine.map((x) =>
+        fillReturnWords(REPLACED, {
+          receipt: x.receipt,
+          returns: x.returns.join(', '),
+          came: x.came.join(', '),
+        })
+      ),
+      line.entries.length + line.possible.length
+        ? IF_REPLACED_ENTRIES
+        : IF_REPLACED,
+      IF_NOT_REPLACED,
+      line.words,
+    ]);
+  }
+}
 
 /** What is wrong in the financial year of `toDate`, up to that day, or null. */
 export async function wrongAmountList(
@@ -1606,6 +1671,7 @@ export async function wrongAmountList(
       }),
     });
   if (!lines.length) return null;
+  await askIfReplaced(fyo, lines, toDate);
 
   const toCheck = lines.filter(
     (x) => x.state !== 'corrected' && x.state !== 'correctsEarlier'
