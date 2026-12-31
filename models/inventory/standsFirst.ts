@@ -19,6 +19,12 @@ export class StandsFirstError extends ValidationError {
   }
 }
 
+/**
+ * It ends without steps: `first` is what stands in the way, for who works out
+ * a list (cancelOrder.ts), and is not to be named as what to cancel.
+ */
+export class NoStepsError extends StandsFirstError {}
+
 /** Issue 485: it says itself what to do; with no steps, `first` is empty. */
 export class SwapsSinceError extends StandsFirstError {
   constructor(

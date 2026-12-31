@@ -8,12 +8,13 @@
  */
 import type { Doc } from 'fyo/model/doc';
 import { setPeriodLock } from 'models/closing/periodLock';
-import { SwapsSinceError } from 'models/inventory/standsFirst';
+import { CORRECTION_LINK } from 'models/inventory/receiptDiscountCorrection';
+import { NoStepsError, SwapsSinceError } from 'models/inventory/standsFirst';
 import { cancelOrder } from 'models/inventory/cancelOrder';
 import test from 'tape';
 import { withReturnReason } from 'tests/helpers';
 import { invokeAgentTool } from '../invoke';
-import { wholeOrder } from '../creditCheck';
+import { namedSteps, wholeOrder } from '../creditCheck';
 import { cancelChecked } from '../tools/invoices';
 import { closeAll } from './vatCompany287';
 import { day, goods, METHODS } from './vatGoods287';
@@ -164,7 +165,7 @@ async function shop(method: Any, kind: Any, lines: number[][], steps: Step[]) {
   await apart();
   for (const s of steps) await enter(s);
   return {
-    ...{ fyo, enter, cancel, docs, fresh },
+    ...{ fyo, enter, cancel, docs, fresh, acc: g.acc },
     /** What the agent gets when it asks for the cancel: words, and by letter. */
     asked: async (id: string): Promise<{ words: string; first: string }> => {
       const { schemaName, name } = docs[id];
@@ -810,6 +811,94 @@ test('485: the order that was worked out is said', async (t) => {
     t.equal(got.message, own.message, `${other.length}: and in its words`);
   }
   for (const id of ['C', 'B', 'N']) t.equal(await s.cancel(id), '', id);
+  await closeAll();
+  t.end();
+});
+
+test('484: nor an order that is quoted from another refusal', async (t) => {
+  for (const how of ['settles', 'corrects']) {
+    const s = await shop(FIFO, 'household', LINES, [
+      out('use', 'U', 1, 2),
+      { ...BILL, d: 2 },
+    ]);
+    const { fyo, acc } = s;
+    const bill = String(s.docs.I.name);
+    const entry = fyo.doc.getNewDoc('JournalEntry', {
+      ...{ entryType: 'Journal Entry', date: day('2026-11-03') },
+    }) as Any;
+    const amount = (await s.fresh('I')).get('outstandingAmount') as Any;
+    const of =
+      how === 'settles'
+        ? { referenceType: 'PurchaseInvoice', referenceName: bill }
+        : {};
+    const party = s.docs.I.get('party');
+    await entry.append('accounts', {
+      ...{ account: acc('331'), party, debit: amount, credit: fyo.pesa(0) },
+      ...of,
+    });
+    await entry.append('accounts', {
+      ...{ account: acc('1111'), debit: fyo.pesa(0), credit: amount },
+    });
+    await entry.sync();
+    await entry.submit();
+    // One that corrects the bill's discount is known by this link alone.
+    if (how === 'corrects')
+      await fyo.db.update('JournalEntry', {
+        ...{ name: entry.name, [CORRECTION_LINK]: bill },
+      });
+    const own = await s.cancel('I');
+    t.match(own, /[Cc]ancel that entry first/, `${how}: the bill says so`);
+    const { words, first } = await s.asked('U');
+    if (how === 'settles') {
+      // That one is said as a payment is, and can be followed.
+      t.match(words, /is paid: cancel JV-\d+ first/, how);
+      t.notOk(words.includes('found no steps'), words);
+      await entry.cancel();
+      t.equal(await s.cancel('I'), '', 'then the bill');
+      t.equal(await s.cancel('U'), '', 'then the issue');
+      await closeAll();
+      continue;
+    }
+    t.match(words, /Pacioli found no steps .* Ask your accountant/, how);
+    t.notOk(/cancel [^.]* first|first cancel/i.test(words), words);
+    t.equal(first, '', `${how}: nor as data`);
+    await closeAll();
+  }
+  t.end();
+});
+
+test('484: no order in a refusal that has no steps', async (t) => {
+  const steps = [
+    BILL,
+    out('use', 'U', 2, 3),
+    note('N', 2, 4, 50000),
+    out('use', 'V', 2, 1),
+    back('B', 2, 2, 50000),
+    out('sale', 'S', 2, 3),
+  ];
+  const lines = [
+    [4, 50000],
+    [6, 95000],
+  ];
+  const s = await shop(FIFO, 'household', lines, steps);
+  const before = await s.books();
+  const { words, first } = await s.asked('U');
+  t.match(words, /Pacioli found no steps .* Ask your accountant/);
+  t.notOk(/first cancel/i.test(words), words);
+  t.equal(first, '', 'nor as data');
+  const error = await (await s.fresh('U')).cancel().then(
+    () => null,
+    (e: Any) => e
+  );
+  t.ok(error instanceof NoStepsError, 'not cancelled');
+  t.deepEqual(namedSteps(error), { first: [], isAll: true }, 'none to name');
+  // Who works out a list still needs to know what stands in the way.
+  t.equal(
+    (error as NoStepsError).first.map((d) => d.name).join(' '),
+    String(s.docs.N.name),
+    'the error keeps it'
+  );
+  t.deepEqual(await s.books(), before, 'nothing changed');
   await closeAll();
   t.end();
 });

@@ -32,7 +32,8 @@ import {
   wentBackBefore,
 } from './receiptDiscount';
 import { unitsGone } from './receiptUnits';
-import { SwapsSinceError } from './standsFirst';
+import { LaterGoodsError } from './noteSwaps';
+import { StandsFirstError, SwapsSinceError } from './standsFirst';
 import { MovementTypeEnum } from './types';
 import { LaterDocument, list, rowsAmong, StockDocument } from './stockWorth';
 import { sourceOf, ValuedEntry, valuedEntries } from './valuation';
@@ -417,10 +418,27 @@ async function whyItStands(
     if (e instanceof SwapsSinceError) return { why: e.message, told: true };
     return (
       (await afterItsReturns(fyo, invoice, without, lockDate)) ?? {
-        why: e.message,
+        why: withoutOrder(name, e),
       }
     );
   }
+}
+
+/**
+ * That `name` stays, without its own refusal's words: they can say what to
+ * cancel first, and with that alone the other document still couldn't go.
+ */
+function withoutOrder(name: string, e: ValidationError): string {
+  const first =
+    e instanceof StandsFirstError
+      ? e.first
+      : e instanceof LaterGoodsError
+      ? e.cancelFirst
+      : [];
+  const by = first.length
+    ? `, because of ${first.map((d) => d.name).join(', ')}`
+    : '';
+  return `${name} can't be cancelled as the books are now${by}.`;
 }
 
 /**

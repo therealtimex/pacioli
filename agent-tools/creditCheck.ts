@@ -16,6 +16,7 @@ import { LaterGoodsError } from 'models/inventory/noteSwaps';
 import { inOneRead } from 'models/inventory/readOnce';
 import { undoWords } from 'models/inventory/returnsSince';
 import {
+  NoStepsError,
   StandsFirstError,
   SwapsSinceError,
 } from 'models/inventory/standsFirst';
@@ -68,7 +69,9 @@ export interface NamedSteps {
   isAll: boolean;
 }
 export const namedSteps = (error: unknown): NamedSteps | null =>
-  error instanceof StandsFirstError
+  error instanceof NoStepsError
+    ? { first: [], isAll: true }
+    : error instanceof StandsFirstError
     ? { first: error.first, isAll: error instanceof SwapsSinceError }
     : null;
 

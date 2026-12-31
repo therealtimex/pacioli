@@ -63,7 +63,7 @@ import { postedOn } from './noteSwaps';
 import { isNothing, isShort, quantityText, SHORT } from './quantities';
 import type { DocumentRef } from './standsFirst';
 import { creditFirst } from './creditFirst';
-import { StandsFirstError } from './standsFirst';
+import { NoStepsError, StandsFirstError } from './standsFirst';
 import { swapsThatStay } from './swapStays';
 import {
   addLine,
@@ -1023,17 +1023,25 @@ const puts = (bills: VatReader[]) =>
  * Issue 287: `bills` read `doc`, and can't be cancelled as they are. `warning`
  * goes before what they say to cancel first, such as a payment.
  */
-const billStandsError = (doc: Doc, bills: VatReader[], warning: string[]) =>
-  new StandsFirstError(
-    [
-      standWords(String(doc.name), bills),
-      ...warning,
-      ...new Set(bills.map((b) => b.stays!)),
-      'Nothing was cancelled.',
-      ...(bills.every((b) => b.told) ? [] : [NO_STEPS]),
-    ].join(' '),
+const billStandsError = (doc: Doc, bills: VatReader[], warning: string[]) => {
+  const isTold = bills.every((b) => b.told);
+  // Without steps for all of them, those of one are none either.
+  const why = (b: VatReader) =>
+    b.told && !isTold
+      ? `${b.referenceName} can't be cancelled as the books are now.`
+      : b.stays!;
+  const words = [
+    standWords(String(doc.name), bills),
+    ...warning,
+    ...new Set(bills.map(why)),
+    'Nothing was cancelled.',
+    ...(isTold ? [] : [NO_STEPS]),
+  ].join(' ');
+  return new (isTold ? StandsFirstError : NoStepsError)(
+    words,
     bills.map(refOf)
   );
+};
 
 /** Why bills are among the steps, in words. */
 const billsWords = (bills: VatReader[]) =>
