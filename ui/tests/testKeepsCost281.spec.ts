@@ -52,9 +52,9 @@ test('issue 281: which document keeps its cost, why, and what not to do', async 
         'If Purchase receipt PREC-1003 is cancelled, these keep a cost that counted it:',
         'Shipment SHPM-1002: ',
         'It stays because it was invoiced (SINV-1004).',
-        'later sales even it out',
+        'What is sold or used later can carry the difference in its cost, but that doesn’t correct earlier periods.',
         'If no goods are left, that amount stays on the stock account',
-        'Don’t correct it with a journal entry',
+        'A journal entry alone can’t change the cost',
         'ask your accountant whether to take the stock out',
       ],
     ],
@@ -64,7 +64,7 @@ test('issue 281: which document keeps its cost, why, and what not to do', async 
         'Nếu hủy Phiếu nhập kho mua hàng PREC-1003',
         'Giữ nguyên vì đã lập hóa đơn (SINV-1004).',
         'Nếu không còn hàng tồn, số tiền đó nằm lại',
-        'Đừng sửa bằng bút toán',
+        'Bút toán trên sổ cái không tự làm thay đổi giá trị',
       ],
     ],
     [
@@ -73,7 +73,7 @@ test('issue 281: which document keeps its cost, why, and what not to do', async 
         'PREC-1003 te dokumenty zachowają koszt',
         'Pozostaje, bo wystawiono do niego fakturę (SINV-1004).',
         'Jeśli towaru już nie ma, ta kwota pozostaje',
-        'Nie poprawiaj tego zapisem księgowym',
+        'Sam zapis w księdze głównej nie zmieni wyceny',
       ],
     ],
   ] as [typeof session.lang, string[]][]) {
@@ -160,7 +160,7 @@ test('goods that went out: how much each is off, and the sums', async (t) => {
     off: { used: '10.00' },
   });
   t.ok(/10\.00 too high\./.test(high), high);
-  t.ok(high.includes('What is sold or used later evens it out.'), high);
+  t.ok(high.includes('What is sold or used later can carry'), high);
   t.notOk(high.includes('If no goods are left'), 'the cancel brings some back');
   const mixed = await said([low, {}]);
   t.ok(mixed.includes('If no goods are left'), 'a receipt’s cancel: as before');
@@ -177,7 +177,10 @@ test('goods that went out: how much each is off, and the sums', async (t) => {
   const both = await said([low], 'en', {
     off: { sold: '-120.00', used: '10.00' },
   });
-  t.ok(both.includes('If a cost is wrong, the stock left'), both);
+  t.ok(
+    both.includes('Check the remaining stock value against the combined cost'),
+    both
+  );
   t.notOk(both.includes('The stock left is too'), 'no amount of the stock');
 
   for (const [row, words] of [
@@ -188,7 +191,7 @@ test('goods that went out: how much each is off, and the sums', async (t) => {
   ] as const) {
     const one = await said([row]);
     t.ok(one.includes(words), one);
-    t.ok(one.includes('If a cost is wrong'), 'no sum: as before');
+    t.ok(one.includes('Check the remaining stock value'), 'no sum: as before');
   }
 });
 

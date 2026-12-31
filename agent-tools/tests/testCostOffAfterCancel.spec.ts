@@ -102,7 +102,7 @@ test('a goods return cancelled after a sale: how much too low, or too high', asy
   );
   t.ok(
     low.note.includes(
-      'After the cancel, the cost of goods sold is about 250,000 đồng too low for now, and the profit as much too high. The stock left is too high by the same amount. Later sales even it out.'
+      "After the cancel, the cost of goods sold is about 250,000 đồng too low for now, and the profit as much too high. The stock left is too high by the same amount. Later sales can move the difference into the cost of goods sold, but they don't correct earlier periods."
     ),
     low.note
   );
@@ -161,7 +161,7 @@ test('sales and goods used: never one sum', async (t) => {
   t.deepEqual(sums, [50000, 50000]);
   t.ok(
     note.includes(
-      'The cost of the goods used is about 50,000 đồng too high for now. If that cost is wrong, the stock left'
+      'The cost of the goods used is about 50,000 đồng too high for now. Check the remaining stock value against the combined cost'
     ),
     note
   );

@@ -145,8 +145,12 @@ async function costsOff(
   };
 }
 
-const EVENS_OUT =
-  'If that cost is wrong, the stock left is wrong by the same amount the other way, and later sales even it out.';
+/** No promise that it is right again. */
+const LATER_SOLD =
+  "Later sales can move the difference into the cost of goods sold, but they don't correct earlier periods.";
+const LATER_USED =
+  "What is sold or used later can carry the difference in its cost, but that doesn't correct earlier periods.";
+const EVENS_OUT = `Check the remaining stock value against the combined cost of goods sold and used. The differences can offset each other. ${LATER_USED}`;
 
 /** `off` in words, in place of `EVENS_OUT` where it says as much. */
 function offWords(fyo: Fyo, off: CostsOff | undefined): string[] {
@@ -173,8 +177,8 @@ function offWords(fyo: Fyo, off: CostsOff | undefined): string[] {
       : []),
     one
       ? `The stock left is too ${way(one, true)} by the same amount. ${
-          sold ? 'Later sales even' : 'What is sold or used later evens'
-        } it out.`
+          sold ? LATER_SOLD : LATER_USED
+        }`
       : EVENS_OUT,
     ...earlier.flatMap(({ year, sold, used }) =>
       [
@@ -271,7 +275,7 @@ export async function saidKeepsCost(
       : [
           'If no goods are left, that amount stays on the stock account until more come in: ask the accountant about it before the year end.',
         ]),
-    "Don't correct it with a journal entry: the stock account would no longer match the stock.",
+    "A journal entry alone can't change the cost that Pacioli carries in stock.",
     'If goods will be left at the year end, ask the accountant whether to take the stock out and bring it back at its right prices.',
     done ? 'Tell the Human.' : 'Tell the Human before they decide.',
   ].join(' ');

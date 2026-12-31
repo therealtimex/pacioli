@@ -126,9 +126,9 @@ export const OFF_AFTER_CANCEL_LINE: Record<
     pl: '{item}: wartość zapasu na dzień {date} może być błędna, a z nią koszt towarów sprzedanych lub zużytych. Anulowano po wydaniu takich towarów: {documents}. Sam jest wytworzony z towarów, których koszt może być błędny po anulowaniu, więc Pacioli nie może podać kwoty.',
   },
   same: {
-    en: "{item}: the value of the stock on {date} can be wrong, and with it the cost of the goods sold or used. Cancelled in the same moment as such goods went out: {documents}. Pacioli can't tell which came first, so it gives no amount.",
-    vi: '{item}: giá trị hàng tồn ngày {date} có thể sai, và giá vốn của hàng đã bán hoặc đã dùng cũng vậy. Chứng từ đã bị hủy đúng vào lúc hàng loại này được xuất kho: {documents}. Pacioli không xác định được việc nào diễn ra trước, nên không nêu số tiền.',
-    pl: '{item}: wartość zapasu na dzień {date} może być błędna, a z nią koszt towarów sprzedanych lub zużytych. Anulowano w tej samej chwili, w której wydano takie towary: {documents}. Pacioli nie może ustalić, co było pierwsze, więc nie podaje kwoty.',
+    en: "{item}: the value of the stock on {date} can be wrong, and with it the cost of the goods sold or used. The cancellation of {documents} and an issue of this item have the same recorded time. Pacioli can't tell which came first, so it gives no amount.",
+    vi: '{item}: Giá trị hàng tồn kho ngày {date} có thể sai. Giá vốn hàng bán hoặc giá trị hàng đã xuất dùng cũng có thể sai. Thời điểm ghi nhận việc hủy {documents} trùng với thời điểm ghi nhận một lần xuất kho mặt hàng này. Pacioli không xác định được việc nào diễn ra trước, nên không nêu số tiền.',
+    pl: '{item}: Wartość zapasów na dzień {date} może być błędna, podobnie jak koszt towarów sprzedanych lub zużytych. Anulowanie dokumentów {documents} i wydanie tego towaru mają ten sam zapisany czas. Pacioli nie może ustalić, co było pierwsze, więc nie podaje kwoty.',
   },
 };
 /** More than three names: the rest are counted. */
@@ -140,13 +140,13 @@ export const AND_MORE: Words = {
 /** `known`: an amount is there, so stock can be brought back at its price. */
 export const OFF_AFTER_CANCEL: Record<'known' | 'unknown', Words> = {
   known: {
-    en: "The cancel is one cause, there can be others. Ask your accountant before you close the year whether to take the stock out and bring it back at its right prices.\nDon't correct it with a journal entry: the stock account would no longer match the stock.",
-    vi: 'Việc hủy là một nguyên nhân, có thể còn nguyên nhân khác. Trước khi khóa sổ năm, hãy hỏi kế toán có nên xuất số hàng tồn ra rồi nhập lại theo đúng giá không.\nĐừng sửa bằng một bút toán: tài khoản hàng tồn kho sẽ không còn khớp với hàng trong kho.',
-    pl: 'Anulowanie to jedna przyczyna, mogą być też inne. Przed zamknięciem roku zapytaj księgowego, czy wydać zapas i przyjąć go z powrotem po właściwych cenach.\nNie poprawiaj tego zapisem księgowym: konto zapasów przestałoby się zgadzać z zapasami.',
+    en: "The cancel is one cause, there can be others. Ask your accountant before you close the year whether to take the stock out and bring it back at its right prices.\nA journal entry alone can't change the cost that Pacioli carries in stock.",
+    vi: 'Việc hủy là một nguyên nhân, có thể còn nguyên nhân khác. Trước khi khóa sổ năm, hãy hỏi kế toán có nên xuất số hàng tồn ra rồi nhập lại theo đúng giá không.\nBút toán trên sổ cái không tự làm thay đổi giá trị hàng tồn kho trên sổ kho của Pacioli.',
+    pl: 'Anulowanie to jedna przyczyna, mogą być też inne. Przed zamknięciem roku zapytaj księgowego, czy wydać zapas i przyjąć go z powrotem po właściwych cenach.\nSam zapis w księdze głównej nie zmieni wyceny zapasów w ewidencji magazynowej Pacioli.',
   },
   unknown: {
-    en: "Show this to your accountant before you close the year.\nDon't correct it with a journal entry: the stock account would no longer match the stock.",
-    vi: 'Hãy cho kế toán xem trước khi khóa sổ năm.\nĐừng sửa bằng một bút toán: tài khoản hàng tồn kho sẽ không còn khớp với hàng trong kho.',
-    pl: 'Pokaż to księgowemu przed zamknięciem roku.\nNie poprawiaj tego zapisem księgowym: konto zapasów przestałoby się zgadzać z zapasami.',
+    en: "Show this to your accountant before you close the year.\nA journal entry alone can't change the cost that Pacioli carries in stock.",
+    vi: 'Hãy cho kế toán xem trước khi khóa sổ năm.\nBút toán trên sổ cái không tự làm thay đổi giá trị hàng tồn kho trên sổ kho của Pacioli.',
+    pl: 'Pokaż to księgowemu przed zamknięciem roku.\nSam zapis w księdze głównej nie zmieni wyceny zapasów w ewidencji magazynowej Pacioli.',
   },
 };

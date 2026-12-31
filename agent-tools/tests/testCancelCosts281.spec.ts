@@ -113,7 +113,7 @@ for (const method of ['FIFO', 'MovingAverage']) {
       trackItem: true,
       rate: '20.00',
     });
-  const NO_ENTRY = "Don't correct it with a journal entry";
+  const NO_ENTRY = "A journal entry alone can't change the cost";
 
   test(`${method}: setup`, async (t) => {
     process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;

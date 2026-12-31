@@ -10022,7 +10022,7 @@ export default language({
     'close.waiting.never':
       'Up to {units} of {item} may never have come: the supplier billed more than came in. If the rest still comes in, the amount is named here then.',
     'close.waiting.neverCame':
-      'Did none of a note’s goods ever come, and is no amount named beside it? Then nothing is wrong, and nothing goes back: don’t enter a goods return. You can leave this notice as it is.',
+      'Did none of a note’s goods ever come, were they never entered into your stock, and is no amount named beside it? Then there is nothing to send back: don’t enter a goods return. Check the bill and the debit note separately. You can leave this notice as it is.',
     'close.waiting.someCame':
       'Did only some of them never come, and have the others gone back? Don’t enter the return for all of them. Ask your agent to replace the debit note with two: one for the goods that never came, and one for those that went back. Only the second one gets a goods return. If the debit note is in a closed month or on a tax return you have filed, ask your accountant first.',
     'close.waiting.goods':
@@ -11810,7 +11810,7 @@ export default language({
     'stock.tie.kept':
       'Costs to check',
     'stock.tie.keptHelp':
-      'These counted goods whose document was cancelled later. It can be on purpose. Later sales of the item even the difference out, so don’t correct it with a journal entry. If no goods are left, that amount stays on the stock account until more come in. Ask your accountant about it before the year end. The list can miss some: with average cost, or after a customer’s return was cancelled.',
+      'These counted goods whose document was cancelled later. It can be on purpose. Later sales can move the difference into the cost of goods sold, but they don’t correct earlier periods. A journal entry alone can’t change the cost that Pacioli carries in stock. If no goods are left, that amount stays on the stock account until more come in. Ask your accountant about it before the year end. The list can miss some: with average cost, or after a customer’s return was cancelled.',
     'stock.tie.keptRow':
       '{doc}, {date}: {item}, cost {cost}. Cancelled: {cancelled}.',
     'stock.tie.accounts': 'Stock in hand accounts',
@@ -12365,9 +12365,9 @@ export default language({
     'keepsCost.stock.high':
       'The stock left is too low by the same amount.',
     'keepsCost.later.sold':
-      'Later sales even it out.',
+      'Later sales can move the difference into the cost of goods sold, but they don’t correct earlier periods.',
     'keepsCost.later.used':
-      'What is sold or used later evens it out.',
+      'What is sold or used later can carry the difference in its cost, but that doesn’t correct earlier periods.',
     'keepsCost.earlier.sold':
       'Of the cost of goods sold, about {sum} is in {year}, which is over: later sales don’t put that year right.',
     'keepsCost.earlier.used':
@@ -12381,11 +12381,11 @@ export default language({
     'keepsCost.more':
       'There are {total} in all; {count} aren’t listed here.',
     'keepsCost.evensOut':
-      'If a cost is wrong, the stock left is wrong by the same amount the other way, and later sales even it out.',
+      'Check the remaining stock value against the combined cost of goods sold and used. The differences can offset each other. What is sold or used later can carry the difference in its cost, but that doesn’t correct earlier periods.',
     'keepsCost.noneLeft':
       'If no goods are left, that amount stays on the stock account until more come in. Ask your accountant about it before the year end.',
     'keepsCost.noJournal':
-      'Don’t correct it with a journal entry: the stock account would no longer match the stock.',
+      'A journal entry alone can’t change the cost that Pacioli carries in stock.',
     'keepsCost.yearEnd':
       'If goods will be left at the year end, ask your accountant whether to take the stock out and bring it back at its right prices.',
     'paidInAdvance.bill':

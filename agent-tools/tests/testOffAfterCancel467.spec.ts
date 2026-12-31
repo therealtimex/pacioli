@@ -386,7 +386,7 @@ test('467: goods that went out in the moment of the cancel', async (t) => {
     t.ok(said.includes(c.back.name!), `${lang}: named`);
     t.notOk(/250|\{/.test(said), `${lang}: with no amount`);
   }
-  t.match(lines[0].en, /in the same moment as such goods went out/);
+  t.match(lines[0].en, / have the same recorded time\. Pacioli can't tell/);
   t.notOk(/right prices/.test(words.en), 'and no advice that needs one');
 
   // Another one that was cancelled after them: then the amount is known.
