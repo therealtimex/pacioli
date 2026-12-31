@@ -477,7 +477,83 @@ test('recorded as filed: what was filed stands', async (t) => {
     const ask = (r.row.ask ?? []).join(' ');
     t.ok(ask.includes(doc), 'the difference names the bill as a reason');
     t.match(ask, /Your accountant may have treated .* differently/);
+    t.match(ask, /check how that document was treated/);
     t.notOk(/nothing recorded here says why/.test(ask));
+  });
+  await closeAll();
+  t.end();
+});
+
+test('two bills can be the reason, up to their VAT', async (t) => {
+  for (const [filed, isReason] of [
+    [3, true],
+    [3.5, false],
+  ] as const) {
+    await at<void>(NOW, async () => {
+      const c = await make('tt133', {
+        ...method('direct', '2026-07-01'),
+        ...by(3),
+      });
+      await c.set(method('deduction', '2026-10-01'));
+      await sale(c, '2026-12-20', 30);
+      const docs = [
+        await goods(c, '2026-09-28', '2026-12-05'),
+        await goods(c, '2026-09-29', '2026-12-06'),
+      ];
+      const did = await file(
+        c as Any,
+        '2026-Q4',
+        { '40': filed, '43': 0 },
+        { filedOn: '2027-01-10' }
+      );
+      t.equal(did.status, 200, String(did.payload?.error ?? ''));
+      const ask = ((await read(c, '2026-Q4')).row.ask ?? []).join(' ');
+      t.equal(
+        docs.every((d) => ask.includes(d)) &&
+          ask.includes('check how the listed documents were treated'),
+        isReason,
+        `${filed} million filed`
+      );
+      t.equal(/nothing recorded here says why/.test(ask), !isReason);
+    });
+    await closeAll();
+  }
+  t.end();
+});
+
+test('a day that the books don’t know', async (t) => {
+  await at<void>(NOW, async () => {
+    const bought = await make(
+      'tt133',
+      { ...method('direct', '2026-07-01'), ...by(1) },
+      false
+    );
+    await bought.set(method('deduction', '2026-12-01'));
+    const bill = await posted(bought, '2026-12-05', 10, 'VAT-10-IN', true);
+    await posted(bought, '2026-12-20', 20, 'VAT-10-OUT');
+    const r = await read(bought, '2026-12');
+    t.equal(r.row.amount, '1000000.00');
+    t.ok(
+      r.words.includes(
+        `${bill} · VAT 1,000,000 đồng. The invoice date is shortly after the switch to the deduction method on 1 Dec 2026. The books don’t show when the goods arrived or the services were completed. Check the delivery or service records.`
+      ),
+      r.words
+    );
+    const sold = await make(
+      'tt133',
+      { ...method('direct', '2027-01-01'), ...by(1) },
+      false
+    );
+    await posted(sold, '2026-12-10', 5, 'VAT-10-OUT');
+    const late = await posted(sold, '2027-01-04', 2, 'VAT-10-OUT');
+    const s = await read(sold, '2026-12');
+    t.equal(s.row.amount, '500000.00');
+    t.ok(
+      s.words.includes(
+        `${late}: 200,000 đồng of VAT, invoiced soon after the change to the direct method`
+      ),
+      s.words
+    );
   });
   await closeAll();
   t.end();

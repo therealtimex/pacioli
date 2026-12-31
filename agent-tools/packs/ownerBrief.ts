@@ -1245,7 +1245,7 @@ function reviewWords(d: Record<string, unknown>): Words {
   };
   return w(
     `${name.en}: check the VAT return before filing or paying. It flags items${which.en}: see “What we don’t know”`,
-    `${name.vi}: hãy kiểm tra tờ khai trước khi nộp. Tờ khai nêu những khoản cần xem lại${which.vi}: xem “Những điều chưa biết”`
+    `${name.vi}: hãy kiểm tra tờ khai thuế GTGT trước khi nộp tờ khai hoặc nộp thuế. Tờ khai nêu những khoản cần xem lại${which.vi}: xem “Những điều chưa biết”`
   );
 }
 
@@ -1280,7 +1280,7 @@ function taxWords(v: string, d: Record<string, unknown>): Words {
             weekday: true,
           })}`
         : ', chưa có hạn'
-    }${by('vi')}${d.toReview ? '. Hãy kiểm tra trước khi nộp' : ''}`
+    }${by('vi')}${d.toReview ? '. Hãy kiểm tra trước khi nộp thuế' : ''}`
   );
 }
 

@@ -758,17 +758,6 @@ const W: Record<string, Words> = {
     vi: 'Như vậy số thuế đã khai nhiều hơn {rest} so với Pacioli, và không có ghi nhận nào ở đây giải thích. Nếu nhập nhầm số thì cần sửa lại bản ghi.',
     pl: 'Złożono więc o {rest} więcej VAT, niż pokazuje Pacioli, i nic tu zapisanego nie mówi dlaczego. Jeśli wpisano błędną kwotę, zapis trzeba poprawić.',
   },
-  // Issues 450, 336: the page names its VAT, and the filed return fits that.
-  lessTreated: {
-    en: 'So {rest} less VAT was filed than Pacioli shows. Your accountant may have treated {documents} differently. Compare the figures recorded here with the return you filed and check how that document was treated. Correct the record only if it differs from the filed return.',
-    vi: 'Như vậy số thuế đã khai ít hơn {rest} so với Pacioli. Có thể kế toán đã xử lý {documents} theo cách khác. Hãy đối chiếu số liệu ghi nhận ở đây với tờ khai đã nộp và xem chứng từ đó đã được xử lý thế nào. Chỉ sửa bản ghi nếu nó khác với tờ khai đã nộp.',
-    pl: 'Złożono więc o {rest} mniej VAT, niż pokazuje Pacioli. Księgowy mógł inaczej potraktować {documents}. Porównaj zapisane tu kwoty ze złożoną deklaracją i sprawdź, jak potraktowano ten dokument. Popraw zapis tylko wtedy, gdy różni się od złożonej deklaracji.',
-  },
-  moreTreated: {
-    en: 'So {rest} more VAT was filed than Pacioli shows. Your accountant may have treated {documents} differently. Compare the figures recorded here with the return you filed and check how that document was treated. Correct the record only if it differs from the filed return.',
-    vi: 'Như vậy số thuế đã khai nhiều hơn {rest} so với Pacioli. Có thể kế toán đã xử lý {documents} theo cách khác. Hãy đối chiếu số liệu ghi nhận ở đây với tờ khai đã nộp và xem chứng từ đó đã được xử lý thế nào. Chỉ sửa bản ghi nếu nó khác với tờ khai đã nộp.',
-    pl: 'Złożono więc o {rest} więcej VAT, niż pokazuje Pacioli. Księgowy mógł inaczej potraktować {documents}. Porównaj zapisane tu kwoty ze złożoną deklaracją i sprawdź, jak potraktowano ten dokument. Popraw zapis tylko wtedy, gdy różni się od złożonej deklaracji.',
-  },
   inCredit: {
     en: 'For {amount} of this, no tax is missing and none was paid too much: it is in the credit only. The return for {later} took [22] from the books, not from this return’s [43]. So don’t put it into [37] or [38]. This return still has another credit than the books: ask your accountant whether to correct it.',
     vi: 'Trong đó, {amount} không làm thiếu hay thừa tiền thuế, vì chỉ nằm ở số thuế còn được khấu trừ. Tờ khai kỳ {later} lấy chỉ tiêu [22] theo sổ sách, không theo chỉ tiêu [43] của tờ khai này. Vì vậy đừng ghi số này vào chỉ tiêu [37] hay [38]. Số thuế còn được khấu trừ trên tờ khai này vẫn khác sổ sách: hãy hỏi kế toán xem có cần khai bổ sung không.',
@@ -2325,6 +2314,31 @@ export type Treated = Record<
   { documents: string[]; vat: Units }
 >;
 
+/** A reason to check, and no finding: the difference stays open. */
+const treatedWords = (isLess: boolean, isMany: boolean): Words => ({
+  en: `So {rest} ${
+    isLess ? 'less' : 'more'
+  } VAT was filed than Pacioli shows. Your accountant may have treated {documents} differently. Compare the figures recorded here with the return you filed and check ${
+    isMany
+      ? 'how the listed documents were treated'
+      : 'how that document was treated'
+  }. Correct the record only if it differs from the filed return.`,
+  vi: `Như vậy số thuế đã khai ${
+    isLess ? 'ít' : 'nhiều'
+  } hơn {rest} so với Pacioli. Có thể kế toán đã xử lý {documents} theo cách khác. Hãy đối chiếu số liệu ghi nhận ở đây với tờ khai đã nộp và xem ${
+    isMany
+      ? 'cách xử lý các chứng từ được nêu'
+      : 'chứng từ đó đã được xử lý thế nào'
+  }. Chỉ sửa bản ghi nếu nó khác với tờ khai đã nộp.`,
+  pl: `Złożono więc o {rest} ${
+    isLess ? 'mniej' : 'więcej'
+  } VAT, niż pokazuje Pacioli. Księgowy mógł inaczej potraktować {documents}. Porównaj zapisane tu kwoty ze złożoną deklaracją i sprawdź, ${
+    isMany
+      ? 'jak uwzględniono wskazane dokumenty'
+      : 'jak potraktowano ten dokument'
+  }. Popraw zapis tylko wtedy, gdy różni się od złożonej deklaracji.`,
+});
+
 /** From what the return's page names. */
 export function treatedOf(
   sales: SalesAcrossPeriods | null,
@@ -2403,7 +2417,7 @@ function differenceSaid(
     const more = documents.length - 5;
     return [
       said(
-        rest < ZERO ? W.lessTreated : W.moreTreated,
+        treatedWords(rest < ZERO, documents.length > 1),
         {
           documents:
             documents.slice(0, 5).join(', ') + (more > 0 ? ` (+${more})` : ''),

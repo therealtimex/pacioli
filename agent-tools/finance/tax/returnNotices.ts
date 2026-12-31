@@ -137,9 +137,9 @@ function boughtLines(x: BoughtBeforeDeduction | undefined): Line[] {
         const vat = of(maybe, l);
         const day = dayIn(since, l);
         return {
-          en: `${names}: ${vat} of VAT, dated soon after the change to the deduction method on ${day}, and the books don’t say when the goods or services came. Look at the delivery papers.`,
-          vi: `${names}: ${vat} thuế GTGT, lập ngay sau ngày chuyển sang phương pháp khấu trừ ${day}, và sổ sách không cho biết hàng hóa, dịch vụ về ngày nào. Hãy xem chứng từ giao hàng.`,
-          pl: `${names}: ${vat} VAT, z datą wkrótce po przejściu na metodę odliczeń ${day}, a księgi nie mówią, kiedy przyszły towary lub usługi. Sprawdź dokumenty dostawy.`,
+          en: `${names} · VAT ${vat}. The invoice date is shortly after the switch to the deduction method on ${day}. The books don’t show when the goods arrived or the services were completed. Check the delivery or service records.`,
+          vi: `${names} · Thuế GTGT ${vat}. Hóa đơn được lập không lâu sau khi chuyển sang phương pháp khấu trừ vào ngày ${day}. Sổ sách không cho biết ngày nhận hàng hoặc ngày hoàn thành dịch vụ. Hãy kiểm tra chứng từ giao nhận hàng hoặc biên bản nghiệm thu dịch vụ.`,
+          pl: `${names} · VAT ${vat}. Data faktury przypada krótko po przejściu na metodę odliczeń (${day}). Z ksiąg nie wynika, kiedy otrzymano towary lub wykonano usługi. Sprawdź dokumenty dostawy lub wykonania usługi.`,
         }[l];
       }),
     });
