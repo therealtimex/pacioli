@@ -594,7 +594,7 @@ for (const [what, dong, isOnBoth, inSeptember, offered, periods] of [
       const way = vat > 0 ? 'against' : 'favour';
       const part = { of, period: '2026-08', way, vat: String(Math.abs(vat)) };
       const figures: Record<string, number> = {
-        ...(vat ? { [line]: Math.abs(vat) / M } : {}),
+        ...(vat ? { [line]: Math.abs(vat) / M } : { '37': 0 }),
         ...{ '40': Math.max(vat, 0) / M, '43': Math.max(-vat, 0) / M },
       };
       return { figures, answers: vat ? { [line]: [part] } : {} };
