@@ -96,8 +96,8 @@ function factOf(lines: Line[], isBill: boolean): Words {
 /** The customer has paid and gone, and the agent can't change such a sale. */
 const AT_TILL: Words = {
   en: 'Pacioli cannot add tax to this paid till sale at closing. Declining won’t change the sale. If tax was due on it, ask your accountant what to do. Check the tax on the next sale.',
-  vi: 'Khi chốt ca, Pacioli không thể thêm thuế vào đơn đã thanh toán tại quầy này. Từ chối duyệt không làm thay đổi đơn hàng. Nếu lần bán này phải tính thuế, hãy hỏi kế toán cần làm gì. Hãy kiểm tra thuế ở lần bán tiếp theo.',
-  pl: 'Przy zamknięciu kasy Pacioli nie może doliczyć podatku do tej opłaconej sprzedaży. Odmowa zatwierdzenia jej nie zmieni. Jeśli od tej sprzedaży należał się podatek, zapytaj księgowego, co zrobić. Sprawdź podatek przy następnej sprzedaży.',
+  vi: 'Khi đóng ca, Pacioli không thể thêm thuế vào đơn đã thanh toán tại quầy này. Từ chối duyệt không làm thay đổi đơn hàng. Nếu lần bán này phải tính thuế, hãy hỏi kế toán cần làm gì. Hãy kiểm tra thuế ở lần bán tiếp theo.',
+  pl: 'Przy zamknięciu zmiany Pacioli nie może doliczyć podatku do tej opłaconej sprzedaży. Odmowa zatwierdzenia jej nie zmieni. Jeśli od tej sprzedaży należał się podatek, zapytaj księgowego, co zrobić. Sprawdź podatek przy następnej sprzedaży.',
 };
 
 function questionOf(doc: Doc, many: boolean, isApproved: boolean): Words {

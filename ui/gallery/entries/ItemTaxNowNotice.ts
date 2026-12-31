@@ -47,7 +47,7 @@ const BILL: ItemTaxNow = {
   },
   question: {
     en: 'Look at the supplier’s invoice. Does it show tax on these lines? Then don’t approve this: ask your agent to enter it as the invoice shows it. If it shows none, it is right as it is.',
-    vi: 'Hãy xem hóa đơn của nhà cung cấp. Những dòng này trên hóa đơn có thuế không? Nếu có, đừng duyệt: hãy bảo agent của bạn nhập đúng như trên hóa đơn. Nếu không có, giữ nguyên là đúng.',
+    vi: 'Hãy xem hóa đơn của nhà cung cấp. Những dòng này trên hóa đơn có thuế không? Nếu vậy, đừng duyệt: hãy bảo agent của bạn nhập đúng như trên hóa đơn. Nếu không có, giữ nguyên là đúng.',
     pl: 'Sprawdź fakturę dostawcy. Czy jest na niej podatek w tych wierszach? Wtedy nie zatwierdzaj: poproś agenta, żeby wpisał go tak, jak na fakturze. Jeśli go nie ma, tak jest poprawnie.',
   },
 };
@@ -55,8 +55,8 @@ const TILL: ItemTaxNow = {
   ...lines('Service', 'VAT-10-OUT', 1),
   question: {
     en: 'Pacioli cannot add tax to this paid till sale at closing. Declining won’t change the sale. If tax was due on it, ask your accountant what to do. Check the tax on the next sale.',
-    vi: 'Khi chốt ca, Pacioli không thể thêm thuế vào đơn đã thanh toán tại quầy này. Từ chối duyệt không làm thay đổi đơn hàng. Nếu lần bán này phải tính thuế, hãy hỏi kế toán cần làm gì. Hãy kiểm tra thuế ở lần bán tiếp theo.',
-    pl: 'Przy zamknięciu kasy Pacioli nie może doliczyć podatku do tej opłaconej sprzedaży. Odmowa zatwierdzenia jej nie zmieni. Jeśli od tej sprzedaży należał się podatek, zapytaj księgowego, co zrobić. Sprawdź podatek przy następnej sprzedaży.',
+    vi: 'Khi đóng ca, Pacioli không thể thêm thuế vào đơn đã thanh toán tại quầy này. Từ chối duyệt không làm thay đổi đơn hàng. Nếu lần bán này phải tính thuế, hãy hỏi kế toán cần làm gì. Hãy kiểm tra thuế ở lần bán tiếp theo.',
+    pl: 'Przy zamknięciu zmiany Pacioli nie może doliczyć podatku do tej opłaconej sprzedaży. Odmowa zatwierdzenia jej nie zmieni. Jeśli od tej sprzedaży należał się podatek, zapytaj księgowego, co zrobić. Sprawdź podatek przy następnej sprzedaży.',
   },
 };
 const shown = (notes: ItemTaxNow[], lang?: 'vi' | 'pl') => (): VNodeChild =>
