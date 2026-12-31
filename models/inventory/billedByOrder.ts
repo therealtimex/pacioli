@@ -24,7 +24,10 @@ export interface OrderPapers<T extends Named> {
   backs: T[];
   /** By bill and item: units here that no bill is for, on that day. */
   over: (bill: string, item: string) => number;
-  /** Whether the bill has as many of the item as came, on that day. */
+  /**
+   * Whether the bill has as many of the item as came, on that day: in all, or
+   * on the receipts that some went back of, as new ones can have come for those.
+   */
   isForAll: (bill: string, item: string) => boolean;
 }
 
@@ -173,7 +176,13 @@ export async function papersByOrder<T extends Named>(
   const isForAll = (bill: string, item: string) => {
     const sum = sumOf(item);
     const from = receipts.filter((r) => r.backReference === bill && isDue(r));
-    return q(sum(came.lines, from)) === q(sum(billed, [{ name: bill }]));
+    const isBack = new Set(
+      backs.filter(isDue).map((b) => str(b.returnAgainst))
+    );
+    const units = q(sum(billed, [{ name: bill }]));
+    return [from, from.filter((r) => isBack.has(r.name))].some(
+      (its) => q(sum(came.lines, its)) === units
+    );
   };
   const over = (bill: string, item: string) => {
     const sum = sumOf(item);

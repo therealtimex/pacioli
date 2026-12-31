@@ -135,6 +135,18 @@ test('issue 486: Month end, by its day, and new goods in their place', async (t)
   await o.receive('2026-09-20');
   t.deepEqual(await o.asked('2026-09-30'), [], 'new ones came from the order');
   await closeAll();
+
+  const one = await start();
+  const first = await one.receive('2026-08-05');
+  const name = await one.sendBack(first, '2026-08-08');
+  await one.bill('2026-08-10');
+  await one.receive('2026-08-12', 1);
+  t.deepEqual(
+    await one.asked(),
+    [{ name, receipt: first, owed: 110000, units: [1] }],
+    'one of two came: the other is on the bill for all'
+  );
+  await closeAll();
   t.end();
 });
 
@@ -142,8 +154,8 @@ test('issue 486: Month end says nothing where the order leaves a doubt', async (
   const two = await start();
   const first = await two.receive('2026-08-05');
   await two.sendBack(first, '2026-08-08');
-  await two.bill('2026-08-10', 2);
-  await two.bill('2026-08-12', 2);
+  await two.bill('2026-08-10', 3);
+  await two.bill('2026-08-12', 1);
   t.deepEqual(await two.asked(), [], 'two bills have the same line');
   await closeAll();
 
@@ -235,6 +247,23 @@ test('issue 486: the bill from the order, new goods, and goods sent back later',
     (await two.draftBill('2026-08-10', 4)).goodsBack,
     'a second bill, for the second receipt'
   );
+  await closeAll();
+
+  const rest = await start();
+  await rest.sendBack(await rest.receive('2026-08-05'), '2026-08-06');
+  await rest.bill('2026-08-07', 2);
+  t.ok(
+    (await rest.draftBill('2026-08-10')).goodsBack?.words.en.startsWith('2 of'),
+    'the kept ones have their bill: this one is for those that went back'
+  );
+  await closeAll();
+
+  const more = await start('tt133', 'FIFO', 10);
+  await more.sendBack(await more.receive('2026-08-05', 4), '2026-08-06');
+  const ten = await more.bill('2026-08-10');
+  t.ok((await more.noteOn(ten))?.words?.en.startsWith('2 of'), '10 billed');
+  await more.note(ten, '2026-08-11');
+  t.equal(await more.noteOn(ten), null, 'credited; the other 6 are to come');
   await closeAll();
 
   const last = await start();
