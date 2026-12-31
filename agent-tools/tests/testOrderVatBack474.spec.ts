@@ -434,6 +434,72 @@ test('two items on the bill, and only one lacks something', async (t) => {
   t.end();
 });
 
+for (const { name, ordered, bills, back, owed } of [
+  {
+    name: 'two bills for one item: what waits is counted once',
+    ...{ ordered: [4, 4], back: [1, 1], owed: [110000] },
+    bills: [
+      [2, 4],
+      [2, 0],
+    ],
+  },
+  {
+    name: 'goods that no bill was for went back: they wait for none',
+    ...{ ordered: [5, 3], back: [2, 1], owed: [] },
+    bills: [[3, 3]],
+  },
+])
+  test(name, async (t) => {
+    // All came on one goods receipt. One of the second item came again, by the
+    // order: its VAT of 5,000 is left, and nothing of the first item is.
+    const h = await company('household', 'MovingAverage');
+    const items = [await h.item(), await h.item()];
+    const { name: order } = await h.write('create_draft_purchase_order', {
+      ...{ party: 'NCC', date: '2026-08-01' },
+      items: items.map((item, i) => ({
+        ...{ item, quantity: ordered[i], rate: ['100000', '50000'][i] },
+        tax: VAT,
+      })),
+    });
+    await h.write('confirm_order', { order });
+    const { lines } = (await h.read('get_order', { order })).order;
+    /** These units of the two items, posted. */
+    const post = async (doc: Any, units: number[], sign = 1) => {
+      for (let i = doc.items.length - 1; i >= 0; i--) {
+        const its = units[items.indexOf(doc.items[i].item)];
+        if (its) await doc.items[i].set('quantity', sign * its);
+        else await doc.remove('items', i);
+      }
+      await doc.sync();
+      await (await h.fyo.doc.getDoc(doc.schemaName, doc.name)).submit();
+    };
+    const receive = async (units: number[], date: string) => {
+      const { draft } = await h.write('draft_receipt_from_order', {
+        ...{ order, date, location: h.location },
+        lines: units.flatMap((quantity, i) =>
+          quantity ? [{ orderItem: lines[i].orderItem, quantity }] : []
+        ),
+      });
+      await (await h.fyo.doc.getDoc(PR, draft.name)).submit();
+      return draft.name;
+    };
+    const first = await receive(ordered, '2026-08-02');
+    for (const units of bills) {
+      const { name: bill } = await h.write('draft_invoice_from_receipt', {
+        ...{ receipt: first, date: '2026-08-03' },
+      });
+      await post(await h.fyo.doc.getDoc(PI, bill), units);
+    }
+    const gone = await (await h.fyo.doc.getDoc(PR, first)).getReturnDoc();
+    await gone.set('date', day('2026-08-05'));
+    await post(gone, back, -1);
+    await receive([0, 1], '2026-08-06');
+    const { words: _, open: _open, ...its } = await h.seen();
+    t.deepEqual(its, { vat: [-5000], owed, price: [] });
+    await closeAll();
+    t.end();
+  });
+
 test('all goods went back from the receipt that the bill was made from', async (t) => {
   const h = await company('household', 'MovingAverage');
   const x = await h.ordered();
