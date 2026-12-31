@@ -16,12 +16,7 @@ import type { Doc } from 'fyo/model/doc';
 import { ModelNameEnum } from 'models/types';
 import { getCurrencyMinorUnit } from 'utils/currency';
 import type { QueryFilter } from 'utils/db/types';
-import {
-  ZERO,
-  formatUnits,
-  parseUnits,
-  roundHalfAwayFromZero,
-} from './decimal';
+import { SCALE, ZERO, formatUnits, parseUnits } from './decimal';
 import type { Units } from './decimal';
 import { fieldError } from './errors';
 import { areParts, restOf } from './imports/vatInvoices';
@@ -273,6 +268,8 @@ export async function againstPaper(
     together > whole ? 'more' : 'less'
   );
   const spare = rounds > least ? rounds : least;
+  // Shown rounded down: never as much as what is refused.
+  const unit = 10n ** BigInt(SCALE - decimals);
   const names = parts.map((p) => p.name).join(', ');
   if (together > whole + spare)
     throw fieldError(
@@ -281,9 +278,11 @@ export async function againstPaper(
         together
       )} ${currency} with VAT, more than the ${formatUnits(
         whole
-      )} on the invoice, and rounding on these bills can make only ${formatUnits(
-        roundHalfAwayFromZero(spare, decimals)
-      )} of that. Compare the goods, the prices and the discount with the supplier's invoice, and never change its total to get past this. Goods that aren't on it get no bill with its number. Does this bill have more units than the invoice has left, or is the invoice's discount not on it yet? Then give update_draft_invoice the right units and the discount together with the series, the number, partOfInvoice and partOfInvoiceTotal, in one call. A bill that isn't saved yet: draft it first without the series and the number. Are the goods, units, prices, VAT rates and discount all as on the invoice, and only so little differs? Then change nothing to make it fit: tell the Human both totals and ask how the accountant wants this bill entered. ${kept}`,
+      )} on the invoice. That is ${formatUnits(
+        together - whole
+      )} more, and rounding on these bills can make only ${formatUnits(
+        spare - (spare % unit)
+      )} of it. Compare the goods, the prices and the discount with the supplier's invoice, and never change its total to get past this. Goods that aren't on it get no bill with its number. Does this bill have more units than the invoice has left, or is the invoice's discount not on it yet? Then give update_draft_invoice the right units and the discount together with the series, the number, partOfInvoice and partOfInvoiceTotal, in one call. A bill that isn't saved yet: draft it first without the series and the number. Are the goods, units, prices, VAT rates and discount all as on the invoice, and the totals still differ? Then change nothing to make it fit: tell the Human both totals and ask how the accountant wants this bill entered. ${kept}`,
       'BUSINESS_RULE_VIOLATION'
     );
   if (whole <= together + spare) return {};

@@ -105,6 +105,11 @@ test('issue 425: a small part that is not on the invoice', async (t) => {
   t.equal(small.at, 13, 'one more of 110 đồng: refused');
   t.match(small.refused, /rounding on these bills can make only \d/);
   t.match(small.refused, /tell the Human both totals/, 'what to do then');
+  // 9 × 0.5 and 1 for the invoice: 5.5. Shown rounded down, below the 6.
+  const near = await enter(times(9, 1, '10005'), '99048');
+  t.equal(near.at, 9, '6 more where rounding makes 5.5: refused');
+  t.match(near.refused, /That is 6\.00 more, and .* only 5\.00 of it\./);
+  t.match(near.refused, /all as on the invoice, and the totals still differ\?/);
   const usd = await enter([...times(12, 1, '12.35'), [1, '0.50']], '163.02', {
     usd: true,
   });
