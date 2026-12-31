@@ -1351,7 +1351,23 @@ const ratesAbove = computed(
               :content="contentOf(approval.snapshot)"
               :currency="companyCurrency"
             />
-            <!-- Issue 281: later documents this cancel leaves at their cost. -->
+            <!-- Issue 440: what can stay on the cost of goods sold;
+                 of other sales only, it has a title, and folds. -->
+            <RestStaysNotice
+              v-if="approval.restStays"
+              :rests="approval.restStays"
+              :folds="!!approval.restStays.title"
+            />
+            <!-- The same beside the cancel of a stock issue or production. -->
+            <RestStaysNotice
+              v-if="approval.usedStays"
+              :rests="approval.usedStays"
+              :title="t('usedStays.title')"
+              folds
+              data-test="used-stays"
+            />
+            <!-- Issue 281: later documents this cancel leaves at their cost;
+                 after a warning of the two above (issue 440). -->
             <KeepsCostNote
               v-if="approval.keepsCost"
               :rows="approval.keepsCost"
@@ -1361,25 +1377,13 @@ const ratesAbove = computed(
               :name="approval.name"
               :currency="companyCurrency"
               :cancelled-at="approval.keepsCostAt"
+              :folds="!!(approval.restStays || approval.usedStays)"
             />
             <!-- Issue 221: why a purchase invoice posts to stock and 632. -->
             <ReceiptDiscountNote
               v-if="approval.receiptDiscount"
               :discount="approval.receiptDiscount"
               :currency="companyCurrency"
-            />
-            <!-- Issue 440: what can stay on the cost of goods sold. -->
-            <RestStaysNotice
-              v-if="approval.restStays"
-              :rests="approval.restStays"
-            />
-            <!-- The same beside the cancel of a stock issue or production. -->
-            <RestStaysNotice
-              v-if="approval.usedStays"
-              :rests="approval.usedStays"
-              :title="t('usedStays.title')"
-              folds
-              data-test="used-stays"
             />
             <!-- An invoice of a closed order, or its cancel. -->
             <RestStaysNotice

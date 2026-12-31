@@ -95,6 +95,8 @@ export interface AverageRestView {
 export interface RestStaysView {
   lines: Record<'en' | 'vi' | 'pl', string>[];
   words: Record<'en' | 'vi' | 'pl', string>;
+  /** Where the page's own title doesn't fit the lines. */
+  title?: Record<'en' | 'vi' | 'pl', string>;
 }
 
 /**

@@ -3,13 +3,16 @@
  * on the cost of the goods sold before it (averageRest.ts). When those goods
  * come back, or their sale is cancelled, it stays there. How much of it does
  * isn't certain, so this gives only the most that can: the return's own entry.
+ * With several prices on one receipt, swapStays.ts has what cancelled sales
+ * leave, also first in, first out.
  */
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
-import { getCurrencyMinorUnit } from 'utils/currency';
 import { SHORT } from './quantities';
 import { isAverageRest } from './stockOrder';
+import { isSeenIn, isMidway } from './swapStays';
+import type { SwapsFound } from './swapStays';
 import { pendingEntries, valuedEntries } from './valuation';
 import type { ValuedEntry } from './valuation';
 
@@ -21,7 +24,11 @@ export interface RestStays {
   item: string;
   documents: string[];
   most: Money;
-  way: 'high' | 'low' | 'either';
+  /**
+   * `unknown`: too high or too low, by an amount that isn't known. `others`:
+   * so can other sales or uses of it be, on their accounts.
+   */
+  way: 'high' | 'low' | 'either' | 'unknown' | 'others';
 }
 
 /** One of a batch's drafts is after all that is posted. */
@@ -36,7 +43,11 @@ const isUpTo = (e: ValuedEntry, rest: ValuedEntry) =>
  */
 export async function restsThatStay(
   fyo: Fyo,
-  { sale, toDate = '9999' }: { sale?: string; toDate?: string } = {}
+  {
+    sale,
+    toDate = '9999',
+    swaps,
+  }: { sale?: string; toDate?: string; swaps?: SwapsFound } = {}
 ): Promise<RestStays[]> {
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
     fields: ['item', 'lots'],
@@ -48,8 +59,14 @@ export async function restsThatStay(
       .filter((r) => isAverageRest(r.lots))
       .map((r) => r.item)
   );
+  const cost = fyo.singles.InventorySettings?.costOfGoodsSold;
+  const prices = (swaps?.stays ?? []).filter((s) => s.isSale);
+  for (const { item } of prices) items.add(item);
+  const others: RestStays[] = (swaps?.others ?? []).flatMap((o) =>
+    o.isSale ? { ...o, most: fyo.pesa(0), way: 'others' as const } : []
+  );
   const out: RestStays[] = [];
-  if (!items.size) return out;
+  if (!items.size) return others;
   const entries = (await valuedEntries(fyo, undefined, [...items])).filter(
     (e) => e.date <= toDate
   );
@@ -64,11 +81,7 @@ export async function restsThatStay(
         fields: ['parent', 'item', 'location'],
         filters: { item: ['in', [...items]] },
       })) as { parent: string; item: string; location: string }[]);
-  const cost = fyo.singles.InventorySettings?.costOfGoodsSold;
-  /** More than what rounding leaves: 1 dong, or 1 cent. */
-  const currency = String(fyo.singles.SystemSettings?.currency ?? '');
-  const unit = 10 ** -(getCurrencyMinorUnit(currency)?.decimals ?? 2);
-  const isSeen = (value: Money) => value.abs().gt(unit);
+  const isSeen = isSeenIn(fyo);
   for (const item of items) {
     const its = entries.filter((e) => e.item === item);
     const isMoved = its.some((e) => e.referenceType === StockMovement);
@@ -113,7 +126,9 @@ export async function restsThatStay(
       let last = -1;
       for (const [k, e] of its.entries()) {
         held.set(`${e.location}\n${e.batch}`, e);
-        if (k < back.at || !isHere(e.location, back.location)) continue;
+        const isThere = (place: string) => isHere(place, back.location);
+        if (k < back.at || !isThere(e.location)) continue;
+        if (isMidway(its, k, isThere)) continue;
         const here = [...held.values()].filter((h) =>
           isHere(h.location, back.location)
         );
@@ -151,9 +166,21 @@ export async function restsThatStay(
       if (rest.value.isNegative()) high = high.sub(rest.value);
       else low = low.add(rest.value);
     }
+    for (const s of prices.filter((p) => p.item === item)) {
+      for (const name of s.documents) documents.add(name);
+      high = high.add(s.high);
+      low = low.add(s.low);
+    }
     const most = high.gt(low) ? high : low;
-    const way = low.isZero() ? 'high' : high.isZero() ? 'low' : 'either';
+    const isUnknown = prices.some((p) => p.item === item && p.isUnknown);
+    const way = isUnknown
+      ? 'unknown'
+      : low.isZero()
+      ? 'high'
+      : high.isZero()
+      ? 'low'
+      : 'either';
     if (isSeen(most)) out.push({ item, documents: [...documents], most, way });
   }
-  return out;
+  return [...out, ...others];
 }

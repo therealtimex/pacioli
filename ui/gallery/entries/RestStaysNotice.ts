@@ -1,7 +1,10 @@
 import { h } from 'vue';
 import {
+  MADE_STAYS,
+  MADE_STAYS_TITLE,
   OFF_AFTER_CANCEL,
   OFF_AFTER_CANCEL_LINE,
+  OTHERS_TITLE,
   REST_STAYS,
   USED_STAYS,
   USED_STAYS_LINE,
@@ -9,6 +12,7 @@ import {
   WORTH_OUTSIDE,
   WORTH_OUTSIDE_LINE,
   WRONG_WAY_LINE,
+  madeStaysLine,
   wrongWayWords,
 } from '../../../agent-tools/restStaysWords';
 import {
@@ -57,6 +61,43 @@ const showOutside = () =>
     title: t('worthOutside.title'),
     'data-test': 'worth-outside',
   });
+/** Issue 480: a production was cancelled, a goods return has a value on it. */
+const showMade = (end: keyof typeof MADE_STAYS, items = ['Bàn gỗ mẫu']) => {
+  const of = (s: string, item: string, i = 0) =>
+    s
+      .replace('{movement}', 'SMOV-1001')
+      .replace('{documents}', i ? 'PREC-1004, PREC-1005' : 'PREC-1004')
+      .split('{return}')
+      .join('PREC-1004')
+      .split('{finished}')
+      .join(item)
+      .split('{material}')
+      .join('Gỗ tấm mẫu')
+      .replace('{amount}', '600.000 đồng');
+  const words = MADE_STAYS[end];
+  return h(RestStaysNotice, {
+    rests: {
+      lines: items.map((item, i) => {
+        const { en, vi, pl } = madeStaysLine(
+          i ? 'transfer' : 'production',
+          i ? 'low' : 'high'
+        );
+        return {
+          en: of(en, item, i),
+          vi: of(vi, item, i),
+          pl: of(pl, item, i),
+        };
+      }),
+      words: {
+        en: of(words.en, ''),
+        vi: of(words.vi, ''),
+        pl: of(words.pl, ''),
+      },
+      title: MADE_STAYS_TITLE.production,
+    },
+    'data-test': 'made-stays',
+  });
+};
 const showWrongWay = (way: keyof typeof WRONG_WAY_LINE) => {
   const of = (s: string) =>
     s
@@ -73,18 +114,30 @@ const showWrongWay = (way: keyof typeof WRONG_WAY_LINE) => {
     'data-test': 'returns-wrong-way',
   });
 };
-const showUsed = (when: keyof typeof USED_STAYS) => {
+const showUsed = (
+  when: 'asked' | 'cancelled',
+  ways: (keyof typeof USED_STAYS_LINE)[] = [
+    when === 'asked' ? 'high' : 'several',
+  ]
+) => {
   const of = (s: string) =>
     s
       .replace('{item}', 'Trà mẫu')
       .replace('{account}', '6422 - Chi phí quản lý doanh nghiệp')
       .replace('{amount}', '50.000 đồng')
-      .replace('{documents}', 'PREC-1003');
-  const { en, vi, pl } = USED_STAYS_LINE[when === 'asked' ? 'high' : 'several'];
+      .replace('{documents}', 'PREC-1003, PINV-1002');
+  const shown = ways.every((w) => w === 'others')
+    ? 'others'
+    : ways.includes('unknown')
+    ? 'unknown'
+    : 'amounts';
   return h(RestStaysNotice, {
     rests: {
-      lines: [{ en: of(en), vi: of(vi), pl: of(pl) }],
-      words: USED_STAYS[when],
+      lines: ways.map((w) => {
+        const { en, vi, pl } = USED_STAYS_LINE[w];
+        return { en: of(en), vi: of(vi), pl: of(pl) };
+      }),
+      words: USED_STAYS[shown][when],
     },
     title: t('usedStays.title'),
     folds: true,
@@ -177,7 +230,7 @@ const show = (items: string[]) =>
   h(RestStaysNotice, {
     rests: {
       lines: items.map((x, i) => line(x, WAYS[i % 3])),
-      words: REST_STAYS,
+      words: REST_STAYS.amounts,
     },
   });
 const WAYS = ['low', 'high', 'either'] as const;
@@ -189,7 +242,7 @@ export default defineEntry({
   group: 'Document',
   source: 'RestStaysNotice.vue',
   about:
-    'Issue 440, at average cost. Goods went back to the supplier, and goods sold before that come back too. Beside the customer’s return, beside the cancel of a sale, and at Month end until the goods are sold again. Issues 443, 451, 467, 258 and 462 use it at Month end, each with a title of its own. It gives the most that it can be, and stops nothing.',
+    'Issue 440. Goods went back to the supplier, and goods sold before that come back too. Beside the customer’s return, beside the cancel of a sale, and at Month end until the goods are sold again. Issues 443, 451, 467, 480, 258 and 462 use it at Month end, each with a title of its own. It gives an amount where one is known, and stops nothing.',
   states: [
     {
       id: 'default',
@@ -253,6 +306,63 @@ export default defineEntry({
         as({ ...SIGNED_IN.owner, lang: 'pl' }, () => showUsed('cancelled')),
     },
     {
+      id: 'used-unknown',
+      kind: 'other',
+      label: 'First in, first out, another use stands: no amount',
+      render: () => showUsed('asked', ['unknown', 'others']),
+    },
+    {
+      id: 'used-others-vi',
+      kind: 'other',
+      label: 'Only other sales or uses can be off, in Vietnamese',
+      render: () =>
+        as({ ...SIGNED_IN.vnOwner, lang: 'vi' }, () =>
+          showUsed('cancelled', ['others'])
+        ),
+    },
+    {
+      id: 'sale-others',
+      kind: 'other',
+      label: 'The cancel of a sale: only other sales or uses can be off',
+      render: () =>
+        h(RestStaysNotice, {
+          rests: {
+            lines: [line('Trà mẫu', 'others')],
+            words: REST_STAYS.others.asked,
+            title: OTHERS_TITLE,
+          },
+          folds: true,
+        }),
+    },
+    {
+      id: 'sale-others-cancelled',
+      kind: 'other',
+      label: 'The same at Month end, after the cancel',
+      render: () =>
+        h(RestStaysNotice, {
+          rests: {
+            lines: [line('Trà mẫu', 'others')],
+            words: REST_STAYS.others.cancelled,
+            title: OTHERS_TITLE,
+          },
+          folds: true,
+        }),
+    },
+    {
+      id: 'sale-unknown-pl',
+      kind: 'other',
+      label: 'A sale without an amount, in Polish',
+      render: () =>
+        as({ ...SIGNED_IN.owner, lang: 'pl' }, () =>
+          h(RestStaysNotice, {
+            rests: {
+              lines: [line('Trà mẫu', 'unknown'), line('Trà mẫu', 'others')],
+              words: REST_STAYS.unknown,
+            },
+          })
+        ),
+    },
+    {
       id: 'used-outside',
       kind: 'other',
       label: 'With the notice about the stock value, the same item',
@@ -261,6 +371,34 @@ export default defineEntry({
           showUsed('cancelled'),
           showOutside(),
         ]),
+    },
+    {
+      id: 'made',
+      kind: 'other',
+      label: 'Issue 480, at Month end: a cancelled production, with steps',
+      render: () => showMade('route'),
+    },
+    {
+      id: 'made-vi',
+      kind: 'other',
+      label: 'The same, in Vietnamese',
+      render: () =>
+        as({ ...SIGNED_IN.vnOwner, lang: 'vi' }, () => showMade('route')),
+    },
+    {
+      id: 'made-stop-pl',
+      kind: 'other',
+      label: 'Two items, for the accountant, in Polish',
+      render: () =>
+        as({ ...SIGNED_IN.owner, lang: 'pl' }, () =>
+          showMade('stop', ['Bàn gỗ mẫu', 'Ghế gỗ mẫu'])
+        ),
+    },
+    {
+      id: 'made-stop',
+      kind: 'other',
+      label: 'The same, in English',
+      render: () => showMade('stop', ['Bàn gỗ mẫu', 'Ghế gỗ mẫu']),
     },
     {
       id: 'wrong-way',

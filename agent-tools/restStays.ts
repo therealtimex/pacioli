@@ -7,13 +7,18 @@
 import type { Fyo } from 'fyo';
 import { customerReturnsWrongWay } from 'models/inventory/customerReturnsWrongWay';
 import { fiscalYearOf } from 'models/fiscalYear';
+import { cancelOrder } from 'models/inventory/cancelOrder';
+import { madeThatStays, takenSince } from 'models/inventory/madeStays';
+import type { MadeStays } from 'models/inventory/madeStays';
 import { offAfterCancel } from 'models/inventory/offAfterCancel';
 import { restsThatStay } from 'models/inventory/restStays';
 import type { RestStays } from 'models/inventory/restStays';
+import { swapsThatStay } from 'models/inventory/swapStays';
 import { worthsOutside } from 'models/inventory/worthOutside';
 import { usesThatStay } from 'models/inventory/usedStays';
 import type { UsedStays } from 'models/inventory/usedStays';
 import type { WorthOutside } from 'models/inventory/worthOutside';
+import { sourceOf } from 'models/inventory/valuation';
 import { ModelNameEnum } from 'models/types';
 import { fillReturnWords } from 'regional/vnHouseholdReturns';
 import { getCurrencyMinorUnit } from 'utils/currency';
@@ -21,8 +26,11 @@ import { companyCurrency } from './helpers';
 import { amountIn, dayWords } from './lateBills';
 import {
   AND_MORE,
+  MADE_STAYS,
+  MADE_STAYS_TITLE,
   OFF_AFTER_CANCEL,
   OFF_AFTER_CANCEL_LINE,
+  OTHERS_TITLE,
   REST_STAYS,
   REST_STAYS_LINE,
   USED_STAYS,
@@ -30,11 +38,31 @@ import {
   WORTH_OUTSIDE,
   WORTH_OUTSIDE_LINE,
   WRONG_WAY_LINE,
+  madeStaysLine,
   wrongWayWords,
 } from './restStaysWords';
+import type { Shown } from './restStaysWords';
 import type { RestStaysView } from './viewTypes';
 
-const view = (fyo: Fyo, all: RestStays[]): RestStaysView | null =>
+const hasAmount = ({ way }: RestStays) => way !== 'unknown' && way !== 'others';
+/** The words go by what the lines show. */
+const shownOf = (all: RestStays[]): Shown =>
+  all.some(hasAmount)
+    ? 'amounts'
+    : all.some((r) => r.way === 'unknown')
+    ? 'unknown'
+    : 'others';
+
+const restWords = (shown: Shown, when: 'asked' | 'cancelled') =>
+  shown === 'others'
+    ? { words: REST_STAYS.others[when], title: OTHERS_TITLE }
+    : { words: REST_STAYS[shown] };
+
+const view = (
+  fyo: Fyo,
+  all: RestStays[],
+  when: 'asked' | 'cancelled'
+): RestStaysView | null =>
   all.length
     ? {
         lines: all.map(({ item, documents, most, way }) =>
@@ -44,7 +72,7 @@ const view = (fyo: Fyo, all: RestStays[]): RestStaysView | null =>
             amount: amountIn(fyo, most),
           })
         ),
-        words: REST_STAYS,
+        ...restWords(shownOf(all), when),
       }
     : null;
 
@@ -52,13 +80,15 @@ const view = (fyo: Fyo, all: RestStays[]): RestStaysView | null =>
 const usedView = (
   fyo: Fyo,
   all: UsedStays[],
-  when: keyof typeof USED_STAYS
+  when: 'asked' | 'cancelled'
 ): RestStaysView | null =>
   all.length
     ? {
         lines: all.map((r) =>
           fillReturnWords(
-            USED_STAYS_LINE[r.severalPrices ? 'several' : r.way],
+            USED_STAYS_LINE[
+              r.severalPrices && hasAmount(r) ? 'several' : r.way
+            ],
             {
               item: r.item,
               account: r.account,
@@ -67,7 +97,7 @@ const usedView = (
             }
           )
         ),
-        words: USED_STAYS[when],
+        words: USED_STAYS[shownOf(all)][when],
       }
     : null;
 
@@ -145,6 +175,67 @@ async function cancelView(
   const isKnown = all.some((o) => o.off);
   return { lines, words: OFF_AFTER_CANCEL[isKnown ? 'known' : 'unknown'] };
 }
+/**
+ * The only goods return that all of them name, where it can be cancelled as it
+ * stands, and nothing took the material or the goods made since; else none.
+ */
+async function onlyReturn(fyo: Fyo, all: MadeStays[]): Promise<string | null> {
+  const [{ schemaName, name }] = all[0].documents;
+  if (schemaName !== ModelNameEnum.PurchaseReceipt) return null;
+  if (
+    all.some(
+      (m) =>
+        m.isGone || m.documents.length !== 1 || m.documents[0].name !== name
+    )
+  )
+    return null;
+  const order = await cancelOrder(
+    await fyo.doc.getDoc(schemaName, name, { skipDocumentCache: true })
+  );
+  if (!('steps' in order) || order.steps.length || order.keeps.length)
+    return null;
+  const taken = await takenSince(
+    fyo,
+    all.flatMap((m) => [m.item, ...m.from]),
+    [{ name }],
+    new Set([
+      sourceOf(schemaName, name),
+      ...all.map((m) => sourceOf(ModelNameEnum.StockMovement, m.movement)),
+    ]),
+    all.map((m) => m.movement)
+  );
+  return taken.length ? null : name;
+}
+
+/** Issue 480: a value that a cancelled production left on what it had made. */
+async function madeView(
+  fyo: Fyo,
+  toDate: string
+): Promise<RestStaysView | null> {
+  const all = await madeThatStays(fyo, toDate);
+  if (!all.length) return null;
+  const lines = all.map((m) =>
+    fillReturnWords(
+      madeStaysLine(
+        m.isTransfer ? 'transfer' : 'production',
+        m.amount.isNegative() ? 'low' : 'high'
+      ),
+      {
+        ...{ movement: m.movement, finished: m.item },
+        material: m.from.join(', '),
+        amount: amountIn(fyo, m.amount.abs()),
+        documents: m.documents.map((d) => d.name).join(', '),
+      }
+    )
+  );
+  const name = await onlyReturn(fyo, all);
+  const words = name
+    ? fillReturnWords(MADE_STAYS.route, { return: name })
+    : MADE_STAYS.stop;
+  const head = all.every((m) => m.isTransfer) ? 'transfer' : 'production';
+  return { lines, words, title: MADE_STAYS_TITLE[head] };
+}
+
 /** At Month end, on `toDate`: each only where there is one. */
 export async function restsOn(
   fyo: Fyo,
@@ -152,6 +243,7 @@ export async function restsOn(
 ): Promise<{
   restStays?: RestStaysView;
   usedStays?: RestStaysView;
+  madeStays?: RestStaysView;
   worthOutside?: RestStaysView;
   returnsWrongWay?: RestStaysView;
   offAfterCancel?: RestStaysView;
@@ -159,20 +251,23 @@ export async function restsOn(
   const outside = await worthsOutside(fyo, { toDate });
   // Each item once: a value that is known to be off, before what can be.
   const isUnknown = (r: RestStays) => !outside.some((w) => w.item === r.item);
-  const stays = (await restsThatStay(fyo, { toDate })).filter(isUnknown);
-  const restStays = view(fyo, stays);
+  const swaps = await swapsThatStay(fyo, { toDate });
+  const stays = (await restsThatStay(fyo, { toDate, swaps })).filter(isUnknown);
+  const restStays = view(fyo, stays, 'cancelled');
   // That notice doesn't name the account: said here if it is another one.
   const cost = fyo.singles.InventorySettings?.costOfGoodsSold;
-  const used = (await usesThatStay(fyo, { toDate, known: stays })).filter(
-    (r) => isUnknown(r) || r.account !== cost
-  );
+  const used = (
+    await usesThatStay(fyo, { toDate, known: stays, swaps })
+  ).filter((r) => isUnknown(r) || r.account !== cost);
   const usedStays = usedView(fyo, used, 'cancelled');
+  const madeStays = await madeView(fyo, toDate);
   const worthOutside = outsideView(fyo, outside);
   const returnsWrongWay = await wrongWayView(fyo, toDate);
   const afterCancel = await cancelView(fyo, toDate);
   return {
     ...(restStays ? { restStays } : {}),
     ...(usedStays ? { usedStays } : {}),
+    ...(madeStays ? { madeStays } : {}),
     ...(worthOutside ? { worthOutside } : {}),
     ...(returnsWrongWay ? { returnsWrongWay } : {}),
     ...(afterCancel ? { offAfterCancel: afterCancel } : {}),
@@ -189,7 +284,9 @@ export async function withRestStays(
 ): Promise<{ restStays?: RestStaysView; usedStays?: RestStaysView }> {
   const { Shipment, StockMovement } = ModelNameEnum;
   if (approval.schemaName === StockMovement && approval.action === 'cancel') {
-    const used = await usesThatStay(fyo, { movement: approval.name });
+    const movement = approval.name;
+    const swaps = await swapsThatStay(fyo, { asked: movement });
+    const used = await usesThatStay(fyo, { movement, swaps });
     const usedStays = usedView(fyo, used, 'asked');
     return usedStays ? { usedStays } : {};
   }
@@ -207,9 +304,13 @@ export async function withRestStays(
     filters: { parent: approval.name },
   })) as { item: string }[];
   const sale = String(isCancel ? doc.name : doc.returnAgainst);
-  const its = (await restsThatStay(fyo, { sale })).filter((r) =>
+  // What a customer brings back takes its part of these along.
+  const swaps = isCancel
+    ? await swapsThatStay(fyo, { asked: sale })
+    : undefined;
+  const its = (await restsThatStay(fyo, { sale, swaps })).filter((r) =>
     rows.some((l) => l.item === r.item)
   );
-  const restStays = view(fyo, its);
+  const restStays = view(fyo, its, 'asked');
   return restStays ? { restStays } : {};
 }

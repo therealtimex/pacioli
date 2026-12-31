@@ -10,9 +10,10 @@
  * `folds`: the first paragraph, what to do, stays in sight, and the others are
  * one press away; on paper they stand open.
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed } from 'vue';
 import type { RestStaysView } from '../../../agent-tools/viewTypes';
 import { wordsIn } from '../lib/household';
+import { openOnPaper } from '../lib/openOnPaper';
 import { session, t } from '../lib/session';
 import FirstFive from './FirstFive.vue';
 import Notice from './ui/Notice.vue';
@@ -22,6 +23,13 @@ const props = defineProps<{
   title?: string;
   folds?: boolean;
 }>();
+const heading = computed(
+  () =>
+    props.title ??
+    (props.rests.title
+      ? wordsIn(props.rests.title, session.lang)
+      : t('restStays.title'))
+);
 /** Its paragraphs; lines "1. …", "2. …" after each other are one list. */
 const parts = computed(() => {
   const out: (string | string[])[] = [];
@@ -39,33 +47,11 @@ const inSight = computed(() =>
 );
 const folded = computed(() => (props.folds ? parts.value.slice(1).flat() : []));
 
-const fold = ref<HTMLDetailsElement | null>(null);
-let shut = false;
-const unfold = () => {
-  shut = !!fold.value && !fold.value.open;
-  if (shut && fold.value) fold.value.open = true;
-};
-const refold = () => {
-  if (shut && fold.value) fold.value.open = false;
-  shut = false;
-};
-const win = typeof window === 'undefined' ? null : window;
-onMounted(() => {
-  win?.addEventListener?.('beforeprint', unfold);
-  win?.addEventListener?.('afterprint', refold);
-});
-onBeforeUnmount(() => {
-  win?.removeEventListener?.('beforeprint', unfold);
-  win?.removeEventListener?.('afterprint', refold);
-});
+const fold = openOnPaper();
 </script>
 
 <template>
-  <Notice
-    level="attention"
-    :title="title ?? t('restStays.title')"
-    data-test="rest-stays"
-  >
+  <Notice level="attention" :title="heading" data-test="rest-stays">
     <FirstFive v-slot="{ item }" :items="rests.lines">
       {{ wordsIn(item, session.lang) }}
     </FirstFive>

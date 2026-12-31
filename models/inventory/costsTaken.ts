@@ -57,6 +57,8 @@ import { householdAmountWords } from 'regional/vnHouseholdTax';
 import { getCurrencyMinorUnit } from 'utils/currency';
 import { storedCalendarDate } from 'utils/dates';
 import { discountGoes, losesDiscount, withLostDiscount } from './billDiscount';
+import { canGoNow } from './cancelOrder';
+import { onMadeGoods, takenSince } from './madeStays';
 import { isNothing, isShort, quantityText, SHORT } from './quantities';
 import type { DocumentRef } from './standsFirst';
 import { StandsFirstError } from './standsFirst';
@@ -683,7 +685,8 @@ async function walkSteps(
   doc: Doc,
   first: LaterDocument[],
   base: Set<string>,
-  known: Known
+  known: Known,
+  asking: Set<string>
 ): Promise<LaterDocument[] | null> {
   const { fyo } = doc;
   // What only took goods out is never refused for any of it, only for a bill
@@ -692,6 +695,47 @@ async function walkSteps(
   const gone = new Set(base);
   const refused = async (d: Doc) => {
     try {
+      // Issue 480: goods returns that have a value on the goods it made.
+      const onMade = await onMadeGoods(d, gone);
+      if (onMade.length) {
+        // Each has to go as it is, once those before it have: else no list.
+        const ids = new Set<string>();
+        for (const m of onMade) {
+          const isFree = await canGoNow(
+            fyo,
+            m,
+            new Set([...gone, ...ids]),
+            asking
+          );
+          if (!isFree) return [];
+          ids.add(sourceOf(m.schemaName, m.name));
+        }
+        const items = new Set<string>();
+        for (const m of onMade)
+          for (const i of ((await fyo.doc.getDoc(m.schemaName, m.name)).items ??
+            []) as Doc[])
+            items.add(String(i.item));
+        const taken = await takenSince(
+          fyo,
+          [...items],
+          onMade,
+          new Set([
+            ...[...gone, ...ids],
+            ...[d, doc].map((x) => sourceOf(x.schemaName, String(x.name))),
+          ]),
+          [d, doc].map((x) => String(x.name))
+        );
+        if (taken.length) return [];
+        return laterDocuments(
+          fyo,
+          (await known.readStored(fyo, [...items])).filter(
+            (r) =>
+              ids.has(idOf(r)) &&
+              (r.quantity < 0 ||
+                r.referenceType === ModelNameEnum.PurchaseInvoice)
+          )
+        );
+      }
       const needs = (await search(d, gone, false, known)).first;
       return needs.length ? needs : null;
     } catch (e) {
@@ -767,7 +811,9 @@ async function search(
   doc: Doc,
   base: Set<string>,
   walk: boolean,
-  known = new Known()
+  known = new Known(),
+  /** Issue 480: whose own cancel is being asked, and waits for this. */
+  asking = new Set<string>()
 ): Promise<Steps> {
   const { fyo } = doc;
   const stay = new Map<string, KeepsWhy>();
@@ -882,7 +928,8 @@ async function search(
       if (tooMany) throw noListError(doc, asIs, keeps, TOO_MANY_STEPS, n);
       if (n) await add((await costsOf(doc, has, stay, known)).cancelFirst);
       if (first.length > n) continue;
-      const needs = walk && n ? await walkSteps(doc, first, base, known) : null;
+      const needs =
+        walk && n ? await walkSteps(doc, first, base, known, asking) : null;
       if (needs) {
         await add(needs);
         if (first.length === n)
@@ -900,9 +947,10 @@ async function search(
  */
 export const stepsBefore = (
   doc: Doc,
-  gone: Set<string>
+  gone: Set<string>,
+  asking?: Set<string>
 ): Promise<{ first: LaterDocument[]; keeps: KeepsCost[] }> =>
-  search(doc, gone, true);
+  search(doc, gone, true, undefined, asking);
 
 const standWords = (name: string, bills: VatReader[]) => {
   const one = bills.length === 1;

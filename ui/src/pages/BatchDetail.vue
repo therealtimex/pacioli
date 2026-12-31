@@ -1975,6 +1975,7 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
                 <RestStaysNotice
                   v-if="item.restStays"
                   :rests="item.restStays"
+                  :folds="!!item.restStays.title"
                   class="mt-2 ml-0 sm:ml-11"
                 />
                 <!-- An invoice of a closed order, or its cancel. -->
