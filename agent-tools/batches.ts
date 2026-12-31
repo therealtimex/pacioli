@@ -2457,6 +2457,8 @@ export async function describeBatch(
     [];
   // Issue 474: as the single approval's orderVat.
   const orderVats: ({ schemaName: string; name: string } & OrderVatView)[] = [];
+  /** Once the notices of all of its bills are known. */
+  const toRead: (() => Promise<void>)[] = [];
   // Issue 343: as the single approval's billedAgain.
   const billedAgains: ({
     schemaName: string;
@@ -2602,17 +2604,24 @@ export async function describeBatch(
       );
       if (price) otherPrices.push({ schemaName, name, ...price });
       // Its bills after this one leave their VAT too, unlike goods receipts.
-      const ofOrder = await orderVatNote(
-        doc,
-        items
-          .filter(
-            (x, at) =>
-              x.schemaName === ModelNameEnum.PurchaseInvoice ||
-              at < items.indexOf(i)
-          )
-          .map((x) => x.name)
+      const others = items.filter(
+        (x, at) =>
+          x.schemaName === ModelNameEnum.PurchaseInvoice ||
+          at < items.indexOf(i)
       );
-      if (ofOrder) orderVats.push({ schemaName, name, ...ofOrder });
+      toRead.push(async () => {
+        const ofOrder = await orderVatNote(
+          doc,
+          others.map((x) => x.name),
+          (bill, item) =>
+            vatsInCost.some(
+              (x) =>
+                x.name === bill &&
+                x.left.some((l) => l.item === item && l.kind === 'notTied')
+            )
+        );
+        if (ofOrder) orderVats.push({ schemaName, name, ...ofOrder });
+      });
       const again = await billedAgainNote(doc);
       if (again) billedAgains.push({ schemaName, name, ...again });
       const twice = await billedTwiceNote(doc, 'batch');
@@ -2661,6 +2670,7 @@ export async function describeBatch(
           ...(sale.nothingIn ? { nothingIn: sale.nothingIn } : {}),
         });
     }
+  for (const run of toRead) await run();
   // As on the page of one: not of a customer who isn't exempt any more.
   const exemptsTaxed = taxedAll.filter(
     ({ name }) =>

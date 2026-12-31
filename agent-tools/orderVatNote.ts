@@ -102,13 +102,19 @@ const BILLS: HouseholdWords = {
   pl: 'faktura {bills}.',
 };
 
-/** `batch`: vatOfOrderBills. */
+/**
+ * `batch`: vatOfOrderBills. `isSaid`: whether the notice of a bill in the same
+ * batch has this item's VAT, with a better way, as that bill is a draft still.
+ */
 export async function orderVatNote(
   doc: Doc,
-  batch?: string[]
+  batch?: string[],
+  isSaid: (bill: string, item: string) => boolean = () => false
 ): Promise<OrderVatView | null> {
   const { fyo } = doc;
-  const found = await vatOfOrderBills(doc, batch);
+  const found = (await vatOfOrderBills(doc, batch)).filter(
+    (x) => !isSaid(x.bill, x.item)
+  );
   const account = receivedNotBilledAccount(fyo);
   if (!found.length || !account) return null;
   const named = (its: typeof found) =>

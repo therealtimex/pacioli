@@ -479,3 +479,56 @@ test('both in one batch, whichever is first', async (t) => {
   }
   t.end();
 });
+
+test('in one batch the same VAT is named once', async (t) => {
+  for (const isBillFirst of [true, false]) {
+    const h = await company();
+    const [tea, pot] = [await h.item(), await h.item()];
+    const o = await h.order({ item: tea }, { item: pot });
+    const first = await h.receive(o, 3);
+    const bill = { schemaName: PI, name: await h.billed(o, 6, 6) };
+    const goodsOf = async (...units: number[]) => ({
+      schemaName: PR,
+      name: (await h.drafted(o, ...units)).draft.name as string,
+    });
+    const asked = async (receipt: Any) => {
+      const documents = [bill, receipt];
+      const { batch } = await h.write('request_batch_approval', {
+        documents: isBillFirst ? documents : documents.reverse(),
+      });
+      return batch;
+    };
+    const both = await asked(await goodsOf(3, 6));
+    const [inBill] = both.vatsInCost;
+    t.deepEqual(
+      inBill.left.map((l: Any) => [l.item, l.kind, Number(l.amount)]),
+      [
+        [tea, 'notTied', 60000],
+        [pot, 'notReceived', 0],
+      ],
+      'the bill’s notice has all VAT of the first'
+    );
+    t.deepEqual(
+      both.orderVats[0].goods.map((x: Any) => [x.item, Number(x.amount)]),
+      [[pot, 60000]],
+      'the goods receipt’s has only the other’s'
+    );
+    t.notOk(both.orderVats[0].words.en.includes(tea));
+    isWhole(t, both.orderVats[0]);
+    await closeAll();
+    const k = await company();
+    const only = await k.order({ item: await k.item() });
+    await k.receive(only, 3);
+    const its = [
+      { schemaName: PI, name: await k.billed(only, 6) },
+      { schemaName: PR, name: (await k.drafted(only, 3)).draft.name },
+    ];
+    const { batch } = await k.write('request_batch_approval', {
+      documents: isBillFirst ? its : [...its].reverse(),
+    });
+    t.equal(batch.vatsInCost.length, 1, `${first}: the bill says it`);
+    t.equal(batch.orderVats, undefined, 'the goods receipt nothing more');
+    await closeAll();
+  }
+  t.end();
+});
