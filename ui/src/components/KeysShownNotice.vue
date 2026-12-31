@@ -16,6 +16,8 @@ import Notice from './ui/Notice.vue';
 const props = defineProps<{
   view: Pick<CompaniesView, 'companies' | 'keyRelease'>;
 }>();
+/** Its button is gone with it: the page moves the focus on. */
+const emit = defineEmits<{ (e: 'dismissed'): void }>();
 const seen = ref(keysShownSeen());
 /** The newest first, as the server gives them. */
 const shown = computed(() =>
@@ -30,6 +32,7 @@ function dismiss() {
   const newest = shown.value[0].at;
   storeKeysShownSeen(newest);
   seen.value = newest;
+  emit('dismissed');
 }
 </script>
 

@@ -902,7 +902,10 @@ function dismissWithdrawn() {
   if (!w) return;
   storeWithdrawnDismissed(seenBy(w.code));
   withdrawnDismissedNow.value = w.code;
-  // Q3: on to Needs you's heading, the cards next.
+  onToNeedsYou();
+}
+/** Q3: a dismissed notice's focus goes on to Needs you's heading. */
+function onToNeedsYou() {
   void focusAfter(
     needsState.value === 'ready' ? '#needs-you-heading' : '#home-needs-wait'
   );
@@ -1175,7 +1178,11 @@ onMounted(() => {
     <!-- Issue 360: the passkeys, what the owner should know of them. -->
     <PasskeysNotice v-if="isOwnerSignIn()" />
     <!-- Keys shown at a web address lately: the installation's owner alone. -->
-    <KeysShownNotice v-if="listed.data.value?.owner" :view="listed.data.value" />
+    <KeysShownNotice
+      v-if="listed.data.value?.owner"
+      :view="listed.data.value"
+      @dismissed="onToNeedsYou"
+    />
     <!-- Issue 361: until the owner has explained it; and the record off. -->
     <BooksChangedNotice home />
     <!-- Issue 384: posted invoices whose lines the owner can put back. -->

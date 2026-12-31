@@ -188,13 +188,13 @@ function authorize(
     return null;
   }
 
-  if (isLoopbackHost(headers))
-    return new AgentToolError(
-      'UNAUTHORIZED',
-      `This call came through a web server in front of Pacioli, so the agent tools need the agent's own token (Authorization: Bearer <agent token>).${sent} Ask the owner to open Connect your agent in Pacioli.`,
-      { reason: 'through_web_server' }
-    );
-  return new AgentToolError('UNAUTHORIZED', 'Missing or invalid bearer token');
+  // Under this computer's name or its own (Caddy passes its own on): Pacioli
+  // listens on this computer only, so something in front of it sent this.
+  return new AgentToolError(
+    'UNAUTHORIZED',
+    `This call came through a web server or a web address in front of Pacioli, so the agent tools need the agent's own token (Authorization: Bearer <agent token>).${sent} Ask the owner to open Connect your agent in Pacioli.`,
+    { reason: 'through_web_server' }
+  );
 }
 
 async function readJson(req: IncomingMessage): Promise<unknown> {

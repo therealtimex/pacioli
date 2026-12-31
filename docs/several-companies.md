@@ -169,7 +169,7 @@ Once a company has a live cashier, or the installation keeps several companies, 
   | `approver_key` | 403 `FORBIDDEN`, `details.reason: "approver_key"` (the approver token sent to the agent tools) | the company's record |
   | `owner_key` | 403 `FORBIDDEN`, `details.reason: "owner_key"` (the key of a browser that the owner signed in with a password) | the company's record |
   | `cashier_key`, `viewer_key` | 403 `CASHIER_NOT_ALLOWED` or `VIEWER_NOT_ALLOWED`, with that `details.reason` (a cashier's or a viewer's key, live or not) | the company's record |
-  | `remote_bad_key` | 401 `UNAUTHORIZED` (not loopback, or through a web server, then with `details.reason: "through_web_server"`: the agent token missing or wrong) | the company's record |
+  | `remote_bad_key` | 401 `UNAUTHORIZED` (through a web server or a web address, or from another computer, `details.reason: "through_web_server"`: the agent token missing or wrong) | the company's record |
   | `no_key` | 401 `company_token_required`, no token sent | the installation's record |
   | `unknown_key` | 401 `company_token_required`, a token that is no company's | the installation's record |
   | `archived_company` | 401 `company_token_required`, an archived company's token | the installation's record, with that company's id |

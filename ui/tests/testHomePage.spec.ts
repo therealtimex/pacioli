@@ -1231,6 +1231,7 @@ test('keys shown at a web address: Home says it until it is read, and again for 
   await one.h.page.click('home-keys-shown-dismiss');
   await settle();
   t.equal(one.text(), '', 'read: gone');
+  t.deepEqual(one.h.focused, ['#needs-you-heading'], 'and the focus goes on');
   one.h.page.unmount();
   const again = await said({ keysShown: [first] });
   t.equal(again.text(), '', 'and stays gone in this browser');
@@ -1245,8 +1246,14 @@ test('keys shown at a web address: Home says it until it is read, and again for 
     /Second Shop.*Sample Trading/.test(other.text()),
     'another browser: both, the newest first'
   );
-  other.h.page.unmount();
   t.deepEqual([...kept.keys()], [], 'nothing is kept by reading alone');
+  await other.h.page.click('home-keys-shown-dismiss');
+  await settle();
+  t.equal(other.text(), '', 'one Dismiss for both');
+  other.h.page.unmount();
+  const both = await said({ keysShown: [later, first] });
+  t.equal(both.text(), '', 'and none of them comes back');
+  both.h.page.unmount();
   g.window.localStorage = before;
   t.end();
 });
