@@ -156,6 +156,15 @@ const WAYS: Record<string, (c: Company, x: Steps) => Promise<Way>> = {
     await c.decideAll(rejected, 'owner', 'reject');
     return { approved, rejected, name, use: () => c.post(name) };
   },
+  'a single, then the second of a batch': async (c, x) => {
+    const name = await c.sale(900);
+    const approved = await c.ask(name);
+    await c.decide(approved);
+    await x.wait();
+    const rejected = (await c.askAll(await c.sale(800), name)).id;
+    await c.decideAll(rejected, 'owner', 'reject');
+    return { approved, rejected, name, use: () => c.post(name) };
+  },
   'a batch, then a single': async (c, x) => {
     const names = [await c.sale(900), await c.sale(800)];
     const approved = (await c.askAll(...names)).id;
@@ -399,6 +408,41 @@ test('383: a no from an older version, dated before the yes', async (t) => {
       );
     });
   }
+  t.end();
+});
+
+test('383: a cancel’s no from an older version: its credit note, the lists', async (t) => {
+  for (const isEarly of [false, true])
+    await clockBack(0, async (c, x) => {
+      x.wait = () => new Promise((done) => setTimeout(done, 5));
+      const w = await WAYS['a cancel, the rules changed and put back'](c, x);
+      const at = isEarly ? 'its time too early: ' : 'its time right: ';
+      if (isEarly)
+        await c
+          .knex('AgentApproval')
+          .where({ name: w.rejected })
+          .update({
+            decidedAt: new Date(
+              Date.parse(await timeIn(c, w.approved)) - HOUR
+            ).toISOString(),
+          });
+      const yes = await c.view(w.approved);
+      t.equal(yes.overruled?.by, w.rejected, `${at}it takes the yes back`);
+      t.notOk(yes.rejectedBefore, 'and isn’t listed as one from before it');
+      const note = await c.tool('create_draft_credit_note', {
+        ...{ invoiceType: SALE, invoice: w.name, date: DAY },
+        returnReason: 'made up',
+      });
+      const id = await c.ask(note.name as string);
+      const said = await refusal(() =>
+        c.decide(id, 'owner', 'approve', 'delegate')
+      );
+      t.equal(
+        said.details?.reason,
+        'DRAFT_NEEDS_PERSON',
+        'no Delegate approves what undoes it instead'
+      );
+    });
   t.end();
 });
 
