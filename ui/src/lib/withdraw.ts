@@ -216,10 +216,16 @@ export function laterNext(
     : d.draft === 'cancelled'
     ? 'enter'
     : d.draft;
-  // Entered again already, it isn't entered once more.
-  const again = (key: string) =>
-    d.entered && ['enter', 'gone', 'changed'].includes(key) ? 'entered' : key;
-  const enter = again(waits);
+  // Entered again already, it isn't entered once more: only what is left of
+  // the old one goes. With the right day, the old one is still the one to post.
+  const again = (key: string): string[] =>
+    !d.entered || ['waits', 'same', 'posted'].includes(key)
+      ? [key]
+      : ['waitsDated', 'waitsChanged'].includes(key)
+      ? ['entered', 'rejectOld']
+      : ['sameDated', 'changed'].includes(key)
+      ? ['entered', 'spare']
+      : ['entered'];
   // The books have as much already: only the person knows if it's it.
   return d.otherDay
     ? next(
@@ -228,9 +234,9 @@ export function laterNext(
           ? 'otherDayYes'
           : 'otherDayYesSame',
         'otherDayNo',
-        d.draft === 'posted' ? again('enter') : enter
+        ...again(d.draft === 'posted' ? 'enter' : waits)
       )
-    : next(enter);
+    : next(...again(waits));
 }
 
 /** What stands directly above the decision, of money that was sent already. */

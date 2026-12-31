@@ -2576,6 +2576,8 @@ export default language({
       '{request} yêu cầu duyệt nội dung khác với khoản đã chuyển. Hãy từ chối, rồi bảo agent của bạn hủy bỏ bản nháp và nhập lại đúng như đã chuyển, với ngày {on}. Đừng chuyển tiền lại lần nữa.',
     'moneyLater.next.reject':
       '{request} vẫn yêu cầu duyệt khoản thanh toán như lúc rút lại. Hãy từ chối, trừ khi khoản đó cũng cần được chuyển.',
+    'moneyLater.next.rejectOld':
+      'Hãy từ chối {request}: yêu cầu đó không đúng với khoản thanh toán đã chuyển.',
     'moneyLater.next.same':
       'Hãy bảo agent của bạn gửi yêu cầu phê duyệt lại: sổ sách cần có khoản này. Đừng chuyển lại lần nữa.',
     'moneyLater.next.sameDated':

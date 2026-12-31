@@ -6,8 +6,11 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-explicit-any */
 import { DAY, withCompany } from '../../agent-tools/tests/rulesCompany359';
 import { people } from '../../agent-tools/tests/withdrawPeople268';
+import test from 'tape';
+import { laterNext } from '../src/lib/withdraw';
 import { approved, isWords, open, using } from './withdrawPage268';
 
+type Any = any;
 const PAY = 'Payment';
 
 withCompany('268, page: not sent, then sent after all', async (t, c) => {
@@ -287,4 +290,73 @@ withCompany('268, page: cancelled for its day', async (t, c) => {
     isWords(t, p, 'money-later');
     return Promise.resolve();
   });
+});
+
+withCompany('268, page: entered again, the old draft is there', async (t, c) => {
+  const { an } = await people(c);
+  const name = await c.payment('Pay', 66);
+  const id = await approved(c, an, name, PAY);
+  const { json } = await an.withdraw(id, { money: 'unknown', then: 'change' });
+  await an.money(id, {
+    ...{ withdrawal: json.withdrawn.number, money: 'sent', on: '2026-02-27' },
+    document: { schemaName: PAY, name },
+  });
+  const next = async () => {
+    let said = '';
+    await using(await open(an, id), (p) => {
+      said = p.said('money-later-next');
+      isWords(t, p, 'money-later');
+      return Promise.resolve();
+    });
+    return said;
+  };
+  t.match(await next(), /^The draft is dated .* discard it, enter it again/);
+  const again = await c.payment('Pay', 66, { date: new Date('2026-02-27') });
+  const said = await next();
+  t.match(said, new RegExp(`^Entered since .*: ${again}\\. .*once more`));
+  t.match(said, new RegExp(`The draft ${name} would .*have your agent discard`));
+  t.notOk(/enter it again/.test(said), 'not entered a second time');
+  const request = await c.ask(name, PAY);
+  const waits = await next();
+  t.match(waits, new RegExp(`^Entered since .*Reject ${request}: it isn’t`));
+  t.notOk(/enter it again/.test(waits), 'nor when the old one is asked for');
+});
+
+test('268, page: what is next, with one entered since and without', (t) => {
+  const entered = [{ schemaName: PAY, name: 'PAY-2' }];
+  const day = { said: 'sent' as const, on: '2026-02-27' };
+  const next = (d: Any) =>
+    [d, { ...d, entered }].map((x) =>
+      laterNext({ ...day, ...x }).map((k) => k.replace('moneyLater.next.', ''))
+    );
+  const request = 'APR-2';
+  const dated = DAY;
+  for (const [d, without, withIt] of [
+    [{ draft: 'gone' }, ['gone'], ['entered']],
+    [{ draft: 'cancelled' }, ['enter'], ['entered']],
+    [{ draft: 'changed' }, ['changed'], ['entered', 'spare']],
+    [{ draft: 'same', dated }, ['sameDated'], ['entered', 'spare']],
+    [
+      { draft: 'same', dated, request },
+      ['waitsDated'],
+      ['entered', 'rejectOld'],
+    ],
+    [{ draft: 'changed', request }, ['waitsChanged'], ['entered', 'rejectOld']],
+    // The old one has the right day: it is the one to post.
+    [{ draft: 'same' }, ['same'], ['same']],
+    [{ draft: 'same', request }, ['waits'], ['waits']],
+    [{ draft: 'posted' }, ['posted'], ['posted']],
+  ] as Any[])
+    t.deepEqual(next(d), [without, withIt], JSON.stringify(d));
+  const otherDay = [{ schemaName: PAY, name: 'PAY-3', date: DAY }];
+  const asks = ['otherDay', 'otherDayYes', 'otherDayNo'];
+  t.deepEqual(
+    next({ draft: 'same', dated, otherDay }),
+    [
+      [...asks, 'sameDated'],
+      [...asks, 'entered', 'spare'],
+    ],
+    'beside one of another day too'
+  );
+  t.end();
 });

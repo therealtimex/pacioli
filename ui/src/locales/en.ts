@@ -2660,6 +2660,8 @@ export default language({
       '{request} asks for something else than what was sent. Reject it, and have your agent discard the draft and enter the payment again as it was sent, with {on}. Don’t send the money again.',
     'moneyLater.next.reject':
       '{request} still asks for the payment as it was withdrawn. Reject it, unless that money is to be sent as well.',
+    'moneyLater.next.rejectOld':
+      'Reject {request}: it isn’t for the payment as it was sent.',
     'moneyLater.next.same':
       'Ask your agent to request the approval again: the books need this payment. Don’t send it again.',
     'moneyLater.next.sameDated':

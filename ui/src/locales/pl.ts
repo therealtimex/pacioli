@@ -2852,6 +2852,8 @@ export default language({
       '{request} dotyczy czegoś innego, niż wysłano. Odrzuć, a agent niech usunie szkic i wprowadzi płatność ponownie tak, jak ją wysłano, z datą {on}. Nie wysyłaj pieniędzy ponownie.',
     'moneyLater.next.reject':
       '{request} nadal dotyczy płatności w wycofanej postaci. Odrzuć, chyba że te pieniądze też mają zostać wysłane.',
+    'moneyLater.next.rejectOld':
+      'Odrzuć {request}: nie odpowiada płatności, którą wysłano.',
     'moneyLater.next.same':
       'Poproś agenta o ponowną prośbę o zatwierdzenie: księgi potrzebują tej płatności. Nie wysyłaj jej ponownie.',
     'moneyLater.next.sameDated':
