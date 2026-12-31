@@ -36,6 +36,7 @@ import { s } from '../spec';
 import { AgentCallStore } from '../store';
 import { vatPeriod } from '../tools/taxPeriod';
 import {
+  entriesOnRecord,
   filedIn,
   getVatReturnTool,
   oneReading,
@@ -705,6 +706,13 @@ export async function vatFiledPage(
         amount: money(x.amount),
         open: money(x.open),
       })),
+    });
+  const entries = g.record
+    ? await entriesOnRecord(fyo, g.filed.all, g.record)
+    : [];
+  if (entries.length)
+    Object.assign(recorded, {
+      entries: entries.map(({ rate: _, ...x }) => x),
     });
   const against = speaksAgainst(period, notOnRecord(g));
   if (against.length) {

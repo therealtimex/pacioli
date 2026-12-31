@@ -314,3 +314,55 @@ export const FILED_SAID: VatFiledPage = {
     },
   ],
 };
+
+/** Issue 470: journal entries that the owner is asked about. */
+const ASKED_ENTRY = {
+  words: {
+    en: 'Did the return you filed for {period} include the VAT from {entry}? Check any supplementary returns too.',
+    vi: 'Tờ khai bạn đã nộp cho {period} có gồm thuế GTGT của {entry} không? Hãy kiểm tra cả các tờ khai bổ sung.',
+    pl: 'Czy złożona deklaracja za {period} zawierała VAT z {entry}? Sprawdź też korekty deklaracji.',
+  },
+  names: { period: '2026-08', entry: 'JV-1001' },
+};
+const CANCELLED_ENTRY = {
+  words: {
+    en: 'You recorded an adjustment for {entry} in {box} on the return for {period}. The entry was later cancelled in Pacioli. Check the filed return and any supplementary returns with your accountant before making another adjustment. Cancelling the entry doesn’t change what you filed.',
+    vi: 'Bạn đã ghi nhận khoản điều chỉnh cho {entry} tại chỉ tiêu {box} trên tờ khai kỳ {period}. Sau đó, bút toán này đã bị hủy trong Pacioli. Hãy cùng kế toán kiểm tra tờ khai đã nộp và các tờ khai bổ sung trước khi điều chỉnh thêm. Việc hủy bút toán không làm thay đổi tờ khai đã nộp.',
+    pl: 'W deklaracji za {period} w polu {box} odnotowano korektę dotyczącą zapisu {entry}. Później ten zapis anulowano w Pacioli. Przed kolejną korektą sprawdź z księgowym złożoną deklarację i jej ewentualne korekty. Anulowanie zapisu nie zmienia złożonej deklaracji.',
+  },
+  names: { period: '2026-09', entry: 'JV-1002', box: '[37]' },
+};
+const RATE_ENTRY = {
+  ...{ of: 'JournalEntry/JV-1001', name: 'JV-1001', period: '2026-08' },
+  ...{ cancelled: false, canNever: true, on: [], shown: 'a'.repeat(64) },
+  say: [ASKED_ENTRY],
+};
+const GONE_ENTRY = {
+  ...{ of: 'JournalEntry/JV-1002', name: 'JV-1002', period: '2026-08' },
+  ...{ cancelled: true, canNever: false, shown: 'b'.repeat(64) },
+  on: [{ period: '2026-09', line: '[37]', amount: '20000.00' }],
+  say: [CANCELLED_ENTRY],
+};
+export const FILED_ENTRIES: VatFiledPage = {
+  ...FILED,
+  entries: [RATE_ENTRY, GONE_ENTRY],
+};
+export const FILED_ENTRIES_SAID: VatFiledPage = {
+  ...FILED,
+  entries: [
+    {
+      ...{ ...RATE_ENTRY, say: [] },
+      answer: {
+        ...{ say: 'never', by: 'Lan Nguyen', at: '2026-10-05T03:00:00.000Z' },
+        reason: 'The invoice was cancelled with the supplier; no VAT is due.',
+      },
+    },
+    {
+      ...GONE_ENTRY,
+      answer: {
+        ...{ say: 'checked', by: 'Lan Nguyen', at: '2026-10-05T03:00:00.000Z' },
+        reason: 'Entered again as JV-1007, which has the same VAT.',
+      },
+    },
+  ],
+};

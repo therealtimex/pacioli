@@ -4435,6 +4435,30 @@ export default language({
     'vatFiled.leftOut':
       'Bản ghi đã lưu trước đây không còn dùng được. Hãy ghi nhận lại tờ khai. Trước khi ghi lại, hãy ghi ra những gì được nhập hoặc hủy sau khi nộp tờ khai, và tờ khai nào sau đó đã khai khoản này ở chỉ tiêu [37] hoặc [38], nếu có. Sau đó Pacioli không nêu các khoản này nữa. Hãy đưa cho kế toán xem.',
     'vatFiled.reason': 'Tờ khai đã nộp, trên trang tờ khai thuế GTGT',
+    'vatFiled.entry.title': 'Bút toán {entry}',
+    'vatFiled.entry.never':
+      'Thuế GTGT của bút toán {entry} chưa từng được kê khai trên tờ khai kỳ {period} hoặc bất kỳ tờ khai bổ sung nào của kỳ đó.',
+    'vatFiled.entry.checked':
+      'Tôi đã kiểm tra bút toán này. Không cần làm gì thêm.',
+    'vatFiled.entry.also': 'Hãy xác nhận thêm cho câu trả lời này:',
+    'vatFiled.entry.either':
+      'Trước khi chọn một trong hai câu trả lời, hãy hỏi kế toán xem có cần kê khai hoặc điều chỉnh số thuế GTGT này không. Nếu chưa chắc, hãy để câu hỏi này chờ xử lý.',
+    'vatFiled.entry.only':
+      'Trước khi trả lời, hãy hỏi kế toán xem có cần kê khai hoặc điều chỉnh số thuế GTGT này không. Nếu chưa chắc, hãy để câu hỏi này chờ xử lý.',
+    'vatFiled.entry.why':
+      'Vì sao không cần làm gì thêm? Hãy nêu những gì bạn đã kiểm tra.',
+    'vatFiled.entry.effect':
+      'Pacioli sẽ lưu câu trả lời và tạm ngừng hỏi về việc này. Số liệu và các tờ khai đã nộp vẫn giữ nguyên.',
+    'vatFiled.entry.takeBack': 'Rút lại câu trả lời của tôi',
+    'vatFiled.entry.answer': 'Trả lời về {entry}',
+    'vatFiled.entry.on':
+      'Số tiền của bút toán này tại chỉ tiêu {line} trên tờ khai kỳ {period}: {amount}',
+    'vatFiled.entry.by': '{who} đã trả lời ngày {date}',
+    'vatFiled.entry.choose': 'Hãy chọn một câu trả lời.',
+    'vatFiled.entry.confirm':
+      'Hãy xác nhận bạn đã kiểm tra bút toán này và không cần làm gì thêm, hoặc để câu hỏi chờ xử lý.',
+    'vatFiled.entry.reasonShort':
+      'Hãy nêu những gì bạn đã kiểm tra, ít nhất {count} ký tự.',
     'vatNumbers.title': 'Tài khoản thuế GTGT của bạn',
     'vatNumbers.ownerOnly': 'Ở đây chưa có tài khoản nào mang số hiệu mà Pacioli dùng để đọc thuế GTGT. Chủ sở hữu có thể gán số hiệu cho các tài khoản ngay trên trang này.',
     'vatNumbers.intro': 'Pacioli đọc thuế GTGT từ hai tài khoản theo số hiệu: 33311 cho thuế đầu ra, 1331 cho thuế đầu vào. Thuế GTGT của bạn đang nằm ở các tài khoản không có số hiệu, như trong tệp từ Frappe Books. Hãy cho biết đó là những tài khoản nào, để lập được các bảng kê và tờ khai này. Tên tài khoản giữ nguyên và không có bút toán nào được ghi.',
@@ -16323,6 +16347,12 @@ export default language({
     'settings.agentKeyAlways.offNeeded':
       'Tắt · hiện vẫn cần mã vì lý do khác',
     'settings.agentKeyAlways.manage': 'Quản lý',
+    'settings.log.entryReviewed.never':
+      'Tờ khai thuế GTGT kỳ {period}, bút toán {entry}: thuế GTGT của bút toán này chưa từng được kê khai trên tờ khai kỳ này hoặc bất kỳ tờ khai bổ sung nào của cùng kỳ. Đã kiểm tra, không cần làm gì thêm',
+    'settings.log.entryReviewed.checked':
+      'Tờ khai thuế GTGT {period}, bút toán {entry}: đã kiểm tra, không cần làm gì thêm',
+    'settings.log.entryReviewed.open':
+      'Tờ khai thuế GTGT {period}, bút toán {entry}: đã rút lại câu trả lời',
     'settings.log.agentKeyAlways.on': 'Agent luôn cần mã của nó: đã bật',
     'settings.log.agentKeyAlways.off': 'Agent luôn cần mã của nó: đã tắt',
     'settings.log.action.set_tell_owner':

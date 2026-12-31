@@ -3,19 +3,29 @@
  * a return was recorded as filed. The return's VAT in đồng changes with it, but
  * no document was entered: this names the document, by the rate it had then.
  */
+import { createHash } from 'crypto';
 import type { Fyo } from 'fyo';
 import {
   DocRef,
   DocumentVnd,
   refKey,
+  VND_RATE,
   VND_RATE_DOCUMENTS,
   vndFiguresFor,
 } from 'models/regionalModels/vn/vndFigures';
 import { ModelNameEnum } from 'models/types';
 import { abs, formatUnits, Units, WHOLE, ZERO } from '../decimal';
 import { u } from '../finance/tax/common';
+import { asFiled, ENTRY_OF, isNamed, Review } from './entryReviews';
 import { RATE_OF } from './filedAnswers';
-import { enteredBetween, LateItem, NOW, RateHad, VatBooks } from './filedLater';
+import {
+  enteredBetween,
+  LateItem,
+  NOW,
+  OnBox,
+  RateHad,
+  VatBooks,
+} from './filedLater';
 import type { FiledReturn, FiledRow, KeptAt } from './filedReturns';
 import { importKinds, inParts } from './importVat';
 import { Said, saidInEnglish, Words } from './importVatReturn';
@@ -36,13 +46,20 @@ export interface RateChange extends DocRef {
    * an amount, until a later return has something for it. One of an import and
    * nothing else is no such entry: Pacioli says itself how much of its VAT is
    * for [24a]. `isMixed`: an import, and other VAT beside it.
-   * `cancelled`: cancelled since, by what later returns have for it.
+   * `on`: what later returns have for it, each box by itself. `cancelled`: that
+   * was so before the cancel. `isGone`: deleted since, so the ledger doesn't
+   * tell any more when it was cancelled.
    */
-  entry?: { isAsked: boolean; isMixed?: boolean; cancelled?: OnLine[] };
-}
-interface OnLine {
-  period: string;
-  line: '[37]' | '[38]';
+  entry?: {
+    isAsked: boolean;
+    isMixed?: boolean;
+    on: OnBox[];
+    cancelled?: true;
+    isGone?: true;
+    /** The number of its last VND rate, and the owner's answer that holds. */
+    number?: number;
+    review?: Review;
+  };
 }
 
 const ENTRY = 'JournalEntry';
@@ -52,7 +69,7 @@ const momentOf = (row: FiledRow): string | null =>
   row.kept ? (JSON.parse(row.kept) as KeptAt).at ?? null : null;
 
 type Books = Pick<VatBooks, 'inputs' | 'output' | 'takenBack' | 'foreign'>;
-type Filed = Pick<FiledReturn, 'from' | 'to' | 'last'>;
+type Filed = Pick<FiledReturn, 'from' | 'to' | 'last' | 'reviews'>;
 
 /** When the rates of each document were recorded (vndRateMoments). */
 type Moments = Map<string, number[]>;
@@ -126,12 +143,49 @@ export async function ratesChanged(
   one: Filed,
   books: Books,
   hadBy: Map<string, RateHad>,
+  boxes: Map<string, OnBox[]>,
   moments: Moments
 ): Promise<RateChange[]> {
-  return [
-    ...(await changedSince(fyo, one, books, hadBy, moments)),
-    ...(await cancelledSince(fyo, hadBy)),
+  const its = [
+    ...(await changedSince(fyo, one, books, hadBy, boxes, moments)),
+    ...(await cancelledSince(fyo, boxes)),
   ];
+  const names = its.flatMap((x) => (x.entry ? x.referenceName : []));
+  if (!names.length) return its;
+  const numbers = await lastRates(fyo, names);
+  return its.map((x) => {
+    if (!x.entry) return x;
+    const number = numbers.get(x.referenceName) ?? 0;
+    const review = one.reviews?.get(`${ENTRY_OF}${x.referenceName}`);
+    const said = review?.part;
+    const isHeld =
+      x.entry.isAsked &&
+      !review?.ended &&
+      (said?.say === 'never' || said?.say === 'checked') &&
+      said.rate === number &&
+      said.cancelled === !!x.entry.cancelled;
+    return {
+      ...x,
+      entry: {
+        ...{ ...x.entry, number },
+        ...(isHeld ? { isAsked: false, review } : {}),
+      },
+    };
+  });
+}
+
+/** By entry, the number of the last VND rate that was recorded for it. */
+async function lastRates(fyo: Fyo, names: string[]) {
+  const out = new Map<string, number>();
+  for (const part of inParts([...new Set(names)]))
+    for (const r of (await fyo.db.getAllRaw(VND_RATE, {
+      fields: ['name', 'referenceName'],
+      filters: { referenceType: ENTRY, referenceName: ['in', part] },
+    })) as Record<'name' | 'referenceName', unknown>[]) {
+      const name = String(r.referenceName);
+      out.set(name, Math.max(out.get(name) ?? 0, Number(r.name)));
+    }
+  return out;
 }
 
 async function changedSince(
@@ -139,10 +193,11 @@ async function changedSince(
   one: Filed,
   books: Books,
   hadBy: Map<string, RateHad>,
+  boxes: Map<string, OnBox[]>,
   moments: Moments
 ): Promise<RateChange[]> {
-  const isHad = (ref: DocRef) =>
-    hadBy.has(`${ref.referenceType}/${ref.referenceName}`);
+  const nameOf = (ref: DocRef) => `${ref.referenceType}/${ref.referenceName}`;
+  const isHad = (ref: DocRef) => hadBy.has(nameOf(ref));
   // A new document's first rate is no change. An entry can have had one of its
   // own, by its lines, before any was recorded.
   const entry = refKey({ referenceType: ENTRY, referenceName: '' });
@@ -212,8 +267,10 @@ async function changedSince(
         .map((x) => Date.parse(x.recordedAt))
         .filter((x) => x > Date.parse(at));
       const isMoved = abs(output.more) >= WHOLE || abs(input.more) >= WHOLE;
-      if (!since.length || (!isMoved && !had.on.length)) return [];
+      const on = boxes.get(of) ?? [];
+      if (!since.length || (!isMoved && !on.length)) return [];
       const entry = {
+        on,
         isAsked: !had.on.some((x) => isSaid(x.by, since)),
         ...(kind === 'mixed' ? { isMixed: true } : {}),
       };
@@ -231,14 +288,15 @@ async function changedSince(
 /**
  * Entries that a later return has something for, and that were cancelled after
  * it: by the ledger's numbers, as a computer's clock can go back. What was said
- * of the entry since then, on any return, is the answer to that.
+ * of the entry since then, on any return, is the answer to that. One that is
+ * deleted too left no numbers: it's asked about while any box still has it.
  */
 async function cancelledSince(
   fyo: Fyo,
-  hadBy: Map<string, RateHad>
+  boxes: Map<string, OnBox[]>
 ): Promise<RateChange[]> {
-  const its = [...hadBy]
-    .map(([of, had]) => ({ ref: refOfHad(of), had }))
+  const its = [...boxes]
+    .map(([of, on]) => ({ ref: refOfHad(of), on }))
     .filter((x) => x.ref.referenceType === ENTRY);
   const rows: Record<'name' | 'referenceName' | 'reverts', unknown>[] = [];
   for (const names of inParts(its.map((x) => x.ref.referenceName)))
@@ -251,26 +309,24 @@ async function cancelledSince(
   const back = new Map(
     rows.filter((r) => r.reverts).map((r) => [String(r.reverts), r.name])
   );
-  return its.flatMap(({ ref, had }) => {
+  return its.flatMap(({ ref, on }) => {
     const by = rows
       .filter((r) => !r.reverts && r.referenceName === ref.referenceName)
       .map((r) => Number(back.get(String(r.name)) ?? Infinity));
     // One that still stands. Without any row it was cancelled and deleted.
     if (by.includes(Infinity)) return [];
-    const when = by.length ? Math.max(...by) : Infinity;
-    if (had.on.some((x) => x.by.ledgerUpTo >= when)) return [];
-    const on = new Map(
-      had.on.map((x) => {
-        const line: OnLine['line'] = x.net > ZERO ? '[37]' : '[38]';
-        return [x.period + line, { period: x.period, line }] as const;
-      })
-    );
+    const isGone = !by.length;
+    const when = isGone ? Infinity : Math.max(...by);
+    if (on.some((x) => x.by.ledgerUpTo >= when)) return [];
     const none = { vat: ZERO, more: ZERO };
     return [
       {
         ...{ ...ref, was: '', rate: '', output: none, input: none },
-        ...{ had, left: ZERO },
-        entry: { isAsked: true, cancelled: [...on.values()] },
+        ...{ had: { net: ZERO, on: [] }, left: ZERO },
+        entry: {
+          ...{ isAsked: true, on, cancelled: true as const },
+          ...(isGone ? { isGone } : {}),
+        },
       },
     ];
   });
@@ -376,6 +432,12 @@ const W: Record<string, Words> = {
     vi: 'Bạn đã ghi nhận khoản điều chỉnh cho {entry} tại chỉ tiêu {box} trên tờ khai kỳ {period}. Sau đó, bút toán này đã bị hủy trong Pacioli. Hãy cùng kế toán kiểm tra tờ khai đã nộp và các tờ khai bổ sung trước khi điều chỉnh thêm. Việc hủy bút toán không làm thay đổi tờ khai đã nộp.',
     pl: 'W deklaracji za {period} w polu {box} odnotowano korektę dotyczącą zapisu {entry}. Później ten zapis anulowano w Pacioli. Przed kolejną korektą sprawdź z księgowym złożoną deklarację i jej ewentualne korekty. Anulowanie zapisu nie zmienia złożonej deklaracji.',
   },
+  // finance-architect's words: nothing left says that it was cancelled later.
+  gone: {
+    en: 'You recorded an adjustment for {entry} in {box} on the return for {period}. Pacioli can no longer find the entry in the ledger. Check the filed return and any supplementary returns with your accountant before making another adjustment.',
+    vi: 'Bạn đã ghi nhận khoản điều chỉnh cho {entry} tại chỉ tiêu {box} trên tờ khai kỳ {period}. Pacioli không còn tìm thấy bút toán này trong sổ kế toán. Hãy cùng kế toán kiểm tra tờ khai đã nộp và các tờ khai bổ sung trước khi điều chỉnh thêm.',
+    pl: 'W deklaracji za {period} w polu {box} odnotowano korektę dotyczącą zapisu {entry}. Pacioli nie może już znaleźć tego zapisu w księgach. Przed kolejną korektą sprawdź z księgowym złożoną deklarację i jej ewentualne korekty.',
+  },
   entryNo: {
     en: 'If no or unsure, don’t use the rate change as an adjustment. Ask your accountant whether the VAT itself needs declaring.',
     vi: 'Nếu không hoặc không chắc, đừng dùng thay đổi tỷ giá này làm khoản điều chỉnh. Hãy hỏi kế toán xem bản thân số thuế GTGT đó có phải khai không.',
@@ -471,9 +533,9 @@ const onLater = (period: string, x: RateChange) =>
 /** For an entry cancelled since: which return has something for it, and where. */
 const cancelledOn = (all: RateChange[]) =>
   all.flatMap((x) =>
-    (x.entry?.cancelled ?? []).map(
+    (x.entry?.cancelled ? x.entry.on : []).map(
       ({ period, line }): Said => ({
-        words: W.cancelled,
+        words: x.entry?.isGone ? W.gone : W.cancelled,
         names: { entry: x.referenceName, period, box: line },
         amounts: {},
         apart: true,
@@ -553,12 +615,7 @@ export function ratesOwn(period: string, all: RateChange[]) {
           plain(W.neither, true),
         ]
       : []),
-    ...entries.map((x): Said => {
-      const names = { period, entry: x.referenceName };
-      // Of a mixed one, the VAT on the import can be on a return in [24a].
-      const words = x.entry?.isMixed ? W.entry : joined(W.entryOut, W.entry);
-      return { words, names, amounts: {}, apart: true };
-    }),
+    ...entries.map((x) => entryAsked(period, x)),
     ...(entries.length
       ? [plain(W.entryYes, true), plain(W.entryNo, true)]
       : []),
@@ -582,7 +639,8 @@ export function ratesOwn(period: string, all: RateChange[]) {
   }));
   const cancelled = gone.map((x) => ({
     ...{ referenceType: x.referenceType, referenceName: x.referenceName },
-    on: x.entry?.cancelled,
+    on: x.entry?.on.map(({ period, line }) => ({ period, line })),
+    ...(x.entry?.isGone ? { notInLedger: true } : {}),
   }));
   return [
     issueOf(say, {
@@ -591,6 +649,68 @@ export function ratesOwn(period: string, all: RateChange[]) {
       ...(cancelled.length ? { cancelled } : {}),
     }),
   ];
+}
+const entryAsked = (period: string, x: RateChange): Said => ({
+  // Of a mixed one, the VAT on the import can be on a return in [24a].
+  words: x.entry?.isMixed ? W.entry : joined(W.entryOut, W.entry),
+  names: { period, entry: x.referenceName },
+  amounts: {},
+  apart: true,
+});
+
+/** An entry that is asked about, or that the owner answered for. */
+export interface EntryQuestion {
+  of: string;
+  name: string;
+  period: string;
+  cancelled: boolean;
+  /** `never` can't be said of one that a record names, for instance. */
+  canNever: boolean;
+  /** The returns that have something for it. */
+  on: { period: string; line: string; amount: string }[];
+  say: Said[];
+  answer?: { say: string; by: string; at: string | null; reason: string };
+}
+/** With what the server stores, and a mark of all that the page shows. */
+export interface EntryState extends EntryQuestion {
+  rate: number;
+  shown: string;
+}
+export function entryStates(
+  one: FiledReturn,
+  /** All that are recorded, this one too. */
+  records: FiledReturn[],
+  changes: RateChange[]
+): EntryState[] {
+  return changes.flatMap((x) => {
+    const { entry } = x;
+    if (!entry || !(entry.isAsked || entry.review)) return [];
+    const of = `${ENTRY_OF}${x.referenceName}`;
+    const { period } = one;
+    const cancelled = !!entry.cancelled;
+    const held = entry.review;
+    const its = {
+      ...{ of, name: x.referenceName, period, cancelled },
+      canNever: !cancelled && !entry.isMixed && !isNamed(records, of),
+      on: entry.on.map((y) => ({
+        ...{ period: y.period, line: y.line, amount: money(y.vat) },
+      })),
+      say: cancelled ? cancelledOn([x]) : held ? [] : [entryAsked(period, x)],
+      ...(held?.part
+        ? {
+            answer: {
+              ...{ say: held.part.say, by: held.by },
+              ...{ at: held.at, reason: held.reason },
+            },
+          }
+        : {}),
+    };
+    const rate = entry.number ?? 0;
+    const last = one.reviews?.get(of)?.actionId;
+    const all = [its, rate, x.was, x.rate, last, asFiled(one)];
+    const shown = createHash('sha256').update(JSON.stringify(all));
+    return [{ ...its, rate, shown: shown.digest('hex') }];
+  });
 }
 const wordsOf = (more: Units) => (more > ZERO ? W.more : W.less);
 const joined = (a: Words, b: Words): Words => ({
@@ -619,7 +739,7 @@ const lookAt = (words: Words, period: string): Said => ({
 /** In the calendar, by what the page of the recorded return says. */
 export function ratesInCalendar(period: string, own: { say?: Said[] }) {
   const all = own.say ?? [];
-  const gone = all.filter((x) => x.words === W.cancelled);
+  const gone = all.filter((x) => [W.cancelled, W.gone].includes(x.words));
   const isRateToo = !all.length || gone.length < all.length;
   const say = [...(isRateToo ? [lookAt(W.calendar, period)] : []), ...gone];
   return [issueOf(say, { periods: [period] })];

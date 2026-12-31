@@ -189,12 +189,15 @@ import {
   laterHasOf,
   ratesElsewhere,
   ratesHad,
+  ratesOnBoxes,
   laterOf,
   ReturnRead,
   salesToSay,
 } from '../vat/filedLater';
 import {
   RateChange,
+  entryStates,
+  EntryState,
   rateItems,
   ratesAtMonthEnd,
   ratesBefore,
@@ -213,6 +216,7 @@ import {
   filedDifference,
   FiledReturn,
   FiledReturns,
+  recordsOf,
   filedReturns,
   filedSaid,
   lineOr0,
@@ -1703,10 +1707,35 @@ export async function ratesAfterReturn(fyo: Fyo, toDate: string) {
   const said = its.map(async (one) =>
     ratesAtMonthEnd(
       one.period,
-      await ratesChanged(fyo, one, books, ratesHad(all, one), moments)
+      await ratesChanged(
+        fyo,
+        one,
+        books,
+        ratesHad(all, one),
+        ratesOnBoxes(all, one),
+        moments
+      )
     )
   );
   return (await Promise.all(said)).flat();
+}
+
+/**
+ * Issue 470: of a recorded return, the journal entries that the owner is asked
+ * about, and those answered for.
+ */
+export async function entriesOnRecord(
+  fyo: Fyo,
+  all: FiledReturn[],
+  one: FiledReturn
+) {
+  const books = await rateBooks(fyo);
+  if (!books) return [];
+  const moments = await vndRateMoments(fyo);
+  const had = ratesHad(all, one);
+  const boxes = ratesOnBoxes(all, one);
+  const changes = await ratesChanged(fyo, one, books, had, boxes, moments);
+  return entryStates(one, all, changes);
 }
 
 /** The VAT accounts by which a changed rate is seen; null: books in đồng. */
@@ -3721,7 +3750,14 @@ export const getVatReturnTool: ReadTool & {
         const known = rates.get(one.period);
         if (known) return known;
         const its = (moments ??= vndRateMoments(fyo)).then((x) =>
-          ratesChanged(fyo, one, vatBooks, ratesHad(filed.all, one), x)
+          ratesChanged(
+            fyo,
+            one,
+            vatBooks,
+            ratesHad(filed.all, one),
+            ratesOnBoxes(filed.all, one),
+            x
+          )
         );
         rates.set(one.period, its);
         return its;
@@ -4066,11 +4102,15 @@ export const getVatReturnTool: ReadTool & {
           }),
         true
       ));
-    if (foreignBooks && ownRecord)
-      issues.push(
-        ...ratesOwn(ownRecord.period, await vatBooks.ratesChanged(ownRecord))
+    // Issue 470: what the owner answered on entries that would be asked about.
+    let entriesSaid: EntryState[] = [];
+    if (foreignBooks && ownRecord) {
+      const changes = await vatBooks.ratesChanged(ownRecord);
+      issues.push(...ratesOwn(ownRecord.period, changes));
+      entriesSaid = entryStates(ownRecord, recordsOf(filed), changes).filter(
+        (x) => x.answer
       );
-    else
+    } else
       issues.push(
         ...ratesBefore(
           ratesOf.map(({ period }, i) => ({
@@ -4348,6 +4388,13 @@ export const getVatReturnTool: ReadTool & {
       // Issue 403: this return as the owner recorded it. No line above has it,
       // but [37] and [38], which the books don't have (issue 455).
       ...(ownRecord ? { filed: filedSaid(ownRecord) } : {}),
+      ...(entriesSaid.length
+        ? {
+            entriesAnswered: entriesSaid.map(({ of, period, on, answer }) => ({
+              ...{ of, period, on, answer },
+            })),
+          }
+        : {}),
       ...(vatBooks.late.length || goneOwn?.items.length
         ? {
             lateDocuments: [

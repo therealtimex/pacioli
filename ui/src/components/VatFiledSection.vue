@@ -19,6 +19,7 @@ import {
   type VatFiledPage,
 } from '../lib/vatFiled';
 import VatFiledAnswers from './VatFiledAnswers.vue';
+import VatFiledEntries from './VatFiledEntries.vue';
 import VatFiledForm from './VatFiledForm.vue';
 import VatFiledPlaces from './VatFiledPlaces.vue';
 import VatFiledSlips from './VatFiledSlips.vue';
@@ -304,6 +305,14 @@ async function undo() {
     <VatFiledAnswers
       v-if="record && !open"
       :key="`answers-${page.period}`"
+      :page="page"
+      :owner="canChange"
+      @saved="done"
+      @changed="reload"
+    />
+    <VatFiledEntries
+      v-if="record && !open"
+      :key="`entries-${page.period}`"
       :page="page"
       :owner="canChange"
       @saved="done"

@@ -4542,6 +4542,30 @@ export default language({
     'vatFiled.leftOut':
       'The record saved before can’t be used any more. Record the return again. Before that, write down what was entered or cancelled after it was filed, and which later return has it in [37] or [38], if any. Pacioli doesn’t name it any more afterwards. Show it to your accountant.',
     'vatFiled.reason': 'A filed return, on the VAT return page',
+    'vatFiled.entry.title': 'Journal entry {entry}',
+    'vatFiled.entry.never':
+      'The VAT from {entry} was never included in the return for {period} or any supplementary return for that period.',
+    'vatFiled.entry.checked':
+      'I checked this entry. No further action is needed.',
+    'vatFiled.entry.also': 'Also confirm for this answer:',
+    'vatFiled.entry.either':
+      'Before choosing either answer, check with your accountant whether the VAT itself needs declaring or correcting. If you’re unsure, leave the question open.',
+    'vatFiled.entry.only':
+      'Before answering, check with your accountant whether the VAT itself needs declaring or correcting. If you’re unsure, leave the question open.',
+    'vatFiled.entry.why':
+      'Why is no further action needed? Say what you checked.',
+    'vatFiled.entry.effect':
+      'This saves your answer and stops this question for now. It changes no figures or filed returns.',
+    'vatFiled.entry.takeBack': 'Take back my answer',
+    'vatFiled.entry.answer': 'Answer for {entry}',
+    'vatFiled.entry.on':
+      'Amount for this entry in {line} on the return for {period}: {amount}',
+    'vatFiled.entry.by': 'Answered by {who} on {date}',
+    'vatFiled.entry.choose': 'Choose an answer.',
+    'vatFiled.entry.confirm':
+      'Confirm that you checked this entry and no further action is needed, or leave the question open.',
+    'vatFiled.entry.reasonShort':
+      'Say what you checked, in at least {count} characters.',
     'vatNumbers.title': 'Your accounts for VAT',
     'vatNumbers.ownerOnly': 'No account here has the number that Pacioli reads VAT from. The owner can give your accounts their numbers on this page.',
     'vatNumbers.intro': 'Pacioli reads VAT from two accounts by their numbers: 33311 for VAT on sales, 1331 for VAT on purchases. Your VAT is on accounts without a number, as in a file from Frappe Books. Say which accounts they are, and the VAT lists and this return can be made. The names stay, and nothing is posted.',
@@ -16620,6 +16644,12 @@ export default language({
     'settings.agentKeyAlways.offNeeded':
       'Off · the key is needed now for another reason',
     'settings.agentKeyAlways.manage': 'Manage',
+    'settings.log.entryReviewed.never':
+      'VAT return {period}, journal entry {entry}: VAT from this entry was never included in the return for this period or any supplementary return for it. Checked, no further action needed',
+    'settings.log.entryReviewed.checked':
+      'VAT return {period}, journal entry {entry}: checked, and no further action is needed',
+    'settings.log.entryReviewed.open':
+      'VAT return {period}, journal entry {entry}: the answer was taken back',
     'settings.log.agentKeyAlways.on': 'Agents always need their key: turned on',
     'settings.log.agentKeyAlways.off': 'Agents always need their key: turned off',
     'settings.log.action.set_tell_owner':

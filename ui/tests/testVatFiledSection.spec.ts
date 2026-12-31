@@ -8,6 +8,8 @@ import test from 'tape';
 import {
   FILED,
   FILED_BEFORE_MISSING,
+  FILED_ENTRIES,
+  FILED_ENTRIES_SAID,
   FILED_FOR,
   FILED_FOR_ENTRY,
   FILED_FOR_MANY,
@@ -23,6 +25,7 @@ import {
   FILED_UNSAID,
   FILED_WRONG,
 } from '../gallery/sample/vatFiled';
+import { approverActionWords } from '../src/lib/approverLog';
 import type { Lang } from '../src/lib/i18n';
 import { besideFiled, furtherKind, typedDong } from '../src/lib/vatFiled';
 import type { VatFiledPage } from '../src/lib/vatFiled';
@@ -674,6 +677,101 @@ test('issue 403 ui: many documents, and what was ticked stays', async (t) => {
   });
   t.equal(count(), 7, 'five of them, the ticked one, and something else');
   t.ok(itemOf(root, BILL(1)));
+});
+
+test('issue 470 ui: a journal entry that needs nothing more', async (t) => {
+  const { root, reloads } = await show(FILED_ENTRIES);
+  t.equal(all(root, 'vat-filed-entry').length, 2);
+  t.match(flat(all(root, 'vat-filed-entry-asked')[0]), /August 2026 include/);
+  t.match(
+    flat(all(root, 'vat-filed-entry-on')[0]),
+    /^Amount for this entry in \[37\] on the return for September 2026: 20,000/,
+    'the cancelled one: where it is'
+  );
+  const open = (k: number) =>
+    fire(all(root, 'vat-filed-entry-open')[k], 'onClick');
+  const errors = () =>
+    all(root, 'field-error').map((n) => n.props['data-field']);
+  const why = (value: string) =>
+    fire(all(root, 'vat-filed-entry-why')[0], 'onInput', { target: { value } });
+  await open(1);
+  t.equal(all(root, 'vat-filed-entry-say-never').length, 0, 'not for that one');
+  t.match(flat(all(root, 'vat-filed-entry-before')[0]), /^Before answering/);
+  await click(root, 'vat-filed-entry-cancel');
+  await open(0);
+  t.match(flat(all(root, 'vat-filed-entry-before')[0]), /choosing either/);
+  await submit(root, 'vat-filed-entry-form');
+  t.deepEqual(errors(), ['say'], 'nothing is chosen beforehand');
+  /** What stands under a choice; the reason is with the chosen one. */
+  const under = (say: string) => {
+    const [its] = all(root, `vat-filed-entry-choice-${say}`);
+    return ['also', 'nothing', 'why'].filter(
+      (x) => all(its, `vat-filed-entry-${x}`).length
+    );
+  };
+  t.deepEqual([under('never'), under('checked')], [[], []]);
+  await tick(root, 'vat-filed-entry-say-never');
+  t.deepEqual(
+    [under('never'), under('checked')],
+    [['also', 'nothing', 'why'], []]
+  );
+  const ticked = () => all(root, 'vat-filed-entry-nothing')[0].props.checked;
+  t.equal(ticked(), false, 'not ticked beforehand');
+  await tick(root, 'vat-filed-entry-nothing');
+  t.equal(ticked(), true);
+  await tick(root, 'vat-filed-entry-say-checked');
+  t.deepEqual([under('never'), under('checked')], [[], ['why']]);
+  await tick(root, 'vat-filed-entry-say-never');
+  t.equal(ticked(), false, 'another choice takes the tick away');
+  await why('  no VAT  ');
+  await submit(root, 'vat-filed-entry-form');
+  t.deepEqual(errors(), ['nothingToDo', 'reason']);
+  t.equal(sent.length, 0);
+  await tick(root, 'vat-filed-entry-nothing');
+  await why('Compared with the filed return.');
+  await submit(root, 'vat-filed-entry-form');
+  const [asked] = FILED_ENTRIES.entries!;
+  t.deepEqual(sent[0].vatAnswered, {
+    period: '2026-08',
+    reviewed: {
+      ...{ of: asked.of, say: 'never', shown: asked.shown },
+      nothingToDo: true,
+    },
+  });
+  t.equal(sent[0].reason, 'Compared with the filed return.');
+  t.equal(reloads(), 1);
+
+  const said = (await show(FILED_ENTRIES_SAID)).root;
+  t.equal(all(said, 'vat-filed-entry-open').length, 0);
+  t.equal(all(said, 'vat-filed-entry-never').length, 1);
+  t.equal(all(said, 'vat-filed-entry-checked').length, 2);
+  t.match(flat(all(said, 'vat-filed-entry-by')[0]), /Lan Nguyen/);
+  await fire(all(said, 'vat-filed-entry-take-back')[1], 'onClick');
+  t.deepEqual(sent[0].vatAnswered.reviewed, {
+    ...{ of: 'JournalEntry/JV-1002', say: 'open', shown: 'b'.repeat(64) },
+  });
+  const reader = (await show(FILED_ENTRIES_SAID, { owner: false })).root;
+  t.equal(all(reader, 'vat-filed-entry-take-back').length, 0, 'the owner only');
+  t.equal(all(reader, 'vat-filed-entry-reason').length, 2, 'others read it');
+});
+
+test('issue 470 ui: the log and the passkey step say entry, month and answer', (t) => {
+  const { t: tr } = ses();
+  const words = (say: string) => {
+    const reviewed = { of: 'JournalEntry/JV-1001', period: '2026-08', say };
+    const detail = { answered: { period: '2026-08', reviewed } };
+    return approverActionWords('answer_vat_filed', detail, tr);
+  };
+  for (const [say, its] of [
+    ['never', /never included/],
+    ['checked', /: checked, and no further/],
+    ['open', /taken back/],
+  ] as const) {
+    t.match(words(say), /2026-08.*JV-1001/);
+    t.match(words(say), its);
+  }
+  t.equal(words('x'), 'Said what a filed VAT return had');
+  t.end();
 });
 
 test('issue 403 ui: said later, and which return has one', async (t) => {
