@@ -415,13 +415,13 @@ export const vatInvoiceInput = {
 export const partOfInvoiceInput = {
   partOfInvoice: s.optional(
     s.boolean(
-      "Issue 340: true when this bill is another part of a supplier's VAT invoice that the books already have a bill for: the invoice shows several deliveries, each with a goods receipt, and this bill is made from one of them; or (issue 465) this bill is the rest of the invoice, what has no goods receipt: a service, or units that never came. One such rest an invoice, with partOfInvoiceTotal. Only when you see that on the invoice or the Human says so, never to get past a CONFLICT. Needed once, when the bill first gets the invoice's number. The answer's `partOfInvoice` names all the parts and what they come to together: repeat it to the Human, who compares it with the paper."
+      "Issue 340: true when this bill is another part of a supplier's VAT invoice that the books already have a bill for: the invoice shows several deliveries, each with a goods receipt, and this bill is made from one of them; or (issue 465) this bill is the rest of the invoice, what has no goods receipt: a service, or units that never came. One such rest an invoice, with partOfInvoiceTotal. Give partOfInvoiceTotal with it every time. Only when you see that on the invoice or the Human has read it there, never to get past a CONFLICT. Needed once, when the bill first gets the invoice's number. The answer's `partOfInvoice` names all the parts and what they come to together: repeat it to the Human, who compares it with the paper."
     )
   ),
   partOfInvoiceTotal: s.optional(
     s.money({
       description:
-        "Issue 465: with partOfInvoice, the total to pay printed on that VAT invoice, VAT included, for all its parts: read it on the invoice, never add it up from the bills. Required when one of the parts has no goods receipt. Refused when the bills with this number come to more; `invoiceStillMisses` says when they come to less. Not stored: give it again when you change such a draft's lines.",
+        "Issue 465: with partOfInvoice, the total to pay printed on that VAT invoice, VAT included, for all its parts: read it on the invoice, never add it up from the bills. Give it with every partOfInvoice: without it, a second bill for goods that aren't on the invoice isn't noticed. Refused without it when one of the parts has no goods receipt. Refused when the bills with this number come to more; `invoiceStillMisses` says when they come to less. Not stored: give it again when you change such a draft's lines.",
     })
   ),
 };
@@ -693,7 +693,7 @@ function onceWayOut(
               ? `If ${loose.name} is for the goods of ${receipt} too, they may be in the books twice: don't draft a second bill, and tell the Human, whose accountant decides how to put it right.`
               : `If ${loose.name} is for the goods of ${receipt} too, discard_draft it, then call this again: a bill made from the receipt settles the goods received.`
           } If it has only what no goods receipt has, a service or units that never came, call again with partOfInvoice: true and partOfInvoiceTotal, the invoice's own total with VAT.`
-        : `If that one invoice shows both deliveries, or the Human says so, call again with partOfInvoice: true.`
+        : `If the supplier's invoice itself covers the goods of ${receipt} as well, call again with partOfInvoice: true and partOfInvoiceTotal, the total to pay printed on the invoice, VAT included: read it there or ask the Human for it, never add it up from the bills. If it doesn't cover them, enter no bill for them with this number, and ask the Human whether the supplier sent another invoice for them. If they came in place of goods that went back, without a new charge, the accountant decides how to record them.`
     }`;
   const other = loose ?? found[0];
   const on = both.length ? ` It has ${both.join(', ')} too.` : '';

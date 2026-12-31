@@ -84,6 +84,10 @@ test('two deliveries, one invoice: asked for, named, added up', async (t) => {
   t.equal(a.partOfInvoice, undefined, 'one bill: no part of anything');
   const no = await refused(() => billOf(c, r2, VAT));
   t.ok(/call again with partOfInvoice: true/.test(no.message), no.message);
+  t.ok(
+    /and partOfInvoiceTotal, .* enter no bill for them/.test(no.message),
+    'issue 425: with the total on the invoice, or not at all'
+  );
   const wrongDay = await refused(() =>
     billOf(c, r2, { ...PART, invoiceDate: '2026-08-06' })
   );
