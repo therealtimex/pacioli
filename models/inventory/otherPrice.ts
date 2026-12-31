@@ -23,6 +23,9 @@
  * - where two items of one goods receipt come to 0, an entry that names it on
  *   whatever account, as none on this one can show it.
  * Never without an entry: two goods receipts that even out are both wrong.
+ * - stock movements on the account, for the part of the goods still here
+ *   (movedOnAccount.ts). Where it can't be told what they put right, it stays
+ *   named, without an amount.
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
@@ -35,6 +38,7 @@ import {
   isUnsure,
   PriceDifference,
 } from './billedPrices';
+import { besideMoves, Moved } from './movedOnAccount';
 import {
   billedLine,
   isNamedIn,
@@ -46,6 +50,7 @@ import {
   ordersOf,
   together,
 } from './receivedNotBilled';
+import { storedCalendarDate } from 'utils/dates';
 import { decimalsOf } from './valuation';
 
 type Row = Record<string, unknown>;
@@ -186,6 +191,10 @@ export interface LeftAtOtherPrice {
   amount: Money;
   /** Entries that name it and don't put it right. */
   entries: string[];
+  /** Stock movements that took a part off. */
+  moves: string[];
+  /** They may have put it right: `amount` can't be told. */
+  isUnsure: boolean;
 }
 
 export interface AllLeftAtOtherPrice {
@@ -233,6 +242,8 @@ export async function leftAtOtherPrice(
       receipt: x,
       amount: x.byPrice!.amount,
       entries: [] as string[],
+      moves: [] as string[],
+      isUnsure: false,
     }));
   let unnamed = zero;
   for (const e of entries) {
@@ -265,7 +276,7 @@ export async function leftAtOtherPrice(
       )
     : null;
   const smallest = 10 ** -decimalsOf(fyo);
-  const open = left.filter(
+  const named = left.filter(
     (x) =>
       !(
         x.entries.length &&
@@ -277,12 +288,124 @@ export async function leftAtOtherPrice(
         [...said!.values()].some((doc) => isNamedIn(x.receipt, doc))
       )
   );
+  if (!named.length) return null;
+  const { open, off, rest } = await afterMoves(fyo, now, named, smallest);
   if (!open.length) return null;
-  const sum = open.reduce((a, x) => a.add(x.amount), zero);
-  if (!unnamed.isZero() && sum.add(unnamed).isZero()) return null;
+  if (!unnamed.isZero() && rest && Math.abs(rest.add(unnamed).float) <= off)
+    return null;
   return {
     account: then.account,
     receipts: open,
     unnamed: unnamed.isZero() ? null : unnamed,
   };
+}
+
+/**
+ * What stock movements on the account leave of these. `rest`: of all of them,
+ * null where that can't be told; `off`: what it can be off.
+ */
+async function afterMoves(
+  fyo: Fyo,
+  now: Awaited<ReturnType<typeof receivedNotBilled>>,
+  named: LeftAtOtherPrice[],
+  smallest: number
+): Promise<{ open: LeftAtOtherPrice[]; rest: Money | null; off: number }> {
+  const sum = (all: LeftAtOtherPrice[]) =>
+    all.reduce((a, x) => a.add(x.amount), fyo.pesa(0));
+  const moves = await movesOn(fyo, now, smallest);
+  if (!moves.length) return { open: named, rest: sum(named), off: LEAST };
+  const isIts = (y: ReceiptNotBilled) =>
+    named.some((x) => x.receipt.receipts.some((r) => y.receipts.includes(r)));
+  const others = now.receipts.filter((y) => !isIts(y) && !y.open.isZero());
+  const itemsOfOthers = new Set<string>();
+  for (const y of others)
+    for (const l of (await fyo.db.getAllRaw(ModelNameEnum.PurchaseReceiptItem, {
+      fields: ['item'],
+      filters: { parent: ['in', y.receipts] },
+    })) as Row[])
+      itemsOfOthers.add(text(l.item));
+  const verdicts = besideMoves(
+    named.map((x) => {
+      const byItem = new Map<string, number>();
+      for (const d of x.receipt.byPrice!.differences)
+        byItem.set(d.item, (byItem.get(d.item) ?? 0) - d.difference.float);
+      return {
+        date: x.receipt.date,
+        amount: x.amount.float,
+        byItem,
+        hasEntry: !!x.entries.length,
+      };
+    }),
+    moves,
+    itemsOfOthers,
+    smallest
+  );
+  const open = named.flatMap((x, i) => {
+    const v = verdicts[i];
+    if (v.is === 'right') return [];
+    if (v.is === 'unsure') return [{ ...x, moves: v.moves, isUnsure: true }];
+    return v.moves.length
+      ? [{ ...x, amount: fyo.pesa(v.amount), moves: v.moves }]
+      : [x];
+  });
+  const used = moves.filter((m) => open.some((x) => x.moves.includes(m.name)));
+  const off = used.reduce((a, m) => a + m.off, 0) + LEAST;
+  return { open, rest: open.some((x) => x.isUnsure) ? null : sum(open), off };
+}
+
+const LEAST = 1e-6;
+
+/** The stock movements on the account that nothing else has. */
+async function movesOn(
+  fyo: Fyo,
+  now: Awaited<ReturnType<typeof receivedNotBilled>>,
+  smallest: number
+): Promise<Moved[]> {
+  const { StockMovement, StockLedgerEntry } = ModelNameEnum;
+  const its = now.unattributed.filter(
+    (u) => u.referenceType === (StockMovement as string)
+  );
+  const names = its.map((u) => u.referenceName);
+  const read = async (schemaName: string, of: string, fields: string[]) => {
+    const out = new Map<string, Row[]>();
+    for (let i = 0; i < names.length; i += 500)
+      for (const r of (await fyo.db.getAllRaw(schemaName, {
+        fields: [of, ...fields],
+        filters: { [of]: ['in', names.slice(i, i + 500)] },
+      })) as Row[])
+        out.set(text(r[of]), [...(out.get(text(r[of])) ?? []), r]);
+    return out;
+  };
+  if (!names.length) return [];
+  const heads = await read(StockMovement, 'name', ['date']);
+  const lines = await read('StockMovementItem', 'parent', ['item', 'quantity']);
+  const values = await read(StockLedgerEntry, 'referenceName', [
+    ...['referenceType', 'item', 'value', 'quantity'],
+  ]);
+  return its.map(({ referenceName: name, amount }) => {
+    const byItem = new Map<string, number>();
+    const units = new Map<string, number>();
+    const add = (to: Map<string, number>, e: Row, field: string) =>
+      to.set(text(e.item), (to.get(text(e.item)) ?? 0) + Number(e[field] ?? 0));
+    for (const e of values.get(name) ?? []) {
+      if (e.referenceType !== (StockMovement as string)) continue;
+      add(byItem, e, 'value');
+      add(units, e, 'quantity');
+    }
+    const all = lines.get(name) ?? [];
+    const total = [...byItem.values()].reduce((a, x) => a + x, 0);
+    return {
+      name,
+      date: storedCalendarDate(heads.get(name)?.[0]?.date as string) ?? '',
+      items: [...new Set(all.map((l) => text(l.item)))],
+      // Another line of it can be on another account.
+      byItem: Math.abs(total - amount.float) <= smallest / 2 ? byItem : null,
+      units,
+      amount: amount.float,
+      off: amount.isPositive()
+        ? all.reduce((a, l) => a + Math.abs(Number(l.quantity ?? 0)), 0) *
+          (smallest / 2)
+        : 0,
+    };
+  });
 }

@@ -131,6 +131,12 @@ const WITH_VAT: Record<'open' | 'after', HouseholdWords> = {
     pl: 'Po {entries} na koncie „{account}” zostało {amount}, razem z VAT z faktury.',
   },
 };
+/** Instead of any of them. */
+const MOVED: HouseholdWords = {
+  en: 'Stock movements of these goods are on the account “{account}” too: {entries}. They may have put it right already, in full or in part. Look at them with your accountant before you correct anything.',
+  vi: 'Trên tài khoản “{account}” cũng có phiếu kho của các mặt hàng này: {entries}. Có thể các phiếu đó đã điều chỉnh rồi, toàn bộ hoặc một phần. Hãy cùng kế toán xem lại trước khi điều chỉnh gì thêm.',
+  pl: 'Na koncie „{account}” są też dokumenty magazynowe tych towarów: {entries}. Mogły już to poprawić, w całości lub w części. Sprawdź je z księgowym, zanim cokolwiek poprawisz.',
+};
 const FOREIGN: HouseholdWords = {
   en: 'The bill is in {currency}: the difference can come from the exchange rate alone.',
   vi: 'Hóa đơn bằng {currency}: chênh lệch có thể chỉ do tỷ giá.',
@@ -255,10 +261,13 @@ export async function otherPricesLeft(
   const sum = its.reduce((a, x) => a.add(abs(x.amount)), fyo.pesa(0));
   const isInCost = (x: LeftAtOtherPrice) =>
     x.receipt.invoices.some((name) => bills.get(name)?.vatPostedTo === 'Cost');
+  const after = (x: LeftAtOtherPrice) => [...x.entries, ...x.moves];
+  const isUnsure = its.some((x) => x.isUnsure);
   const leftWords = (x: LeftAtOtherPrice) => {
-    if (x.amount.isZero() && !x.entries.length) return LEFT_EVEN;
-    if (isInCost(x)) return WITH_VAT[x.entries.length ? 'after' : 'open'];
-    return x.entries.length ? OPEN_AFTER : OPEN;
+    if (x.isUnsure) return MOVED;
+    if (x.amount.isZero() && !after(x).length) return LEFT_EVEN;
+    if (isInCost(x)) return WITH_VAT[after(x).length ? 'after' : 'open'];
+    return after(x).length ? OPEN_AFTER : OPEN;
   };
   const own = companyCurrency(fyo);
   const currenciesOf = (x: LeftAtOtherPrice) => [
@@ -272,13 +281,14 @@ export async function otherPricesLeft(
   return {
     count: its.length,
     account,
-    amount: moneyToString(sum),
+    amount: isUnsure ? null : moneyToString(sum),
     isYearEnd: options.isYearEnd,
     summary: fillReturnWords(COUNT[many], {
       count: String(its.length),
-      amount: sum.isZero()
-        ? NONE
-        : fillReturnWords(SUM[many], { amount: amountIn(fyo, sum) }),
+      amount:
+        isUnsure || sum.isZero()
+          ? NONE
+          : fillReturnWords(SUM[many], { amount: amountIn(fyo, sum) }),
     }),
     todo: joinWords([
       fillReturnWords(TODO, { close: options.isYearEnd ? CLOSE : NONE }),
@@ -292,7 +302,7 @@ export async function otherPricesLeft(
       invoices: x.receipt.invoices,
       party: x.receipt.party,
       date: x.receipt.date,
-      amount: moneyToString(x.amount),
+      amount: x.isUnsure ? null : moneyToString(x.amount),
       documents: [
         ...x.receipt.receipts.map((name) => ({
           schemaName: PurchaseReceipt as string,
@@ -304,6 +314,10 @@ export async function otherPricesLeft(
         })),
         ...x.entries.map((name) => ({
           schemaName: ModelNameEnum.JournalEntry as string,
+          name,
+        })),
+        ...x.moves.map((name) => ({
+          schemaName: ModelNameEnum.StockMovement as string,
           name,
         })),
       ],
@@ -328,7 +342,7 @@ export async function otherPricesLeft(
         fillReturnWords(leftWords(x), {
           amount: amountIn(fyo, abs(x.amount)),
           account,
-          entries: x.entries.join(', '),
+          entries: (x.isUnsure ? x.moves : after(x)).join(', '),
         }),
         ...currenciesOf(x).map((currency) =>
           fillReturnWords(FOREIGN, { currency })

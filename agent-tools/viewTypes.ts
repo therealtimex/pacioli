@@ -2697,8 +2697,8 @@ export interface OtherPriceView {
 export interface OtherPricesLeft {
   count: number;
   account: string;
-  /** Of all of them, whichever side each is on. */
-  amount: string;
+  /** Of all of them, whichever side each is on; null: it can't be told. */
+  amount: string | null;
   /** The fiscal year's last month: the list stands open. */
   isYearEnd: boolean;
   summary: { en: string; vi: string; pl: string };
@@ -2709,8 +2709,11 @@ export interface OtherPricesLeft {
     invoices: string[];
     party: string;
     date: string;
-    /** Above 0 on the account's credit side. */
-    amount: string;
+    /**
+     * Above 0 on the account's credit side. Null: stock movements may have put
+     * it right, so it can't be told.
+     */
+    amount: string | null;
     documents: { schemaName: string; name: string }[];
     words: { en: string; vi: string; pl: string };
   }[];
