@@ -83,7 +83,8 @@ async function shown(
   check: PeriodCloseCheck,
   lang: string,
   // Home's card needs a month that has ended: September 2026.
-  lockDate = file === 'Home' ? '2026-08-31' : '2026-12-31'
+  lockDate = file === 'Home' ? '2026-08-31' : '2026-12-31',
+  isUnsure = false
 ) {
   const session = ses();
   const saved = { ...session };
@@ -116,7 +117,7 @@ async function shown(
       listApprovals: async () => ({ approvals: [] }),
       listBatches: async () => ({ batches: [] }),
       periodLock: async () => ({
-        periodLock: { lockDate, lastChange: null, history: [] },
+        periodLock: { lockDate, isUnsure, lastChange: null, history: [] },
       }),
     } as Record<string, unknown>,
     {
@@ -153,6 +154,7 @@ async function shown(
   const out = {
     items,
     ready: flat(page.one('check-ready')),
+    unsure: flat(page.one('lock-unsure')),
     notice: flat(notice),
     todo: flat(page.one('year-start-do')),
     mayClose: flat(page.one('year-start-may-close')),
@@ -167,6 +169,21 @@ async function shown(
   forgetCompiled();
   return out;
 }
+
+test('Month end asks to check a closing date that may not have been taken', async (t) => {
+  for (const { code } of LANGUAGES) {
+    const of = async (isUnsure: boolean) =>
+      (await shown('MonthEnd', CHECK_READY, code, '2026-05-31', isUnsure))
+        .unsure;
+    t.equal(
+      await of(true),
+      translate(code, 'close.lockUnsure'),
+      `${code}: beside the date in force`
+    );
+    t.equal(await of(false), '', `${code}: nothing where both say the same`);
+  }
+  t.end();
+});
 
 test('issue 349: every reason has words on Month end and on Home', async (t) => {
   for (const { code } of LANGUAGES) {

@@ -17,6 +17,10 @@
  * setting mirrors it), so a date written straight into the setting, without
  * its audit record, does not take effect either way. Only a file with no
  * audited change at all falls back to the setting (fail closed).
+ * The last one is the last by name, and the name has a time in it: a new
+ * change is always named after the newest, also with the computer's clock
+ * behind it, and is read back before it is kept. Older versions named it by
+ * the clock alone, so a change of theirs can be stored and not count.
  *
  * Who may change it is the caller's business: the server exposes it on the
  * approver surface only (agent-tools/approverHttp.ts). Moving it forward is
@@ -49,6 +53,12 @@ export interface PeriodLock {
   audited: string | null;
   /** The last change, from the audit log. */
   lastChange: PeriodLockChange | null;
+  /**
+   * The setting says something else than the change in force: the last change
+   * didn't take effect (a clock that went back, in an older version), or the
+   * setting was written outside Pacioli. The file can't tell which.
+   */
+  isUnsure: boolean;
 }
 
 export interface PeriodLockChange {
@@ -110,6 +120,25 @@ function toChange(row: Record<string, unknown>): PeriodLockChange | null {
   }
 }
 
+const NAMED = /^periodLock@(\d{4}-\d\d-\d\dT[\d:.]+Z)#/;
+
+/**
+ * The time for a new record's name: the computer's, or just after the newest
+ * record's if that is later, or the same.
+ */
+async function timeForName(fyo: Fyo, now: Date): Promise<string> {
+  const [newest] = (await fyo.db.getAllRaw(ModelNameEnum.AuditRecord, {
+    fields: ['name'],
+    filters: { source: PERIOD_LOCK_SOURCE },
+    orderBy: 'name',
+    order: 'desc',
+    limit: 1,
+  })) as { name: string }[];
+  const last = Date.parse(NAMED.exec(newest?.name ?? '')?.[1] ?? '');
+  const time = last >= now.getTime() ? last + 1 : now.getTime();
+  return new Date(time).toISOString();
+}
+
 /** Every change of the lock, oldest first. */
 export async function periodLockHistory(fyo: Fyo): Promise<PeriodLockChange[]> {
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.AuditRecord, {
@@ -130,7 +159,8 @@ export async function getPeriodLock(fyo: Fyo): Promise<PeriodLock> {
   // lock is a change like any other; a setting written past the log, earlier
   // or later, counts for nothing once the log has a change.
   const lockDate = lastChange ? audited : setting;
-  return { lockDate, setting, audited, lastChange };
+  const isUnsure = !!lastChange && setting !== audited;
+  return { lockDate, setting, audited, lastChange, isUnsure };
 }
 
 /** Throws PERIOD_LOCKED if `date` (YYYY-MM-DD) is on or before the lock. */
@@ -239,10 +269,12 @@ export async function setPeriodLock(
   }
 
   const action = backward ? 'reopen' : 'lock';
-  const at = new Date().toISOString();
-  const run = `periodLock@${at}`;
-  const name = `${run}#${action}`;
-  await withDbTransaction(fyo, async () => {
+  // The computer's time, as it is: what the page shows.
+  const now = new Date();
+  let name = '';
+  const change = async () => {
+    const run = `periodLock@${await timeForName(fyo, now)}`;
+    name = `${run}#${action}`;
     permitted.add(fyo);
     try {
       const settings = await fyo.doc.getDoc(
@@ -283,14 +315,24 @@ export async function setPeriodLock(
           approverId: input.approverId.trim(),
           approverKind: input.approverKind.trim(),
           reason,
-          at,
+          at: now.toISOString(),
           ...(input.changedOutside
             ? { changedOutside: input.changedOutside }
             : {}),
         }),
       })
       .sync();
-  });
+    // Never "done" for a change that isn't in force: read it back.
+    const kept = await getPeriodLock(fyo);
+    if (kept.lockDate !== after || kept.lastChange?.auditRecord !== name)
+      throw new PeriodLockError(
+        'PERIOD_LOCK_NOT_KEPT',
+        `The change didn't take effect, so nothing was saved. The books are ${
+          before ? `still closed up to ${before}` : 'still not closed'
+        }.`
+      );
+  };
+  await withDbTransaction(fyo, change);
   // The cached singleton (fyo.singles) holds the setting too.
   await fyo.singles.AccountingSettings?.load();
   return { changed: true, action, before, after, auditRecord: name };

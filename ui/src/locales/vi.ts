@@ -9745,6 +9745,8 @@ export default language({
     'close.lockedTo': 'Sổ sách đã khóa đến hết ngày {date}.',
     'close.notLocked': 'Chưa khóa sổ kỳ nào.',
     'close.lastChange': 'Thay đổi gần nhất bởi {who} lúc {at}: {reason}',
+    'close.lockUnsure':
+      'Lần thay đổi ngày khóa sổ gần nhất có thể chưa có hiệu lực. Hãy kiểm tra xem các kỳ cần khóa đã được khóa và các kỳ cần mở vẫn đang mở chưa. Nếu chưa đúng, hãy khóa hoặc mở lại sổ rồi kiểm tra kết quả.',
     'close.controlFindings': 'Phát hiện kiểm soát đang mở: {count} ({kinds}). Chúng không ngăn việc khóa sổ.',
     'close.controlFindingsLink': 'Rà soát',
     'close.check.title': 'Trước khi khóa: những gì còn dở dang',

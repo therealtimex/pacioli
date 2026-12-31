@@ -10471,6 +10471,8 @@ export default language({
     'close.lockedTo': 'Księgi są zamknięte do {date} włącznie.',
     'close.notLocked': 'Księgi nie są jeszcze zamknięte za żaden okres.',
     'close.lastChange': 'Ostatnia zmiana: {who}, {at}: {reason}',
+    'close.lockUnsure':
+      'Ostatnia zmiana daty zamknięcia mogła nie zacząć obowiązywać. Sprawdź, czy zamknięte są właściwe okresy. Jeśli nie, zamknij lub otwórz księgi ponownie i sprawdź wynik.',
     'close.controlFindings': 'Otwarte ustalenia kontrolne: {count} ({kinds}). Nie wstrzymują zamknięcia.',
     'close.controlFindingsLink': 'Przejrzyj je',
     'close.check.title': 'Przed zamknięciem: co jest jeszcze otwarte',

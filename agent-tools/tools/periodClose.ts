@@ -347,6 +347,10 @@ async function notRevalued(fyo: Fyo, date: string) {
   };
 }
 
+/** The setting and the change in force differ (periodLock.ts isUnsure). */
+const LOCK_UNSURE =
+  "The last change to the closing date may not have taken effect. `lockDate` is what is in force; null means that no period is closed. Ask the Human whether that is intended. Only an approver changes it, on Month end.";
+
 export const getPeriodCloseCheckTool: ReadTool = {
   name: 'get_period_close_check',
   kind: 'read',
@@ -714,6 +718,7 @@ export async function periodCloseCheck(
       lockDate: lock.lockDate,
       lastChange: lock.lastChange,
       periodLocked: !!lock.lockDate && args.toDate <= lock.lockDate,
+      ...(lock.isUnsure ? { unsure: LOCK_UNSURE } : {}),
     },
     yearEnd,
     ...(yearStart ? { yearStart } : {}),

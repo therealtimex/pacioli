@@ -9954,6 +9954,8 @@ export default language({
     'close.lockedTo': 'The books are closed up to {date}, that day included.',
     'close.notLocked': 'The books are not closed for any period yet.',
     'close.lastChange': 'Last change by {who} at {at}: {reason}',
+    'close.lockUnsure':
+      'The last change to the closing date may not have taken effect. Check whether the right periods are closed. If the status is wrong, close or reopen the books again and check the result.',
     'close.controlFindings': 'Open control findings: {count} ({kinds}). They don’t stop the close.',
     'close.controlFindingsLink': 'Review them',
     'close.check.title': 'Before closing: what is still open',

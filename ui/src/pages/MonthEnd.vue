@@ -591,6 +591,10 @@ const owner = computed(hasOwnerMenu);
             />
           </p>
         </Card>
+        <!-- The setting and the change in force differ: the core says so. -->
+        <Alert v-if="lock?.isUnsure" tone="warn" data-test="lock-unsure">{{
+          t('close.lockUnsure')
+        }}</Alert>
 
         <!-- The check for a period. -->
         <section v-if="period" class="space-y-3" aria-labelledby="check-title">

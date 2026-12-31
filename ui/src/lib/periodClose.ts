@@ -45,6 +45,8 @@ export interface PeriodLockChange {
 export interface PeriodLock {
   lockDate: string | null;
   lastChange: PeriodLockChange | null;
+  /** The last change may not have taken effect; absent from an older server. */
+  isUnsure?: boolean;
   /** Oldest first, as the core returns it. */
   history: PeriodLockChange[];
 }
@@ -135,6 +137,8 @@ export interface PeriodCloseCheck {
     lockDate: string | null;
     lastChange: PeriodLockChange | null;
     periodLocked: boolean;
+    /** The last change may not have taken effect: words for an agent. */
+    unsure?: string;
   };
   yearEnd: {
     /** core2 r164: the year's first day (every year). */
