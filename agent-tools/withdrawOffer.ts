@@ -27,6 +27,7 @@ import { numberOf, OWNER, withdrawalsIn } from './withdrawals';
 import { requestSince } from './withdrawnAtClose';
 import {
   dayOf,
+  enteredSince,
   oneOf,
   postedAsMuch,
   rowOf,
@@ -145,6 +146,10 @@ async function laterOf(
       const inBooks = x && books.inBooks.get(x);
       const otherDay = x && books.otherDay.get(x);
       const wrongDay = x && books.wrongDay.get(x);
+      const entered =
+        x && now!.money === 'sent' && !inBooks
+          ? await enteredSince(fyo, books, x)
+          : [];
       const row = await rowOf(fyo, d);
       const on = now!.answer?.on;
       const date = its.state === 'open' && row && dayOf(row.date);
@@ -158,6 +163,7 @@ async function laterOf(
         ...(inBooks ? { inBooks } : {}),
         ...(otherDay ? { otherDay } : {}),
         ...(wrongDay ? { wrongDay } : {}),
+        ...(entered.length ? { entered } : {}),
         ...(since?.is === 'pending' ? { request: since.id } : {}),
         ...moneyOf(fyo, its, banks),
         draft:

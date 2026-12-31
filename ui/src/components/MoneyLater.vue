@@ -84,6 +84,7 @@ const nextWords = (k: string, d: Asked) =>
     request: d.request ?? '',
     dated: d.dated ? day(d.dated) : '',
     on: d.on ? day(d.on) : '',
+    entered: (d.entered ?? []).map((p) => p.name).join(', '),
     payments:
       d.inBooks && k !== 'moneyLater.next.wrongDay'
         ? d.inBooks.map((p) => p.name).join(', ')
@@ -94,6 +95,7 @@ const linksOf = (d: Asked) => [
   ...(d.inBooks ?? []),
   ...(d.otherDay ?? []),
   ...(d.wrongDay ?? []),
+  ...(d.entered ?? []),
   ...(d.draft === 'gone' ? [] : [{ schemaName: d.schemaName, name: d.name }]),
 ];
 

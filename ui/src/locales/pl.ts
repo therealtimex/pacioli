@@ -2715,9 +2715,9 @@ export default language({
     'withdraw.money.unknown':
       'Nie wiem',
     'withdraw.sent':
-      'Wtedy nie można tego wycofać: pieniądze wyszły i księgi muszą to pokazać. Pozwól to zaksięgować. Jeśli coś innego jest błędne, zleć potem anulowanie i wprowadzenie ponownie tak, jak wysłano.',
+      'Nie można wycofać tej zgody, bo potwierdzono wysłanie pieniędzy zgodnie z tymi danymi. Jeśli inny szczegół jest błędny, przed anulowaniem dokumentów zapytaj księgowego. Nie płać ponownie.',
     'withdraw.sentAll':
-      'Wtedy nie można wycofać żadnego z nich: te dokumenty księgują się razem, a pieniądze z jednego już wyszły. Pozwól je zaksięgować. Jeśli coś innego jest błędne, zleć potem anulowanie i wprowadzenie ponownie tak, jak wysłano.',
+      'Nie można wycofać tej zgody: jej dokumenty księgują się razem, a potwierdzono wysłanie pieniędzy z jednego z nich zgodnie z danymi. To nie znaczy, że pozostałe są poprawne. Jeśli inny szczegół jest błędny, przed anulowaniem dokumentów zapytaj księgowego. Nie płać ponownie.',
     'withdraw.sentAsMuch':
       'Ale w księgach jest już taka sama kwota: {payments}. Jeśli to te pieniądze wysłano, tej płatności nie wysłano: odpowiedz „{no}”.',
     'withdraw.sentStays':
@@ -2733,7 +2733,7 @@ export default language({
     'withdraw.till':
       'Sprzedaży z tej sesji nie będzie w księgach, dopóki nie zostanie zaksięgowana.',
     'withdraw.sale':
-      'Jeśli klient już to otrzymał, księgi nie pokażą tego dokumentu ani jego podatku, dopóki nie zostanie zaksięgowany. Deklaracja podatkowa za ten okres też nie będzie wtedy poprawna.',
+      'Jeśli w księgach brakuje tej sprzedaży, deklaracja podatkowa też może być niepełna. Sprawdź wystawioną fakturę i złożoną deklarację.',
     'withdraw.bill':
       'Jeśli dostawca rzeczywiście to przysłał, kwota do zapłaty i podatek w księgach nie będą poprawne, dopóki nie zostanie to zaksięgowane.',
     'withdraw.goods':
@@ -2787,7 +2787,7 @@ export default language({
     'withdraw.lateNothing':
       'Niczego nie wycofano.',
     'withdraw.lateGoneMoney':
-      'Czy mimo to wysłano te pieniądze? Wtedy muszą być w księgach: poproś agenta, żeby ponownie wprowadził płatność.',
+      'Czy pieniądze wysłano? Porównaj wyciąg bankowy z zaksięgowanymi płatnościami. Jeśli brakuje tego przelewu, zaksięguj go tylko raz. Nie wysyłaj pieniędzy ponownie.',
     'withdraw.heldCancel':
       'Jeszcze nieanulowane: {names}. Góra strony pokazuje, czy to zatwierdzenie nadal obowiązuje.',
     'withdraw.heldConfirm':
@@ -2862,6 +2862,8 @@ export default language({
       'Szkic usunięto. Niech agent wprowadzi płatność ponownie tak, jak ją wysłano, z datą {on}. Nie wysyłaj jej ponownie.',
     'moneyLater.next.enter':
       'Niech agent wprowadzi tę płatność tak, jak ją wysłano, z datą {on}. Nie wysyłaj pieniędzy ponownie.',
+    'moneyLater.next.entered':
+      'Wprowadzono od tego czasu na tę samą kwotę i jeszcze nie zaksięgowano: {entered}. Jeśli to ta płatność, nie wprowadzaj jej jeszcze raz: musi mieć datę {on} i zostać zatwierdzona. Jeśli nie, niech agent wprowadzi tę płatność tak, jak ją wysłano, z datą {on}. Nie wysyłaj pieniędzy ponownie.',
     'moneyLater.next.inBooks':
       'Ta płatność jest w księgach: {payments}.',
     'moneyLater.next.wrongDay':

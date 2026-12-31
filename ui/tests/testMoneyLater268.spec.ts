@@ -277,4 +277,14 @@ withCompany('268, page: cancelled for its day', async (t, c) => {
     );
     return Promise.resolve();
   });
+  // Followed: it isn't to be entered a second time.
+  const again = await c.payment('Pay', 66, { date: new Date('2026-02-27') });
+  await using(await open(an, id), (p) => {
+    t.match(
+      p.said('money-later-next'),
+      new RegExp(`^Entered since .*not posted yet: ${again}.*once more`)
+    );
+    isWords(t, p, 'money-later');
+    return Promise.resolve();
+  });
 });

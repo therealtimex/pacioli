@@ -2523,9 +2523,9 @@ export default language({
     'withdraw.money.unknown':
       'I don’t know',
     'withdraw.sent':
-      'Then it can’t be withdrawn: the money has left, and the books have to show it. Let it post. If something else is wrong, have it cancelled after that and entered again as it was sent.',
+      'This approval can’t be withdrawn because you said the money left as shown. If another detail is wrong, check with your accountant before reversing anything. Do not pay again.',
     'withdraw.sentAll':
-      'Then none of it can be withdrawn: these documents post together, and money of one has left. Let them post. If something else is wrong, have it cancelled after that and entered again as it was sent.',
+      'This approval can’t be withdrawn: its documents post together, and you said the money of one of them left as shown. That doesn’t show that the others are right. If another detail is wrong, check with your accountant before reversing anything. Do not pay again.',
     'withdraw.sentAsMuch':
       'But the books already have a payment of the same amount: {payments}. If that is the money that was sent, this one wasn’t: answer “{no}”.',
     'withdraw.sentStays':
@@ -2541,7 +2541,7 @@ export default language({
     'withdraw.till':
       'The session’s sales are missing from the books until it is posted.',
     'withdraw.sale':
-      'If this was already given to the customer, the books don’t show it or its tax until it is posted. The tax return for its period then isn’t right either.',
+      'If this sale is missing from the books, its tax return may also be incomplete. Check any invoice already issued and any return already filed.',
     'withdraw.bill':
       'If the supplier did send this, what you owe and its tax aren’t right in the books until it is posted.',
     'withdraw.goods':
@@ -2595,7 +2595,7 @@ export default language({
     'withdraw.lateNothing':
       'Nothing was withdrawn.',
     'withdraw.lateGoneMoney':
-      'Has this money been sent all the same? Then the books need it: have your agent enter the payment again.',
+      'Was the money sent? Check the bank statement and existing payments first. If the transfer is missing from the books, record it once. Do not send money again.',
     'withdraw.heldCancel':
       'Not cancelled yet: {names}. The top of this page shows whether this approval still counts.',
     'withdraw.heldConfirm':
@@ -2670,6 +2670,8 @@ export default language({
       'The draft was discarded. Have your agent enter the payment again as it was sent, with {on}. Don’t send it again.',
     'moneyLater.next.enter':
       'Have your agent enter this payment as it was sent, with {on}. Don’t send the money again.',
+    'moneyLater.next.entered':
+      'Entered since for the same amount, and not posted yet: {entered}. If that is this payment, don’t have it entered once more: it has to be dated {on} and approved. If it isn’t, have your agent enter this payment as it was sent, with {on}. Don’t send the money again.',
     'moneyLater.next.inBooks':
       'The books have this payment: {payments}.',
     'moneyLater.next.wrongDay':

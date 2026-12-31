@@ -118,6 +118,7 @@ type Approved = Named &
 interface Other extends Dated {
   created: number;
   isPosted: boolean;
+  isCancelled: boolean;
   /** As far as its row, or its line on the account, tells: the same amount. */
   asMuch: boolean;
 }
@@ -172,6 +173,7 @@ async function othersLike(
       ...{ schemaName, name: String(r.name), date: dayOf(r.date) },
       created: timeOf(r.created),
       isPosted: !!Number(r.submitted ?? 0) && !Number(r.cancelled ?? 0),
+      isCancelled: !!Number(r.cancelled ?? 0),
       asMuch: sameLine ? sameLine.has(String(r.name)) : totalOf(r) === total,
     }))
     .filter((r) => r.asMuch || !onlyAsMuch)
@@ -228,6 +230,30 @@ const nearestTo = (day: string, its: Dated[]) =>
   [...its]
     .sort((a, b) => daysApart(a.date, day) - daysApart(b.date, day))
     .slice(0, NEAREST);
+
+/**
+ * Entered since for the same amount, payee and accounts, and not posted yet: or
+ * the page has it entered twice. Not what was withdrawn itself: that is another
+ * payment. Whether one of them is this one, the person says.
+ */
+export async function enteredSince(
+  fyo: Fyo,
+  { all }: WithdrawnMoney,
+  x: One
+): Promise<Named[]> {
+  if (!x.stored || !x.w.at) return [];
+  const out: Named[] = [];
+  for (const r of await othersLike(fyo, { ...x.stored, ...named(x.d) }, true)) {
+    if (r.isPosted || r.isCancelled || r.created <= timeOf(x.w.at)) continue;
+    if (all.some((y) => nameOf(y.d) === nameOf(r))) continue;
+    const doc = await fyo.doc.getDoc(r.schemaName, r.name, {
+      skipDocumentCache: true,
+    });
+    if (moneyOf(approvalContent(doc, 'submit') as Row) === moneyKey(x))
+      out.push(named(r));
+  }
+  return out.slice(0, NEAREST);
+}
 
 /** Before it is withdrawn: as much is in the books, for about the same day. */
 export async function postedAsMuch(fyo: Fyo, d: Approved): Promise<Dated[]> {

@@ -189,7 +189,7 @@ export function laterNext(
   d: Pick<
     MoneyLaterOfferView,
     | ('said' | 'on' | 'draft' | 'request' | 'dated')
-    | ('inBooks' | 'otherDay' | 'wrongDay')
+    | ('inBooks' | 'otherDay' | 'wrongDay' | 'entered')
   >
 ): string[] {
   const next = (...keys: string[]) => keys.map((k) => `moneyLater.next.${k}`);
@@ -205,7 +205,7 @@ export function laterNext(
     );
   }
   // No tool changes a payment: with another day it is entered again.
-  const enter = d.request
+  const waits = d.request
     ? d.draft === 'changed'
       ? 'waitsChanged'
       : d.dated
@@ -216,6 +216,10 @@ export function laterNext(
     : d.draft === 'cancelled'
     ? 'enter'
     : d.draft;
+  // Entered again already, it isn't entered once more.
+  const again = (key: string) =>
+    d.entered && ['enter', 'gone', 'changed'].includes(key) ? 'entered' : key;
+  const enter = again(waits);
   // The books have as much already: only the person knows if it's it.
   return d.otherDay
     ? next(
@@ -224,7 +228,7 @@ export function laterNext(
           ? 'otherDayYes'
           : 'otherDayYesSame',
         'otherDayNo',
-        d.draft === 'posted' ? 'enter' : enter
+        d.draft === 'posted' ? again('enter') : enter
       )
     : next(enter);
 }

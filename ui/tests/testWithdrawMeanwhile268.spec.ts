@@ -293,7 +293,7 @@ withCompany('268, meanwhile: it never posted', async (t, c) => {
       t.match(p.said('withdraw-late'), /discarded before this\. Nothing was/);
       t.match(
         p.said('withdraw-late-money'),
-        /Has this money been sent all the/
+        /Was the money sent\?.*record it once/
       );
     }
   );

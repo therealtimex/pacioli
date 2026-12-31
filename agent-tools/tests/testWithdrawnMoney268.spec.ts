@@ -298,9 +298,39 @@ withCompany('268, books: an entry by its line on the account', async (t, c) => {
   await c.tool('discard_draft', of(w.name, ENTRY));
   const [row] = await k.open();
   t.notOk(row.instead, 'nothing was entered since');
-  const right = await k.post(await entry(45), ENTRY);
+  t.notOk((await k.page(w)).entered, 'nothing entered since');
+  await entry(46);
+  const right = await entry(45);
+  t.deepEqual((await k.page(w)).entered, [of(right, ENTRY)], 'not posted yet');
+  await k.post(right, ENTRY);
   t.deepEqual(await k.open(), [], 'entered since, for its day: it is there');
   t.deepEqual((await k.page(w)).inBooks, [of(right, ENTRY)]);
+});
+
+withCompany('268, books: entered again, not posted yet', async (t, c) => {
+  const k = await kit(c);
+  const w = await k.off(await k.pay(66));
+  await k.say(w, { money: 'sent', on: '2026-02-27' });
+  await k.discard(w.name);
+  const entered = async () => (await k.page(w)).entered;
+  await k.pay(67);
+  await k.off(await k.pay(66));
+  t.notOk(await entered(), 'another amount, and one withdrawn itself');
+  const next = await k.pay(66, '2026-02-27');
+  t.deepEqual(await entered(), [of(next)], 'a draft');
+  const request = await k.ask(next);
+  t.deepEqual(await entered(), [of(next)], 'it waits for an approval');
+  await k.say(w, { money: 'notSent' });
+  t.notOk(await entered(), 'not sent: nothing has to be entered');
+  await k.say(w, { money: 'sent', on: '2026-02-27' });
+  await k.owner.decide(request);
+  await c.post(next, PAY);
+  const { inBooks, entered: none } = await k.page(w);
+  t.deepEqual([inBooks, none], [[of(next)], undefined], 'posted: it is there');
+  const { approval } = await c.request(next, PAY, { action: 'cancel' });
+  await k.owner.decide(approval.id);
+  await c.tool('cancel_document', of(next));
+  t.notOk(await entered(), 'cancelled: it can’t be approved any more');
 });
 
 withCompany('268, books: not missing before it left', async (t, c) => {
@@ -310,6 +340,28 @@ withCompany('268, books: not missing before it left', async (t, c) => {
   t.deepEqual(await k.open(MARCH), [], 'March lacks nothing');
   t.equal((await k.open(APRIL)).length, 1, 'April does');
   t.equal((await k.page(w)).dated, '2026-03-30', 'the draft has another day');
+});
+
+withCompany('268, books: what isn’t entered for it since', async (t, c) => {
+  const k = await kit(c);
+  await k.pay(66, '2026-02-27');
+  const w = await k.off(await k.pay(66));
+  await k.say(w, { money: 'sent', on: '2026-02-27' });
+  await k.discard(w.name);
+  const page = () => k.page(w);
+  t.notOk((await page()).entered, 'one that was there before it');
+  const bank = await c.leaf({ accountType: 'Bank' });
+  await c.payment('Pay', 66, { account: bank });
+  t.notOk((await page()).entered, 'one from another account');
+  const other = await k.post(await k.pay(66, '2026-03-20'));
+  const { entered, otherDay } = await page();
+  t.deepEqual(
+    [entered, otherDay?.[0].name],
+    [undefined, other],
+    'a posted one of another day is asked about, not entered and waiting'
+  );
+  const next = await k.pay(66, '2026-02-27');
+  t.deepEqual((await page()).entered, [of(next)], 'the control');
 });
 
 withCompany('268, books: “yes” for one entered twice', async (t, c) => {
@@ -368,7 +420,7 @@ withCompany(
     // Settled by another payment, and the draft posted and cancelled since.
     const x = await k.off(await k.pay(70), 'sentOther');
     const other = await k.post(await k.pay(71));
-  await k.say(x, { money: 'sentOther', payments: [of(other)] });
+    await k.say(x, { money: 'sentOther', payments: [of(other)] });
     await k.post(x.name);
     await cancel(x.name);
     const last = await k.owner.read(await k.ask(await k.pay(7)));

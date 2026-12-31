@@ -2439,9 +2439,9 @@ export default language({
     'withdraw.money.unknown':
       'Tôi không biết',
     'withdraw.sent':
-      'Vậy thì không rút lại được: tiền đã đi và sổ sách phải thể hiện khoản đó. Hãy để ghi sổ. Nếu có gì khác sai, sau đó hãy nhờ hủy và nhập lại đúng như đã chuyển.',
+      'Không thể rút lại phê duyệt này vì bạn xác nhận đã chuyển tiền đúng như trên. Nếu còn chi tiết sai, hãy hỏi kế toán trước khi hủy bất kỳ chứng từ nào. Đừng thanh toán lần nữa.',
     'withdraw.sentAll':
-      'Vậy thì không rút lại được chứng từ nào: các chứng từ này được ghi sổ cùng nhau và tiền của một chứng từ đã đi. Hãy để ghi sổ. Nếu có gì khác sai, sau đó hãy nhờ hủy và nhập lại đúng như đã chuyển.',
+      'Không thể rút lại phê duyệt này: các chứng từ được ghi sổ cùng nhau, và bạn xác nhận tiền của một chứng từ đã chuyển đúng như trên. Điều đó không cho biết các chứng từ khác có đúng hay không. Nếu còn chi tiết sai, hãy hỏi kế toán trước khi hủy bất kỳ chứng từ nào. Đừng thanh toán lần nữa.',
     'withdraw.sentAsMuch':
       'Nhưng sổ sách đã có cùng số tiền như vậy: {payments}. Nếu đó là khoản tiền đã chuyển thì khoản này chưa được chuyển: hãy trả lời “{no}”.',
     'withdraw.sentStays':
@@ -2457,7 +2457,7 @@ export default language({
     'withdraw.till':
       'Doanh thu của ca bán hàng này chưa có trong sổ sách cho đến khi được ghi sổ.',
     'withdraw.sale':
-      'Nếu chứng từ này đã giao cho khách, sổ sách chưa thể hiện chứng từ đó và thuế của nó cho đến khi ghi sổ. Khi đó tờ khai thuế của kỳ đó cũng chưa đúng.',
+      'Nếu sổ sách còn thiếu giao dịch bán hàng này, tờ khai thuế cũng có thể chưa đầy đủ. Hãy kiểm tra hóa đơn đã xuất và tờ khai đã nộp.',
     'withdraw.bill':
       'Nếu nhà cung cấp đã gửi chứng từ này, số tiền bạn còn nợ và thuế trong sổ sách chưa đúng cho đến khi ghi sổ.',
     'withdraw.goods':
@@ -2511,7 +2511,7 @@ export default language({
     'withdraw.lateNothing':
       'Không có gì được rút lại.',
     'withdraw.lateGoneMoney':
-      'Nếu tiền vẫn đã được chuyển, sổ sách cần có khoản đó: hãy nhờ agent của bạn nhập lại khoản thanh toán.',
+      'Tiền đã chuyển đi chưa? Hãy đối chiếu sao kê ngân hàng với các khoản thanh toán đã ghi sổ. Nếu sổ còn thiếu giao dịch này, chỉ ghi nhận một lần. Đừng chuyển tiền lần nữa.',
     'withdraw.heldCancel':
       'Chưa hủy: {names}. Đầu trang này cho biết phê duyệt này còn hiệu lực hay không.',
     'withdraw.heldConfirm':
@@ -2586,6 +2586,8 @@ export default language({
       'Bản nháp đã bị hủy bỏ. Hãy bảo agent của bạn nhập lại khoản thanh toán đúng như đã chuyển, với ngày {on}. Đừng chuyển lại lần nữa.',
     'moneyLater.next.enter':
       'Hãy bảo agent của bạn nhập khoản này đúng như đã chuyển, với ngày {on}. Đừng chuyển tiền lại lần nữa.',
+    'moneyLater.next.entered':
+      'Đã nhập sau đó với cùng số tiền và chưa ghi sổ: {entered}. Nếu đó là khoản thanh toán này, đừng cho nhập thêm lần nữa: chứng từ đó phải ghi ngày {on} và được phê duyệt. Nếu không phải, hãy bảo agent của bạn nhập khoản này đúng như đã chuyển, với ngày {on}. Đừng chuyển tiền lại lần nữa.',
     'moneyLater.next.inBooks':
       'Sổ sách đã có khoản này: {payments}.',
     'moneyLater.next.wrongDay':

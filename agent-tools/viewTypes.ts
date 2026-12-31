@@ -1166,6 +1166,8 @@ export interface MoneyLaterOfferView {
   otherDay?: { schemaName: string; name: string; date: string }[];
   /** `inBooks` as a person named them, but their day isn't `on`. */
   wrongDay?: { schemaName: string; name: string; date: string }[];
+  /** Not in the books: entered since for as much, and not posted yet. */
+  entered?: { schemaName: string; name: string }[];
   /** The draft's date now, when it isn't `on`. */
   dated?: string;
   /** The request for it that waits now, made since. */

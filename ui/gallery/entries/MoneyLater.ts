@@ -97,6 +97,11 @@ export default defineEntry({
           ...{ said: 'sent', on: '2026-06-05', name: 'PAY-1414' },
           draft: 'gone',
         }),
+        one({
+          ...{ said: 'sent', on: '2026-06-05', name: 'PAY-1419' },
+          draft: 'gone',
+          entered: [{ schemaName: 'Payment', name: 'PAY-1421' }],
+        }),
         one({ draft: 'posted', name: 'PAY-1416' }),
       ]),
     },

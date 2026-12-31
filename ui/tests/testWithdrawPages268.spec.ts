@@ -26,7 +26,7 @@ withCompany('268, page: own approval, and the new request', async (t, c) => {
     await p.send();
     t.match(p.said('withdraw'), /Give a reason/);
     t.equal(p.sent.length, 0, 'nothing went without a reason');
-    t.match(p.said('withdraw-sale'), /or its tax.*The tax return for its/);
+    t.match(p.said('withdraw-sale'), /missing from the books, its tax return/);
     await p.write('wrong customer');
     await p.send();
     t.match(p.said('withdraw-then'), /Choose what happens to the draft/);
@@ -88,6 +88,30 @@ withCompany('268, page: the owner stops it; it has to change', async (t, c) => {
       isWords(t, p, 'withdrawn');
     }
   );
+});
+
+withCompany('268, page: money of one that posts with others', async (t, c) => {
+  const { owner } = await people(c);
+  const cash = await c.leaf({ accountType: 'Cash' });
+  const cost = await c.leaf({ rootType: 'Expense' });
+  const names = [
+    await c.journal([cost, 71, 0], [cash, 0, 71]),
+    await c.journal([cost, 72, 0], [cash, 0, 72]),
+  ];
+  const { batch } = await c.tool('request_batch_approval', {
+    documents: names.map((name) => ({ schemaName: 'JournalEntry', name })),
+  });
+  await owner.decide(batch.id);
+  const as = { name: 'human-1', isOwner: true };
+  await using(await open(owner, batch.id, as), async (p) => {
+    await p.press('withdraw-open');
+    await p.answers('sent', 'notSent');
+    const said = p.said('withdraw-outcome');
+    t.match(said, /can’t be withdrawn: its documents post together/);
+    t.match(said, /doesn’t show that the others are right/, 'nothing more');
+    t.notOk(p.m.one('withdraw-send'), 'no button');
+    isWords(t, p, 'withdraw');
+  });
 });
 
 withCompany('268, page: a payment, its money first', async (t, c) => {
