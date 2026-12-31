@@ -848,7 +848,7 @@ Stock documents (Shipment, PurchaseReceipt, StockMovement) are drafted, approved
   - The result shows `posting`, what it will post. The approval signs it (a cost moved by a back-dated entry, or an account changed, makes it stale).
   - The core refuses an outward entry that would leave stock short, naming the document.
   - **An outflow valuation would refuse at posting** (#63, FIFO only): one dated before later outflows that already took its stock by their record, the negative-cost backstop, a linked purchase return's lot checks. The rule is the core's `assertOutflowsPostable` (read-only, `agent-tools/outflowsPostable.ts`):
-    - the draft is still made, and says so in `warnings`: `[{ code: "NOT_POSTABLE", message }]`, in the core's words with the date it can take. The stock draft tools, `update_draft_stock_document`, the drafts from an invoice or order, and the stock document view give it; there is no key when it would post;
+    - the draft is still made, and says so in `warnings`: `[{ code: "NOT_POSTABLE", message }]`, in the core's words. The stock draft tools, `update_draft_stock_document`, the drafts from an invoice or order, and the stock document view give it; there is no key when it would post;
     - `request_approval` refuses it: `BUSINESS_RULE_VIOLATION` on `name`, nothing requested;
     - `request_batch_approval` refuses the batch, the document in `issues` (`documents[i].name`). The batch's earlier drafts count as posted, so a receipt earlier in the batch can cover a shipment;
     - `submit_document` keeps the core's own refusal, for an approval decided before or stock that moved since;

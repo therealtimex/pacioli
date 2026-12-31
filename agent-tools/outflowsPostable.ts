@@ -234,7 +234,7 @@ export async function outflowWarnings(
             message: `${notPostable(
               doc,
               refusal
-            )} request_approval refuses it until it is re-dated or changed.`,
+            )} request_approval refuses it as it stands.`,
           },
         ],
       }

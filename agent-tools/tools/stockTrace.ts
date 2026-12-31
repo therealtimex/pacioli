@@ -280,7 +280,9 @@ export async function traceIssues(
           }) short by ${shortBy(
             0,
             balance.value
-          )}: a later-dated entry already uses that stock. Date the line after it, or take less`,
+          )}: a later-dated entry already uses that stock. Check the date and quantity of both documents, and whether a receipt or transfer is missing from the books. If ${
+            content.date
+          } is correct, keep it and ask your accountant`,
         });
         break;
       }

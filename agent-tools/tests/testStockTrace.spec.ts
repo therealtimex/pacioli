@@ -541,7 +541,7 @@ test('lead (r53 n1): a back-dated line is judged against later posted entries, a
   t.ok(
     fields(short).includes('items[0].quantity') &&
       new RegExp(
-        `would leave Shipment ${later.name} \\(2026-03-20\\) short by 1`
+        `would leave Shipment ${later.name} \\(2026-03-20\\) short by 1: .* If 2026-03-10 is correct, keep it and ask your accountant`
       ).test(short.message),
     `3 on 03-10 of 5, with 3 taken on 03-20: refused at draft (${short.message})`
   );
