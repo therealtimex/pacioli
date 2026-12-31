@@ -27,6 +27,31 @@ export interface SentBack {
   units: number;
 }
 
+/** At most this many names in one question to the database. */
+const NAMES = 500;
+/** The rows of a table that have one of these names in a field. */
+async function rowsOf(
+  fyo: Fyo,
+  schemaName: string,
+  fields: string[],
+  [field, names]: [string, Iterable<string>],
+  also: Record<string, unknown> = {}
+): Promise<Row[]> {
+  const all = [...new Set(names)];
+  const out: Row[] = [];
+  for (let i = 0; i < all.length; i += NAMES)
+    for (const row of (await fyo.db.getAllRaw(schemaName, {
+      fields,
+      filters: {
+        ...also,
+        [field]: ['in', all.slice(i, i + NAMES)],
+      } as never,
+    })) as Row[])
+      out.push(row);
+  return out;
+}
+const POSTED = { submitted: true, cancelled: false };
+
 const NONE = { net: 0, returned: 0 };
 const near = (n: number) => Math.round(n * 1e6) / 1e6;
 
@@ -41,19 +66,14 @@ export async function stillMissing(
   toDate: string
 ): Promise<number[]> {
   const all = backs.map((b) => b.units);
-  const rows = async (
-    schemaName: string,
-    fields: string[],
-    filters: Record<string, [string, string[]]>
-  ) => (await fyo.db.getAllRaw(schemaName, { fields, filters })) as Row[];
-
   const lineOf = new Map<string, Set<string>>();
   const keyOf = (name: unknown, item: unknown) =>
     `${String(name)}\u0000${String(item)}`;
-  for (const l of await rows(
+  for (const l of await rowsOf(
+    fyo,
     ModelNameEnum.PurchaseReceiptItem,
     ['parent', 'item', 'orderItem'],
-    { parent: ['in', [...new Set(backs.map((b) => b.name))]] }
+    ['parent', backs.map((b) => b.name)]
   )) {
     const key = keyOf(l.parent, l.item);
     lineOf.set(
@@ -72,19 +92,19 @@ export async function stillMissing(
   const dayIn = (d: Row) => storedCalendarDate(d.date as string) ?? '';
   /** By line of the order: what these posted, and what of it returns took. */
   const posted = async (schemaName: string) => {
-    const its = await rows(
+    const its = await rowsOf(
+      fyo,
       `${schemaName}Item`,
       ['parent', 'orderItem', 'quantity'],
-      { orderItem: ['in', asked] }
+      ['orderItem', asked]
     );
-    const docs = (await fyo.db.getAllRaw(schemaName, {
-      fields: ['name', 'date', 'returnAgainst'],
-      filters: {
-        name: ['in', [...new Set(its.map((l) => String(l.parent)))]],
-        submitted: true,
-        cancelled: false,
-      },
-    })) as Row[];
+    const docs = await rowsOf(
+      fyo,
+      schemaName,
+      ['name', 'date', 'returnAgainst'],
+      ['name', its.map((l) => String(l.parent))],
+      POSTED
+    );
     const isReceipt = schemaName === ModelNameEnum.PurchaseReceipt;
     const after = new Set(
       docs
@@ -116,9 +136,12 @@ export async function stillMissing(
   const [here, billed, ordered] = [
     await posted(ModelNameEnum.PurchaseReceipt),
     await posted(ModelNameEnum.PurchaseInvoice),
-    await rows(ModelNameEnum.PurchaseOrderItem, ['name', 'quantity'], {
-      name: ['in', asked],
-    }),
+    await rowsOf(
+      fyo,
+      ModelNameEnum.PurchaseOrderItem,
+      ['name', 'quantity'],
+      ['name', asked]
+    ),
   ];
   const typed = await typedUnits(fyo, backs, toDate);
   const itsUnits = new Map(
@@ -148,37 +171,31 @@ export async function stillMissing(
  */
 async function typedUnits(fyo: Fyo, backs: SentBack[], toDate: string) {
   const { PurchaseReceipt, PurchaseInvoice } = ModelNameEnum;
-  const read = async (
-    schemaName: string,
-    fields: string[],
-    filters: Record<string, unknown>
-  ) =>
-    (await fyo.db.getAllRaw(schemaName, {
-      fields,
-      filters: filters as never,
-    })) as Row[];
-  const posted = { submitted: true, cancelled: false };
   const partyOf = new Map(
     (
-      await read(PurchaseReceipt, ['name', 'party'], {
-        name: ['in', [...new Set(backs.map((b) => b.name))]],
-      })
+      await rowsOf(
+        fyo,
+        PurchaseReceipt,
+        ['name', 'party'],
+        ['name', backs.map((b) => b.name)]
+      )
     ).map((r) => [String(r.name), String(r.party)])
   );
-  const lines = await read(
-    `${PurchaseInvoice}Item`,
-    ['parent', 'item', 'quantity', 'orderItem'],
-    { item: ['in', [...new Set(backs.map((b) => b.item))]] }
-  );
-  const free = lines.filter((l) => !l.orderItem);
+  const free = (
+    await rowsOf(
+      fyo,
+      `${PurchaseInvoice}Item`,
+      ['parent', 'item', 'quantity', 'orderItem'],
+      ['item', backs.map((b) => b.item)]
+    )
+  ).filter((l) => !l.orderItem);
   const docs = (
-    await read(
+    await rowsOf(
+      fyo,
       PurchaseInvoice,
       ['name', 'party', 'date', 'returnAgainst', 'backReference'],
-      {
-        name: ['in', [...new Set(free.map((l) => String(l.parent)))]],
-        ...posted,
-      }
+      ['name', free.map((l) => String(l.parent))],
+      POSTED
     )
   ).filter((d) => (storedCalendarDate(d.date as string) ?? '') <= toDate);
   const bills = new Map(
@@ -190,37 +207,46 @@ async function typedUnits(fyo: Fyo, backs: SentBack[], toDate: string) {
   const billOf = new Map(
     docs.map((d) => [String(d.name), String(d.returnAgainst || d.name)])
   );
-  const left = new Map<string, number>();
+  /** By bill, then by item. */
+  const left = new Map<string, Map<string, number>>();
   const add = (bill: string | undefined, item: unknown, units: number) => {
     if (bill === undefined || !bills.has(bill)) return;
-    const key = `${bill}\u0000${String(item)}`;
-    left.set(key, near((left.get(key) ?? 0) + units));
+    const its = left.get(bill) ?? new Map<string, number>();
+    its.set(String(item), near((its.get(String(item)) ?? 0) + units));
+    left.set(bill, its);
   };
   for (const l of free)
     add(billOf.get(String(l.parent)), l.item, Number(l.quantity ?? 0));
   // Goods made from it are its own, also those that went back since.
   const from = new Map(
     (
-      await read(PurchaseReceipt, ['name', 'backReference'], {
-        ...{ backReference: ['in', [...bills.keys()]], ...posted },
-      })
+      await rowsOf(
+        fyo,
+        PurchaseReceipt,
+        ['name', 'backReference'],
+        ['backReference', bills.keys()],
+        POSTED
+      )
     ).map((r) => [String(r.name), String(r.backReference)])
   );
-  for (const l of await read(
+  for (const l of await rowsOf(
+    fyo,
     `${PurchaseReceipt}Item`,
     ['parent', 'item', 'quantity'],
-    { parent: ['in', [...from.keys()]] }
+    ['parent', from.keys()]
   ))
     add(
       from.get(String(l.parent)),
       l.item,
       -Math.max(0, Number(l.quantity ?? 0))
     );
+  const keyOf = (party: string, item: string) => `${party}\u0000${item}`;
+  const by = new Map<string, number>();
+  for (const [bill, its] of left)
+    for (const [item, units] of its) {
+      const key = keyOf(bills.get(bill)!, item);
+      by.set(key, near((by.get(key) ?? 0) + Math.max(0, units)));
+    }
   return (name: string, item: string) =>
-    [...left].reduce((n, [key, units]) => {
-      const [bill, of] = key.split('\u0000');
-      return of === item && bills.get(bill) === partyOf.get(name)
-        ? near(n + Math.max(0, units))
-        : n;
-    }, 0);
+    by.get(keyOf(partyOf.get(name) ?? '', item)) ?? 0;
 }

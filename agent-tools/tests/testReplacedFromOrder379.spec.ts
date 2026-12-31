@@ -6,6 +6,7 @@
  * aren't here, at the bill's price with its VAT, 110,000 each. Made up.
  */
 import test from 'tape';
+import { knexOf } from './dbFailures';
 import { Any, closeAll } from './vatCompany287';
 import { day, goods, VAT } from './vatGoods287';
 
@@ -420,3 +421,47 @@ for (const [units, left] of [
     await closeAll();
     t.end();
   });
+
+test('issue 475: more typed bills of the item than one question to the database can name', async (t) => {
+  const h: Any = await company('tt133', 'MovingAverage');
+  const x = await h.start(6, 6, 6);
+  const back = await h.back(x.first, 2);
+  await x.receive(2);
+  // Each with its own goods, but for the last one: that one is asked about.
+  const bill = await h.typed(x.item, 1);
+  const own = await h.fromBill(bill, 1);
+  const knex = await knexOf(h.fyo);
+  const MANY = 33_000;
+  for (const [schemaName, name] of [
+    [PI, bill],
+    [PR, own],
+  ]) {
+    const [doc] = await knex(schemaName).where({ name });
+    const lines = await knex(`${schemaName}Item`).where({ parent: name });
+    const nameOf = (of: string, i: number) => `${of}-${i}`;
+    const copies = Array.from({ length: MANY }, (_, i) => i);
+    const put = (table: string, rows: Any[]) =>
+      knex.transaction((tx: Any) => tx.batchInsert(table, rows, 100));
+    await put(
+      schemaName,
+      copies.map((i) => ({
+        ...{ ...doc, name: nameOf(name, i) },
+        ...(schemaName === PR ? { backReference: nameOf(bill, i) } : {}),
+      }))
+    );
+    await put(
+      `${schemaName}Item`,
+      copies.map((i) => ({
+        ...{ ...lines[0], name: nameOf(lines[0].name, i) },
+        parent: nameOf(name, i),
+      }))
+    );
+  }
+  t.deepEqual(await h.owed(), [], 'all of them have their goods');
+  await knex(PR)
+    .where({ name: `${own}-${MANY - 1}` })
+    .update({ cancelled: 1 });
+  t.deepEqual(await h.owed(), [[back, 1, 110_000, 100_000]], 'but one');
+  await closeAll();
+  t.end();
+});
