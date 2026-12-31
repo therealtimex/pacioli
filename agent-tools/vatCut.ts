@@ -48,6 +48,15 @@ import { AgentToolError, FieldIssue, validationError } from './errors';
 import { IF_ON_REVENUE, ON_REVENUE, WHEN_PASSED } from './invoicedBefore';
 import { s } from './spec';
 import { taxOnRevenueOn } from './taxOnRevenue';
+import {
+  CONFIRM_METHOD,
+  METHOD_FIRST,
+  ON_REVENUE_RECURRING,
+  ON_REVENUE_SALE,
+  PaysVat,
+  methodParams,
+  paysVatOn,
+} from './vatCutMethod';
 
 export const VAT_CUT_ENDED = 'VAT_CUT_ENDED';
 const VAT_CUT_OUT = 'VAT-8-OUT';
@@ -93,16 +102,30 @@ export async function deliveredOnIssues(
 function refusalOf(
   r: VatCutReading,
   l: VatCutLine,
-  options: { mayState: boolean; ofOrder: boolean }
+  options: {
+    mayState: boolean;
+    ofOrder: boolean;
+    /** How the company pays VAT on the day that decides. */
+    pays: PaysVat;
+    /** On the cut's last day it paid VAT on revenue: no 8 % then either. */
+    noneBefore: boolean;
+  }
 ): string {
   const head = `line ${l.line}, ${l.item}: the 8% VAT rate ended on ${l.through} (${l.basis}), and`;
+  const { pays, noneBefore } = options;
+  const first = pays === 'unknown' ? ` ${METHOD_FIRST}` : '';
   // An order's line can have left on several days, and `day` is the last:
   // the part that left in time still takes 8 %, invoiced by itself.
   if (l.of === 'shipment' && options.ofOrder) {
+    const shipped = `${head} the last of its goods were shipped on ${l.day}.`;
+    if (pays === 'onRevenue')
+      return noneBefore
+        ? `${shipped} ${ON_REVENUE_SALE}`
+        : `${shipped} If part of the line left by ${r.cut.through}, invoice that quantity first, on its own invoice, at 8%. For the rest: ${ON_REVENUE_SALE}`;
     const rest = l.usual
       ? `${l.usual}, the usual rate, or another template`
       : 'another template (get_company_context.taxTemplates)';
-    return `${head} the last of its goods were shipped on ${l.day}. If part of the line left by ${r.cut.through}, invoice that quantity first, on its own invoice, at 8%; then the rest with ${rest}. If none of it did, use that tax for the whole line.`;
+    return `${shipped}${first} If part of the line left by ${r.cut.through}, invoice that quantity first, on its own invoice, at 8%; then the rest with ${rest}. If none of it did, use that tax for the whole line.`;
   }
   const day =
     l.of === 'shipment'
@@ -110,11 +133,17 @@ function refusalOf(
       : l.of === 'stated'
       ? `deliveredOn is ${l.day}`
       : `this sale is dated ${l.day}`;
-  const use = l.usual
-    ? `Use ${l.usual}, the usual rate, or another template.`
-    : 'Use another template (get_company_context.taxTemplates).';
+  const by = first
+    ? `${first.trim()} If it uses the deduction method, use`
+    : 'Use';
+  const use =
+    pays === 'onRevenue'
+      ? ON_REVENUE_SALE
+      : l.usual
+      ? `${by} ${l.usual}, the usual rate, or another template.`
+      : `${by} another template (get_company_context.taxTemplates).`;
   const state =
-    options.mayState && l.of === 'invoice'
+    options.mayState && l.of === 'invoice' && !noneBefore
       ? ` If the goods were delivered or the service completed by ${r.cut.through}, give deliveredOn (never the day money was received); for an invoice that replaces one of that time, the original's delivery day.`
       : '';
   return `${head} ${day}. ${use}${state}`;
@@ -172,21 +201,27 @@ export async function assertSaleInCut(
   if (!reading) return;
   const ended = reading.lines.filter((l) => l.ended);
   if (!ended.length) return assertUnitsLeft(doc, reading, options.field, kept);
-  const leftOut = deliveredOn
-    ? ''
-    : await dayLeftOut(doc, ended, options.daysLeftOut ?? []);
+  const before = await paysVatOn(doc.fyo, reading.cut.through);
+  const noneBefore = before === 'onRevenue';
+  const leftOut =
+    deliveredOn || noneBefore
+      ? ''
+      : await dayLeftOut(doc, ended, options.daysLeftOut ?? []);
+  const pays = await Promise.all(ended.map((l) => paysVatOn(doc.fyo, l.day)));
   const issues: FieldIssue[] = ended.map((l, i) => ({
     field: options.field(l.line),
     message: `${refusalOf(reading, l, {
       mayState,
       ofOrder: !doc.backReference,
+      pays: pays[i],
+      noneBefore,
     })}${i === ended.length - 1 ? `${leftOut} ${kept}` : ''}`,
     code: VAT_CUT_ENDED,
     params: {
       line: l.line,
       item: l.item,
       tax: l.tax,
-      usual: l.usual,
+      ...methodParams(pays[i], l.usual),
       through: l.through,
       basis: l.basis,
       day: l.day,
@@ -395,7 +430,10 @@ async function assertUnitsLeft(
     const { through } = reading.cut;
     const left = await unitsLeftAtCut(doc, orderItem, through, spans, quantity);
     if (quantity <= left.units + 1e-6) continue;
-    const rest = l.usual ?? 'another template';
+    const pays = await paysVatOn(doc.fyo, reading.invoiceDate);
+    const before = await paysVatOn(doc.fyo, through);
+    const rest =
+      pays === 'onRevenue' ? 'another tax' : l.usual ?? 'another template';
     const { uncredited } = left;
     // Goods that left in time aren't sent to 10 % when a credit note is due.
     const enough = uncredited.units > 0 && quantity <= uncredited.after + 1e-6;
@@ -425,6 +463,10 @@ async function assertUnitsLeft(
       : '';
     const later = enough
       ? ` Don't move units that left by ${through} to ${rest}.`
+      : pays === 'onRevenue'
+      ? ` Units that left later go on an invoice of their own; units that came back aren't billed. ${ON_REVENUE_SALE}`
+      : pays === 'unknown'
+      ? ` Units that came back aren't billed; units that left later go on an invoice of their own. ${METHOD_FIRST} If it uses the deduction method, give them ${rest}.`
       : ` Units that left later go on an invoice of their own with ${rest}; units that came back aren't billed.`;
     issues.push({
       field: field(l.line),
@@ -436,15 +478,17 @@ async function assertUnitsLeft(
               ', '
             )}.`
           : ''
-      } So this draft can have ${
-        left.units
-      } at 8%, not ${quantity}.${theirs}${credit}${later} ${kept}`,
+      } ${
+        before === 'onRevenue'
+          ? `This draft has ${quantity} at 8%. ${ON_REVENUE_SALE}`
+          : `So this draft can have ${left.units} at 8%, not ${quantity}.${theirs}${credit}${later}`
+      } ${kept}`,
       code: VAT_CUT_ENDED,
       params: {
         line: l.line,
         item: l.item,
         tax: l.tax,
-        usual: l.usual,
+        ...methodParams(pays, l.usual),
         through,
         units: left.units,
         others: left.others.join(', '),
@@ -472,6 +516,12 @@ export function recurringCutRefusal(err: unknown): AgentToolError | null {
       return `line ${at.line}, ${at.item}`;
     })
     .join('; ');
+  const change =
+    p.paysVat === 'onRevenue'
+      ? ON_REVENUE_RECURRING
+      : `${p.paysVat ? `${METHOD_FIRST} Then` : 'Then'} change the body's tax ${
+          p.usual ? `to ${p.usual}, the usual rate, or another template, ` : ''
+        }with update_recurring_template`;
   return new AgentToolError(
     err.code,
     `${lines}: the 8% VAT rate ended on ${String(p.through)} (${String(
@@ -480,14 +530,13 @@ export function recurringCutRefusal(err: unknown): AgentToolError | null {
       p.day
     )}. The period stays due until it is drafted. Draft the periods up to ${String(
       p.through
-    )} first, since a changed template changes them too; then change the body's tax ${
-      p.usual ? `to ${p.usual}, the usual rate, or another template,` : ''
-    } with update_recurring_template and call draft_due_recurring again. If the Human says this period's goods or service were delivered by ${String(
+    )} first, since a changed template changes them too. ${change} and call draft_due_recurring again. If ${
+      p.paysVat === 'onRevenue'
+        ? 'it paid VAT by deduction until then and '
+        : ''
+    }the Human says this period's goods or service were delivered by ${String(
       p.through
-    )}, draft it by hand with create_draft_sales_invoice and deliveredOn. The period still stays due: before you change the tax, tell the Human to choose "Entered another way" for it on Home, under Recurring documents that weren’t entered; then it isn't drafted again. If a second draft was made, its billedTwice names the one made by hand: discard the second (discard_draft), and the Human says so on Home.`.replace(
-      'tax  with',
-      'tax with'
-    ),
+    )}, draft it by hand with create_draft_sales_invoice and deliveredOn. The period still stays due: before you change the tax, tell the Human to choose "Entered another way" for it on Home, under Recurring documents that weren’t entered; then it isn't drafted again. If a second draft was made, its billedTwice names the one made by hand: discard the second (discard_draft), and the Human says so on Home.`,
     err.details
   );
 }
@@ -518,12 +567,17 @@ export interface VatCutNote {
   message: string;
 }
 
+const NOTHING: Words = { en: '', vi: '', pl: '' };
+const gap = (words: string) => (words ? ` ${words}` : '');
+
 function wordsOf(
   r: VatCutReading,
   l: VatCutLine,
   printed: boolean,
-  onRevenue: boolean
+  vat: boolean | null
 ): Words {
+  const onRevenue = vat === true;
+  const first = vat === null ? CONFIRM_METHOD : NOTHING;
   const at = dmy(l.day);
   const last = dmy(r.cut.through);
   const en = `Line ${l.line}, ${l.item}`;
@@ -546,7 +600,7 @@ function wordsOf(
     ? {
         en: ' whether the reduction in your percentage still applies',
         vi: ' xem mức giảm tỷ lệ trên doanh thu có còn áp dụng không',
-        pl: ', czy obniżka Twojego procentu nadal obowiązuje',
+        pl: ', czy nadal można obliczać VAT według obniżonego procentu przychodu',
       }
     : {
         en: ': 10% may apply',
@@ -595,9 +649,21 @@ function wordsOf(
       pl: `${pl}: ta sprzedaż ma VAT 8%, ale ta stawka skończyła się ${last} (${basis}), a liczy się dzień ${at}.${said.pl} ${ON_REVENUE.pl}`,
     };
   return {
-    en: `${en}: this sale charges 8% VAT, but that rate ended on ${last} (${basis}) and the day that counts is ${at}.${said.en} The usual rate is 10%${usual}. If 8% is wrong, the company owes the difference: don’t approve it, and ask your agent to correct it.`,
-    vi: `${vi}: hóa đơn bán này tính thuế GTGT 8%, nhưng thuế suất đó đã hết hiệu lực sau ngày ${last} (${basis}), còn ngày tính thuế là ${at}.${said.vi} Thuế suất thông thường là 10%${usual}. Nếu 8% là sai, công ty phải nộp phần chênh lệch: đừng duyệt, và hãy bảo trợ lý sửa lại.`,
-    pl: `${pl}: ta sprzedaż ma VAT 8%, ale ta stawka skończyła się ${last} (${basis}), a liczy się dzień ${at}.${said.pl} Zwykła stawka to 10%${usual}. Jeśli 8% jest błędne, firma dopłaca różnicę: nie zatwierdzaj i poproś agenta o poprawkę.`,
+    en: `${en}: this sale charges 8% VAT, but that rate ended on ${last} (${basis}) and the day that counts is ${at}.${
+      said.en
+    }${gap(
+      first.en
+    )} The usual rate is 10%${usual}. If 8% is wrong, the company owes the difference: don’t approve it, and ask your agent to correct it.`,
+    vi: `${vi}: hóa đơn bán này tính thuế GTGT 8%, nhưng thuế suất đó đã hết hiệu lực sau ngày ${last} (${basis}), còn ngày tính thuế là ${at}.${
+      said.vi
+    }${gap(
+      first.vi
+    )} Thuế suất thông thường là 10%${usual}. Nếu 8% là sai, công ty phải nộp phần chênh lệch: đừng duyệt, và hãy bảo trợ lý sửa lại.`,
+    pl: `${pl}: ta sprzedaż ma VAT 8%, ale ta stawka skończyła się ${last} (${basis}), a liczy się dzień ${at}.${
+      said.pl
+    }${gap(
+      first.pl
+    )} Zwykła stawka to 10%${usual}. Jeśli 8% jest błędne, firma dopłaca różnicę: nie zatwierdzaj i poproś agenta o poprawkę.`,
   };
 }
 
@@ -605,21 +671,40 @@ function wordsOf(
 function ownWordsOf(
   r: VatCutReading,
   l: VatCutLine,
-  doc: { posted: boolean; atTill: boolean; onRevenue: boolean }
+  doc: { posted: boolean; atTill: boolean; vat: boolean | null }
 ): Words {
+  const first = doc.vat === null ? CONFIRM_METHOD : NOTHING;
   const day = dmy(l.day);
   const last = dmy(r.cut.through);
   const { basis } = r.cut;
   const usual = l.usual ? ` (${l.usual})` : '';
-  if (doc.onRevenue)
+  if (doc.vat)
     return {
       en: `Line ${l.line}, ${l.item}: this sale charges 8% VAT with the company's own tax template ${l.tax}, but that rate ended on ${last} (${basis}) and the day that counts is ${day}. ${ON_REVENUE.en}`,
       vi: `Dòng ${l.line}, ${l.item}: hóa đơn bán này tính thuế GTGT 8% theo mẫu thuế riêng của công ty ${l.tax}, nhưng thuế suất đó đã hết hiệu lực sau ngày ${last} (${basis}), còn ngày tính thuế là ${day}. ${ON_REVENUE.vi}`,
       pl: `Wiersz ${l.line}, ${l.item}: ta sprzedaż ma VAT 8% z własnego szablonu podatku firmy ${l.tax}, ale ta stawka skończyła się ${last} (${basis}), a liczy się dzień ${day}. ${ON_REVENUE.pl}`,
     };
-  const en = `Line ${l.line}, ${l.item}: this sale charges 8% VAT with the company's own tax template ${l.tax}, but that rate ended on ${last} (${basis}) and the day that counts is ${day}. 8% can still be right if the goods or service were delivered by ${last}. If they were not, the usual rate is 10%${usual}`;
-  const vi = `Dòng ${l.line}, ${l.item}: hóa đơn bán này tính thuế GTGT 8% theo mẫu thuế riêng của công ty ${l.tax}, nhưng thuế suất đó đã hết hiệu lực sau ngày ${last} (${basis}), còn ngày tính thuế là ${day}. Mức 8% vẫn có thể đúng nếu hàng đã giao hoặc dịch vụ đã hoàn thành chậm nhất ngày ${last}. Nếu không, thuế suất thông thường là 10%${usual}`;
-  const pl = `Wiersz ${l.line}, ${l.item}: ta sprzedaż ma VAT 8% z własnego szablonu podatku firmy ${l.tax}, ale ta stawka skończyła się ${last} (${basis}), a liczy się dzień ${day}. 8% może nadal być poprawne, jeśli towar lub usługę dostarczono najpóźniej ${last}. Jeśli nie, zwykła stawka to 10%${usual}`;
+  const en = `Line ${l.line}, ${
+    l.item
+  }: this sale charges 8% VAT with the company's own tax template ${
+    l.tax
+  }, but that rate ended on ${last} (${basis}) and the day that counts is ${day}.${gap(
+    first.en
+  )} 8% can still be right if the goods or service were delivered by ${last}. If they were not, the usual rate is 10%${usual}`;
+  const vi = `Dòng ${l.line}, ${
+    l.item
+  }: hóa đơn bán này tính thuế GTGT 8% theo mẫu thuế riêng của công ty ${
+    l.tax
+  }, nhưng thuế suất đó đã hết hiệu lực sau ngày ${last} (${basis}), còn ngày tính thuế là ${day}.${gap(
+    first.vi
+  )} Mức 8% vẫn có thể đúng nếu hàng đã giao hoặc dịch vụ đã hoàn thành chậm nhất ngày ${last}. Nếu không, thuế suất thông thường là 10%${usual}`;
+  const pl = `Wiersz ${l.line}, ${
+    l.item
+  }: ta sprzedaż ma VAT 8% z własnego szablonu podatku firmy ${
+    l.tax
+  }, ale ta stawka skończyła się ${last} (${basis}), a liczy się dzień ${day}.${gap(
+    first.pl
+  )} 8% może nadal być poprawne, jeśli towar lub usługę dostarczono najpóźniej ${last}. Jeśli nie, zwykła stawka to 10%${usual}`;
   if (doc.atTill)
     return {
       en: `${en}. Change the item's tax before the next sale.`,
@@ -653,9 +738,9 @@ function lateWordsOf(
   const what = onRevenue
     ? ON_REVENUE
     : {
-        en: `10% may apply to what passes to the buyer after that day, unless the rate is extended. ${WHEN_PASSED.en}${or.en}`,
-        vi: `Phần hàng chuyển giao cho bên mua sau ngày đó có thể phải áp dụng 10%, trừ khi thuế suất này được gia hạn. ${WHEN_PASSED.vi}${or.vi}`,
-        pl: `Do towaru, który przechodzi na nabywcę po tym dniu, może mieć zastosowanie 10%, chyba że stawkę przedłużono. ${WHEN_PASSED.pl}${or.pl}`,
+        en: `10% may apply to what passes to the buyer after that day, unless the 8% relief is extended. ${WHEN_PASSED.en}${or.en}`,
+        vi: `Phần hàng chuyển giao cho bên mua sau ngày đó có thể phải áp dụng 10%, trừ khi chính sách giảm thuế GTGT xuống 8% được gia hạn. ${WHEN_PASSED.vi}${or.vi}`,
+        pl: `Do towaru, który przechodzi na nabywcę po tym dniu, może mieć zastosowanie 10%, chyba że przedłużono stosowanie stawki 8%. ${WHEN_PASSED.pl}${or.pl}`,
       };
   return {
     en: `Line ${l.line}, ${l.item}: this sale is dated ${date} and charges 8%, but the goods left on ${shipped} (the posted shipment), after that rate ended on ${last} (${basis}). ${what.en} Don't date an invoice earlier than the day it is issued.`,
@@ -682,19 +767,18 @@ export async function vatCutNote(doc: Doc): Promise<VatCutNote | null> {
     r.side === 'sales'
       ? await taxOnRevenueOn(doc.fyo, r.invoiceDate)
       : { vat: false };
-  const onRevenue = vat === true;
-  const is = { posted: !!submitted, atTill: !!tillSession, onRevenue };
+  const is = { posted: !!submitted, atTill: !!tillSession, vat };
   const lines = [
     ...(pack?.lines ?? []).map((l) => ({
       l,
-      words: wordsOf(r, l, printed, onRevenue),
+      words: wordsOf(r, l, printed, vat),
     })),
     ...(own?.lines ?? []).map((l) => ({
       l,
       words:
         l.ended && !printed
           ? ownWordsOf(r, l, is)
-          : wordsOf(r, l, printed, onRevenue),
+          : wordsOf(r, l, printed, vat),
     })),
     ...(late?.lines ?? []).map((l) => ({
       l,
@@ -760,6 +844,8 @@ export async function vatCutShipped(
   const shippedOn = await shipmentDay(fyo, doc, rows[0].row);
   const cut = shippedOn && vatCutDay(spans, shippedOn);
   if (!cut || !cut.inForce) return {};
+  // It had no 8 % then: vatOnDirectSale says what is wrong.
+  if ((await paysVatOn(fyo, shippedOn)) === 'onRevenue') return {};
   const lines = rows.map((r) => r.line);
   const again = lines
     .map((line) => `{ line: ${line}, tax: "${VAT_CUT_OUT}" }`)

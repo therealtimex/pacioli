@@ -496,7 +496,7 @@ test('a credit note that isn’t enough: says what it leaves', async (t) => {
   t.match(e.message, new RegExp(`billed on ${x}, post the credit note`));
   t.match(
     e.message,
-    /this draft can then have 1 at 8%\. Units that left later/
+    /this draft can then have 1 at 8%\. Units that came back aren't billed; units that left later/
   );
   t.doesNotMatch(e.message, /save this draft again at 8%/);
   t.end();

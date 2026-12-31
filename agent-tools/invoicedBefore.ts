@@ -26,14 +26,14 @@ export const WHEN_PASSED: Words = {
 export const ON_REVENUE: Words = {
   en: 'You pay VAT on revenue. Ask your accountant whether the reduction in your percentage still applies to this delivery.',
   vi: 'Bạn nộp thuế GTGT theo tỷ lệ trên doanh thu. Hãy hỏi kế toán xem mức giảm tỷ lệ này có còn áp dụng cho lần giao hàng này không.',
-  pl: 'Płacisz VAT od przychodu. Zapytaj księgowego, czy obniżka Twojego procentu nadal obejmuje tę dostawę.',
+  pl: 'Płacisz VAT od przychodu. Zapytaj księgowego, czy do tej dostawy nadal stosuje się obniżony procent przychodu przy obliczaniu VAT.',
 };
 
 /** Beside 10 %, while nobody has said how the company pays VAT. */
 export const IF_ON_REVENUE: Words = {
   en: ' Do you pay VAT on revenue? Then ask your accountant whether the reduction in your percentage still applies instead.',
   vi: ' Bạn nộp thuế GTGT theo tỷ lệ trên doanh thu? Khi đó hãy hỏi kế toán xem mức giảm tỷ lệ này có còn áp dụng không.',
-  pl: ' Płacisz VAT od przychodu? Wtedy zapytaj księgowego, czy obniżka Twojego procentu nadal obowiązuje.',
+  pl: ' Płacisz VAT od przychodu? Wtedy zapytaj księgowego, czy do tej dostawy nadal stosuje się obniżony procent przychodu przy obliczaniu VAT.',
 };
 
 /** For the agent, about what is posted: who checks what before a change. */

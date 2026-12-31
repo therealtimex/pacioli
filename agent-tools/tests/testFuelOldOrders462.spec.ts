@@ -790,7 +790,7 @@ test('who pays VAT on revenue is not asked; not known, only asked', async (t) =>
     if (asks)
       t.match(
         d.vatNotDeclared.message,
-        /as a share of its revenue\? Then it adds none/
+        /First confirm how you pay VAT\. If you pay it on revenue, do not add 10% to this line\. .+ If it is fuel/
       );
   }
   t.end();

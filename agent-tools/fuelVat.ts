@@ -54,6 +54,7 @@ import {
   WHEN_PASSED,
 } from './invoicedBefore';
 import { taxOnRevenueOn } from './taxOnRevenue';
+import { CONFIRM_METHOD } from './vatCutMethod';
 import { itemTaxOn, statedDay } from './vatCutLeft';
 import { templateOf } from './vatNotDeducted';
 
@@ -364,9 +365,9 @@ function aboutWords(vatUnknown: boolean): Words {
   const last = dmy(through);
   const unless = vatUnknown
     ? {
-        en: ' Does your company pay VAT as a share of its revenue? Then it adds none to its sales, and it is right that the line has none.',
-        vi: ' Công ty bạn nộp thuế GTGT theo tỷ lệ trên doanh thu? Khi đó không cộng thuế vào giá bán, và không có thuế GTGT là đúng.',
-        pl: ' Firma płaci VAT jako procent przychodu? Wtedy nie dolicza go do sprzedaży i brak VAT jest poprawny.',
+        en: ` ${CONFIRM_METHOD.en}`,
+        vi: ` ${CONFIRM_METHOD.vi}`,
+        pl: ` ${CONFIRM_METHOD.pl}`,
       }
     : { en: '', vi: '', pl: '' };
   return {

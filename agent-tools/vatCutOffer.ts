@@ -16,6 +16,12 @@ import {
 import { ModelNameEnum } from 'models/types';
 import { parseVatTemplateName } from 'regional/vn';
 import { toCalendarDate } from 'utils/dates';
+import {
+  METHOD_FIRST,
+  ON_REVENUE_ITEM,
+  ON_REVENUE_OFFER,
+  paysVatOn,
+} from './vatCutMethod';
 
 const dmy = (iso: string) => iso.split('-').reverse().join('/');
 
@@ -36,10 +42,15 @@ export async function vatCutOffer(doc: Doc): Promise<VatCutOffer> {
   const which =
     lines.length > 1 ? `Lines ${lines.join(', ')} are` : `Line ${lines[0]} is`;
   const head = `${which} at 8% VAT, which ended on ${dmy(through)} (${basis}).`;
+  const pays = await paysVatOn(doc.fyo, date);
   const message =
-    doc.schemaName === ModelNameEnum.PurchaseOrder
+    pays === 'onRevenue' && doc.schemaName !== ModelNameEnum.PurchaseOrder
+      ? `${head} ${ON_REVENUE_OFFER} Correct it before the customer sees it.`
+      : doc.schemaName === ModelNameEnum.PurchaseOrder
       ? `${head} The supplier's invoice will probably charge 10%, so the total can be higher. Ask the Human.`
-      : `${head} Unless the goods or service were delivered by then, the invoice will be refused at 8%, and at the usual 10% the customer pays more than this total. Ask the Human which rate applies, and correct it before the customer sees it.`;
+      : `${head}${
+          pays === 'unknown' ? ` ${METHOD_FIRST}` : ''
+        } Unless the goods or service were delivered by then, the invoice will be refused at 8%, and at the usual 10% the customer pays more than this total. Ask the Human which rate applies, and correct it before the customer sees it.`;
   return { vatCutEnded: { through, lines, message } };
 }
 
@@ -57,6 +68,7 @@ export async function vatCutOnItem(
     await companyToday(fyo)
   );
   if (!ended) return {};
+  const pays = await paysVatOn(fyo, await companyToday(fyo));
   const at10 = usualTemplate('VAT-8-OUT');
   const usual =
     at10 && (await fyo.db.exists(ModelNameEnum.Tax, at10)) ? ` (${at10})` : '';
@@ -67,7 +79,13 @@ export async function vatCutOnItem(
         through
       )} (${basis}). New sales of this item at 8% ${
         pack ? 'are refused' : 'only get a warning'
-      } unless they were delivered by then. The usual rate is 10%${usual}; ask the Human which rate this item takes.`,
+      } unless they were delivered by then. ${
+        pays === 'onRevenue'
+          ? ON_REVENUE_ITEM
+          : `${
+              pays === 'unknown' ? `${METHOD_FIRST} ` : ''
+            }The usual rate is 10%${usual}; ask the Human which rate this item takes.`
+      }`,
     },
   };
 }

@@ -37,6 +37,7 @@ import { ModelNameEnum } from 'models/types';
 import type { HouseholdWords as Words } from 'regional/vnHouseholdTax';
 import { storedCalendarDate } from 'utils/dates';
 import { AGENT_TOOL_CALL } from './store';
+import { paysVatOn } from './vatCutMethod';
 
 type Row = Record<string, unknown>;
 
@@ -538,6 +539,8 @@ async function read(
     if (!first) continue;
     const left = vatCutDay(spans, first);
     if (!left.inForce) continue;
+    // On revenue then: it had no 8 %, and vatOnDirectSale says the rest.
+    if ((await paysVatOn(fyo, first)) === 'onRevenue') continue;
     const last = shipped.last ?? said;
     const part = !last || !vatCutDay(spans, last).inForce;
     const day = part ? first : last;

@@ -37,6 +37,7 @@ import { listTemplates, loadTemplate, nextDue } from './recurring/recurring';
 import { s } from './spec';
 import type { ReadTool } from './types';
 import { taxOnRevenueOn } from './taxOnRevenue';
+import { METHOD_FIRST } from './vatCutMethod';
 
 type Row = Record<string, unknown>;
 
@@ -91,6 +92,8 @@ export interface VatCutStatus {
   ownTemplates: OwnTemplates | null;
   /** It pays VAT as a share of its revenue: 8 % and 10 % aren't its rates. */
   onRevenue: boolean;
+  /** Nobody has said yet how it pays VAT: that comes before any rate. */
+  vatUnknown: boolean;
   /** Issue 462: apart from the lists and counts; null when there is nothing. */
   notDeclared: NotDeclared | null;
   counts: {
@@ -318,7 +321,10 @@ export async function vatCutStatus(
       (await fyo.db.getAllRaw(ModelNameEnum.Tax, { fields: ['name'] })) as Row[]
     ).map((r) => String(r.name))
   );
+  const { vat } = await taxOnRevenueOn(fyo, today);
+  const onRevenue = vat === true;
   const usualOf = (tax: string) => {
+    if (onRevenue) return null;
     const usual = usualTemplate(tax);
     return usual && taxes.has(usual) ? usual : null;
   };
@@ -412,7 +418,8 @@ export async function vatCutStatus(
           recurring: ownRecurring,
         }
       : null,
-    onRevenue: (await taxOnRevenueOn(fyo, today)).vat === true,
+    onRevenue,
+    vatUnknown: vat === null,
     notDeclared: await notDeclaredStatus(fyo, today, spans, {
       items: taxed.filter((i) => isNotDeclared(i.tax)),
       itemGroups: groups.filter((g) => isNotDeclared(g.tax)),
@@ -464,10 +471,14 @@ function whatToDo(v: VatCutStatus): string {
     ? ` The owner recorded 8% VAT from ${begun.from} to ${begun.through} (${begun.basis}). Pacioli hasn't read that text. Items moved to 10% stay there until you change them: ask the Human which go back. Sales since ${begun.from} may have been invoiced at 10%. Under the last decree (174/2025 Art. 1(5)) such an invoice was corrected first, and then seller and buyer adjusted their VAT. Ask the accountant what the new text says before you change any.`
     : '';
   const ask = v.onRevenue
-    ? "This company pays VAT on its revenue, so 10% isn't its rate: ask the Human to have their accountant say whether the reduction in its percentage still applies after that day, and what these items should have."
-    : 'Before changing anything, ask the Human which rate each item takes: 10% is the usual one, and some goods have their own.';
+    ? "This company pays VAT on its revenue, so 10% isn't its rate: ask the Human to have their accountant say whether the reduction in its percentage still applies after that day, and what these items should have. Its sales have no separate VAT line."
+    : `${
+        v.vatUnknown ? `${METHOD_FIRST} ` : ''
+      }Before changing anything, ask the Human which rate each item takes: 10% is the usual one, and some goods have their own.`;
   const change = v.inForce
     ? `Change an item from the first day after ${v.through} (update_item tax), not before: until then 8% is right.`
+    : v.onRevenue
+    ? 'Once they have, take the tax off the items still on 8% and set their full selling price (update_item { tax: null, rate }): the till uses both.'
     : 'Items still on 8% can be changed now (update_item tax).';
   const periods = `Draft recurring periods up to ${v.through} before changing a recurring document's body, which its undrafted periods take too.`;
   const extended =
@@ -495,7 +506,11 @@ function whatToDo(v: VatCutStatus): string {
     next ? v.through : 'then'
   }; suppliers' bills are kept as issued. ${ask} ${change} A sale made later for goods delivered by ${
     v.through
-  } needs both deliveredOn and that line's tax as VAT-8-OUT, since the item now gives another rate. ${periods} An order or a quote needs no change: give lineTaxes when you make its invoice. ${extended}${own}${since}`;
+  } needs both deliveredOn and that line's tax as VAT-8-OUT, since the item now gives another rate. ${periods} An order or a quote needs no change: give lineTaxes when you make its invoice${
+    v.onRevenue
+      ? ' (tax: null), and check that its price is the full one agreed: it can still be the price before tax'
+      : ''
+  }. ${extended}${own}${since}`;
 }
 
 /** Issue 462: what the agent does about goods on "no VAT declared". */
@@ -595,7 +610,7 @@ export const getVatCutStatusTool: ReadTool = {
   name: 'get_vat_cut_status',
   kind: 'read',
   description:
-    "Issue 258, a company in Vietnam: the temporary 8% VAT rate: its last day (31/12/2026, or a later one the owner recorded, with the legal basis), whether it applies today, and what is still on it: items (their own tax, or their group's, and `usual`, the usual rate's template), item groups, recurring documents with the next due date, open orders and quotes with their line numbers, and invoice drafts dated after it ended. `whatToDo` says what to change and when. Only the VAT-8-OUT and VAT-8-IN templates count; `ownTemplates` names the company's own sales templates at 8% and the items, item groups and recurring documents on them; it is null when there are none. `notDeclared` (issue 462; null when there is nothing) names what is on VAT-KKKNT-OUT or -IN, no VAT declared, as fuel was up to its `through`; only the Human knows which of it is fuel, and its own `whatToDo` says what to ask and change. Reads only. A preview: which day decides (delivery or invoice) waits for an accountant. Outside Vietnam: applies false.",
+    "Issue 258, a company in Vietnam: the temporary 8% VAT rate: its last day (31/12/2026, or a later one the owner recorded, with the legal basis), whether it applies today, and what is still on it: items (their own tax, or their group's, and `usual`, the usual rate's template; null when the company pays VAT on its revenue, `onRevenue`, as 10% isn't its rate; `vatUnknown`: nobody has said how it pays, so ask that first), item groups, recurring documents with the next due date, open orders and quotes with their line numbers, and invoice drafts dated after it ended. `whatToDo` says what to change and when. Only the VAT-8-OUT and VAT-8-IN templates count; `ownTemplates` names the company's own sales templates at 8% and the items, item groups and recurring documents on them; it is null when there are none. `notDeclared` (issue 462; null when there is nothing) names what is on VAT-KKKNT-OUT or -IN, no VAT declared, as fuel was up to its `through`; only the Human knows which of it is fuel, and its own `whatToDo` says what to ask and change. Reads only. A preview: which day decides (delivery or invoice) waits for an accountant. Outside Vietnam: applies false.",
   input,
   async run(ctx, { limit = 100 }: { limit?: number }) {
     const v = await vatCutStatus(ctx.fyo);
