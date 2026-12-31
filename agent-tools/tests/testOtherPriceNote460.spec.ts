@@ -33,20 +33,30 @@ const write = (tool: string, input: Record<string, unknown>) =>
   });
 const ask = (schemaName: string, name: string) =>
   write('request_approval', { schemaName, name });
-async function post(schemaName: string, name: string): Promise<string> {
-  const { approval } = await ask(schemaName, name);
-  await decideApproval(
+const decide = (id: string, decision: 'approve' | 'reject') =>
+  decideApproval(
     fyo,
-    approval.id,
+    id,
     {
-      decision: 'approve',
+      decision,
       approverId: 'human-1',
       approverKind: 'human',
       reason: 'đã kiểm tra',
     },
     TOKEN
   );
-  await write('submit_document', { schemaName, name });
+async function post(
+  schemaName: string,
+  name: string,
+  action: 'submit' | 'cancel' = 'submit'
+): Promise<string> {
+  const { approval } = await write('request_approval', {
+    ...{ schemaName, name, action },
+  });
+  await decide(approval.id, 'approve');
+  await write(action === 'cancel' ? 'cancel_document' : 'submit_document', {
+    ...{ schemaName, name },
+  });
   return name;
 }
 const page = async (id: string) =>
@@ -171,6 +181,34 @@ test('the draft, its approval and Month end say the same', async (t) => {
   t.deepEqual(left.receipts[0].receipts, [receipt]);
   t.notOk(left.isYearEnd);
   t.notOk(/close the year/.test(left.todo.en));
+  t.end();
+});
+
+test('the goods receipt is wrong: the advice, followed to its end', async (t) => {
+  const party = await supplier();
+  const receipt = await post(RECEIPT, await came(party, 8));
+  const { name, answer } = await billAt(receipt, party, '90000');
+  const { approval } = await ask(PI, name);
+  t.match(answer.otherPrice.words.en, /open, reject the request if one is/);
+  t.match(answer.otherPrice.next, /the approver rejects a waiting one first/);
+  const discard = () =>
+    write('discard_draft', { schemaName: PI, name }).then(
+      () => 'done',
+      (e: Any) => e.details?.draftCode as string
+    );
+  t.equal(await discard(), 'DRAFT_IN_APPROVAL', 'not while it waits');
+  await decide(approval.id, 'reject');
+  t.equal(await discard(), 'done', 'once it is rejected');
+  await post(RECEIPT, receipt, 'cancel');
+  const again = await post(RECEIPT, await came(party, 8, '90000'));
+  const made = await billAt(again, party, '90000');
+  t.equal(made.answer.otherPrice, undefined, 'nothing is asked any more');
+  await post(PI, made.name);
+  const left = (await monthEnd('03', '31'))?.receipts ?? [];
+  t.notOk(
+    left.some((x: Any) => x.party === party),
+    'nothing is left'
+  );
   t.end();
 });
 

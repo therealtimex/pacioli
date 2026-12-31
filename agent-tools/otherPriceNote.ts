@@ -24,7 +24,7 @@ import { freeGoodsNote } from './freeGoodsNote';
 import { companyCurrency } from './helpers';
 import { amountIn, joinWords } from './lateBills';
 import { moneyToString } from './money';
-import { vatInCostNote } from './vatInCost';
+import { AGAIN, vatInCostNote } from './vatInCost';
 import type { OtherPricesLeft, OtherPriceView } from './viewTypes';
 
 const { PurchaseInvoice, PurchaseReceipt } = ModelNameEnum;
@@ -62,9 +62,9 @@ const BILL: HouseholdWords = {
   pl: 'Faktura jest błędna? Poproś agenta o jej poprawienie.',
 };
 const RECEIPT: HouseholdWords = {
-  en: 'Is the goods receipt wrong? Don’t approve yet. If nothing of it was sold, moved or sent back and its month is open, have your agent discard this bill, enter the goods receipt again at the invoice’s price, and make the bill from that one. Otherwise approve the bill, as what you owe is right, and show your accountant {what}.',
-  vi: 'Phiếu nhập kho sai? Đừng duyệt vội. Nếu chưa có hàng nào của phiếu này được bán, chuyển kho hoặc trả lại, và tháng đó chưa khóa sổ, hãy yêu cầu agent bỏ hóa đơn này, nhập lại phiếu nhập kho theo giá trên hóa đơn, rồi lập hóa đơn từ phiếu mới. Nếu không, hãy duyệt hóa đơn, vì số tiền bạn nợ là đúng, và cho kế toán xem {what}.',
-  pl: 'Przyjęcie jest błędne? Jeszcze nie zatwierdzaj. Jeśli nic z niego nie sprzedano, nie przeniesiono ani nie odesłano, a jego miesiąc jest otwarty, poproś agenta, aby odrzucił tę fakturę, wprowadził przyjęcie ponownie po cenie z faktury i z niego utworzył fakturę. W przeciwnym razie zatwierdź fakturę, bo kwota do zapłaty jest poprawna, i pokaż księgowemu {what}.',
+  en: 'Is the goods receipt wrong? Don’t approve yet. If nothing of it was sold, moved or sent back and its month is open, reject the request if one is waiting for you, then have your agent discard this bill, enter the goods receipt again at the invoice’s price, and make the bill from that one. Otherwise approve the bill, as what you owe is right, and show your accountant {what}.',
+  vi: 'Phiếu nhập kho sai? Đừng duyệt vội. Nếu chưa có hàng nào của phiếu này được bán, chuyển kho hoặc trả lại, và tháng đó chưa khóa sổ, hãy từ chối yêu cầu nếu có yêu cầu đang chờ bạn duyệt, rồi bảo agent bỏ hóa đơn này, nhập lại phiếu nhập kho theo giá trên hóa đơn và lập hóa đơn từ phiếu mới. Nếu không, hãy duyệt hóa đơn, vì số tiền bạn nợ là đúng, và cho kế toán xem {what}.',
+  pl: 'Przyjęcie jest błędne? Jeszcze nie zatwierdzaj. Jeśli nic z niego nie sprzedano, nie przeniesiono ani nie odesłano, a jego miesiąc jest otwarty, odrzuć wniosek, jeśli na Ciebie czeka, a potem poproś agenta, aby usunął szkic tej faktury, wprowadził przyjęcie ponownie po cenie z faktury i z niego utworzył fakturę. W przeciwnym razie zatwierdź fakturę, bo kwota do zapłaty jest poprawna, i pokaż księgowemu {what}.',
 };
 const THE_AMOUNT: HouseholdWords = {
   en: 'the {amount}',
@@ -221,7 +221,7 @@ export async function otherPriceNote(
         what: isEven || batch ? THESE : fillReturnWords(THE_AMOUNT, { amount }),
       }),
     ]),
-    next: "Before request_approval, compare the price with the supplier's invoice, and tell the Human. The bill is wrong: update_draft_invoice. The goods receipt is wrong: only with the Human's go-ahead, and only if nothing of it was sold, moved or sent back and its month is open: discard_draft this bill, have the goods receipt cancelled, enter it again at the invoice's price, and make the bill from that one with draft_invoice_from_receipt. Otherwise the bill is right as it is: go on, and tell the Human to show the amount to the accountant.",
+    next: `Before request_approval, compare the price with the supplier's invoice, and tell the Human. The bill is wrong: update_draft_invoice. The goods receipt is wrong: only with the Human's go-ahead, and only if nothing of it was sold, moved or sent back and its month is open: discard_draft this bill, have the goods receipt cancelled, enter it again at the invoice's price, and make the bill from that one with draft_invoice_from_receipt. Otherwise the bill is right as it is: go on, and tell the Human to show the amount to the accountant. ${AGAIN}`,
   };
 }
 
