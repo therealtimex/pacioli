@@ -81,6 +81,8 @@ async function company(kind: Any, method: Method) {
     return post(PR, name);
   };
   const back = (receipt: string, units: number) => sent(PR, receipt, units);
+  const sentBack = (receipt: string, units: number, on: string) =>
+    sent(PR, receipt, units, on);
   const note = (bill: string, units: number, on?: string) =>
     sent(PI, bill, units, on);
   /** By goods return: the units and the amount to get a debit note for. */
@@ -102,7 +104,32 @@ async function company(kind: Any, method: Method) {
   };
   const alone = (item: string, quantity: number) =>
     c.receive([{ item, quantity, rate: 100000 }], date());
-  return { ...c, order, fromBill, back, note, owed, start, alone };
+  /** A bill typed by hand: it names no order and no goods receipt. */
+  const typed = async (item: string, quantity: number, on = date()) => {
+    const line = { item, quantity, rate: c.fyo.pesa(100000), tax: VAT };
+    return c
+      .add(
+        PI,
+        {
+          ...{ party: 'NCC', account: c.acc('331'), date: day(on) },
+          items: [{ ...line, account: c.acc('3389') }],
+        },
+        true
+      )
+      .then((x: Any) => String(x?.name ?? x));
+  };
+  return {
+    ...c,
+    order,
+    fromBill,
+    back,
+    note,
+    owed,
+    start,
+    alone,
+    typed,
+    sentBack,
+  };
 }
 
 /** What each does, then the units of its first goods return still missing. */
@@ -250,6 +277,51 @@ const CASES: [string, number, (h: Any) => Promise<string>][] = [
       return back;
     },
   ],
+  [
+    'the supplier billed the new ones too, on a typed bill',
+    2,
+    async (h) => {
+      const x = await h.start(6, 6, 6);
+      const back = await h.back(x.first, 2);
+      await x.receive(2);
+      await h.typed(x.item, 2);
+      return back;
+    },
+  ],
+  [
+    'and gave credit on that typed bill',
+    0,
+    async (h) => {
+      const x = await h.start(6, 6, 6);
+      const back = await h.back(x.first, 2);
+      await x.receive(2);
+      await h.note(await h.typed(x.item, 2), 2);
+      return back;
+    },
+  ],
+  [
+    'a typed bill with its own goods',
+    0,
+    async (h) => {
+      const x = await h.start(6, 6, 6);
+      const back = await h.back(x.first, 2);
+      await x.receive(2);
+      await h.fromBill(await h.typed(x.item, 3), 3);
+      return back;
+    },
+  ],
+  [
+    'the first two credited, the new ones on a typed bill, then two more back',
+    2,
+    async (h) => {
+      const x = await h.start(6, 6, 6);
+      await h.back(x.first, 2);
+      await h.note(x.bill, 2);
+      await x.receive(2);
+      await h.typed(x.item, 2);
+      return h.back(x.first, 2);
+    },
+  ],
 ];
 
 for (const kind of ['household', 'tt133'])
@@ -306,6 +378,47 @@ for (const from of ['the order', 'the bill'])
     else await h.fromBill(x.bill, 2, '2026-09-03');
     t.deepEqual(await h.owed(), [], 'August, looked at again');
     t.deepEqual(await h.owed('09', '30'), [], 'not in September');
+    await closeAll();
+    t.end();
+  });
+
+test('issue 475: new ones of the month after went back again, or were billed', async (t) => {
+  const h: Any = await company('tt133', 'MovingAverage');
+  const x = await h.start(6, 6, 6);
+  const back = await h.back(x.first, 2);
+  const again = await x.receive(2, '2026-09-03');
+  t.deepEqual(await h.owed(), [], 'they are here');
+  const second = await h.sentBack(again, 2, '2026-09-04');
+  const its = (name: string) => [name, 2, 220_000, 200_000];
+  t.deepEqual(await h.owed(), [its(back)], 'in August: none came to stay');
+  t.deepEqual(await h.owed('09', '30'), [its(second)], 'in September');
+  await x.receive(2, '2026-09-05');
+  t.deepEqual(await h.owed(), [], 'and new ones for those');
+  await h.typed(x.item, 2, '2026-09-06');
+  t.deepEqual(await h.owed(), [], "the bill for them isn't in August");
+  t.equal((await h.owed('09', '30')).length, 1, 'but in September');
+  await closeAll();
+  t.end();
+});
+
+for (const [units, left] of [
+  [2, 2],
+  [3, 1],
+  [4, 0],
+])
+  test(`issue 475: two bills on one order, 2 back of each, ${units} came again`, async (t) => {
+    const h: Any = await company('tt133', 'MovingAverage');
+    const o = await h.order(12);
+    const firsts = [];
+    for (let i = 0; i < 2; i++)
+      firsts.push(await h.fromBill(await o.bill(6), 6));
+    const backs = [await h.back(firsts[0], 2), await h.back(firsts[1], 2)];
+    await o.receive(units);
+    t.deepEqual(
+      await h.owed(),
+      left ? [[backs[1], left, left * 110_000, left * 100_000]] : [],
+      'only what is still missing, of the one that went back last'
+    );
     await closeAll();
     t.end();
   });

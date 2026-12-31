@@ -552,6 +552,8 @@ async function waitingOn(
   const pairs: MatchedPair[] = [];
   const out: Waiting = { notes: [], backs: [], before: new Map() };
   const asked: { other: Back; of: Open[] }[] = [];
+  /** By group of papers: what went back, and how it is named. */
+  const sent: { backs: Open[]; name: (of: Open[]) => Promise<void> }[] = [];
   if (!papers) return out;
   const { of: on, least, receiptOf } = await reader(fyo, account, papers);
   for (const group of delivered(papers.receipts, papers.bills)) {
@@ -623,33 +625,45 @@ async function waitingOn(
       if (on?.isAsked || (on?.isOnIt && o.value <= least))
         out.before.set(on.of, (out.before.get(on.of) ?? 0) + o.value);
     }
-    // Not those whose replacement came from the order.
-    const sent = backs.sort((a, b) => byDay(asDay(a), asDay(b)));
-    const left = await stillMissing(
-      fyo,
-      sent.map((o) => ({
-        name: o.paper.name,
-        item: o.key.split('\u0000')[0],
-        units: o.units,
-      })),
-      toDate
-    );
-    const missing = sent.flatMap((o, i) =>
-      left[i] > 0
-        ? [{ ...o, units: left[i], value: (o.value * left[i]) / o.units }]
-        : []
-    );
-    for (const of of byPaper(missing, least)) {
-      const ifOn = of.flatMap((o) =>
-        o.isAsked ? [{ item: o.key.split('\u0000')[0], bill: o.bill! }] : []
-      );
-      out.backs.push({
-        ...base(of),
-        ...(await owedFor(fyo, its, of)),
-        later: later(of[0].paper, 'backs'),
-        ...(ifOn.length ? { ifOn } : {}),
-      });
-    }
+    sent.push({
+      backs,
+      name: async (of) => {
+        const ifOn = of.flatMap((o) =>
+          o.isAsked ? [{ item: o.key.split('\u0000')[0], bill: o.bill! }] : []
+        );
+        out.backs.push({
+          ...base(of),
+          ...(await owedFor(fyo, its, of)),
+          later: later(of[0].paper, 'backs'),
+          ...(ifOn.length ? { ifOn } : {}),
+        });
+      },
+    });
+  }
+  // Not those whose replacement came from the order: of all bills together, as
+  // two of them can be of one order.
+  const all = sent
+    .flatMap(({ backs }) => backs)
+    .sort((a, b) => byDay(asDay(a), asDay(b)));
+  const left = await stillMissing(
+    fyo,
+    all.map((o) => ({
+      name: o.paper.name,
+      item: o.key.split('\u0000')[0],
+      units: o.units,
+    })),
+    toDate
+  );
+  const missing = new Map(all.map((o, i) => [o, left[i]]));
+  for (const { backs, name } of sent) {
+    const its = backs.flatMap((o) => {
+      const units = missing.get(o)!;
+      return units > 0
+        ? [{ ...o, units, value: (o.value * units) / o.units }]
+        : [];
+    });
+    const inOrder = its.sort((a, b) => byDay(asDay(a), asDay(b)));
+    for (const of of byPaper(inOrder, least)) await name(of);
   }
   await countLeft(fyo, toDate, out.notes);
   await nameSince(fyo, asked);
