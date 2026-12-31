@@ -406,7 +406,7 @@ export function ratesOwn(period: string, all: RateChange[]) {
     ...(x.had.net === ZERO
       ? {}
       : {
-          onReturns: x.had.on.map((y) => y.period),
+          onReturns: [...new Set(x.had.on.map((y) => y.period))],
           left: money(x.left),
         }),
   }));

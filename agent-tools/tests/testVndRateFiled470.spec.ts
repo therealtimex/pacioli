@@ -572,6 +572,76 @@ test('issue 470: filed with what [37] has, and too low for another reason: both 
   t.end();
 });
 
+/**
+ * September has the change in [37] or [38], August gets a supplementary return,
+ * and then September one as well, with the same [37]. By the new rate, whether
+ * August's has the change, and what September's has in [37] then.
+ */
+for (const [what, dong, isOnBoth, inSeptember, offered, periods] of [
+  ['up, not in August', 26000, false, 100000, 0, []],
+  ['down, not in August', 24000, false, -100000, 0, []],
+  ['up, in August too', 26000, true, 100000, 100000, ['2026-08']],
+  ['down, in August too', 24000, true, -100000, -100000, ['2026-08']],
+  // It takes the adjustment out again: then August's is too low by it.
+  ['up, not in August, and taken out', 26000, false, 0, -100000, []],
+  ['up, in August, and taken out', 26000, true, 0, 0, []],
+] as const)
+  test(`issue 470: a supplementary return for September after August's: the rate went ${what}`, async (t) => {
+    const { c, sale, rate, ok, says } = await filed(t);
+    const of = `rate/SalesInvoice/${sale}`;
+    const lines = (vat: number) => {
+      const line = vat > 0 ? '37' : '38';
+      const way = vat > 0 ? 'against' : 'favour';
+      const part = { of, period: '2026-08', way, vat: String(Math.abs(vat)) };
+      const figures: Record<string, number> = {
+        ...(vat ? { [line]: Math.abs(vat) / M } : {}),
+        ...{ '40': Math.max(vat, 0) / M, '43': Math.max(-vat, 0) / M },
+      };
+      return { figures, answers: vat ? { [line]: [part] } : {} };
+    };
+    const change = (dong - 25000) * 100;
+    const again = async (period: string, figures: Any, more: Any) => {
+      const { record } = (await vatFiledPage(c.fyo, period)) as Any;
+      ok(
+        await file(c, period, figures, {
+          ...{ kind: 'supplementary', record: record.record, ...more },
+        })
+      );
+    };
+    await at(CHANGED, () => rate(true, sale, String(dong)));
+    await at(OCTOBER, async () => {
+      const { figures, answers } = lines(change);
+      ok(await file(c, '2026-09', figures, { answers }));
+    });
+    await at(LATER, () =>
+      again(
+        '2026-08',
+        { '40': (1500000 + (isOnBoth ? change : 0)) / M, '43': 0 },
+        { filedOn: '2026-11-02' }
+      )
+    );
+    await at('2026-11-05T03:00:00.000Z', () => {
+      const { figures, answers } = lines(inSeptember);
+      return again('2026-09', figures, { answers, filedOn: '2026-11-05' });
+    });
+    const { now } = (await at('2026-11-21T03:00:00.000Z', () =>
+      vatFiledPage(c.fyo, '2026-10')
+    )) as Any;
+    const left = now.canBe
+      .filter((x: Any) => x.period === '2026-08')
+      .reduce(
+        (n: number, x: Any) =>
+          n + (x.way === 'favour' ? Number(x.left) : -Number(x.left)),
+        0
+      );
+    t.equal(left, offered, 'what October can put right');
+    const own = await says('2026-08', '2026-11-21T03:00:00.000Z');
+    t.equal(/appears twice/.test(own.message), periods.length > 0, 'its page');
+    const later = await says('2026-10', '2026-11-21T03:00:00.000Z');
+    t.deepEqual(later.periods, periods, 'later pages');
+    t.end();
+  });
+
 /** A sale and another one: what [37] has of each, and what August is without. */
 for (const [what, sales, without, twice, late] of [
   // By dollars of VAT and the new rate: 100,000 and 120,000 đồng.

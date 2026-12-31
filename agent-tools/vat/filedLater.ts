@@ -2995,8 +2995,7 @@ export async function filedLater(
  * one had before it is on top of that; unless it was filed without it.
  */
 export function ratesHad(all: FiledReturn[], one: FiledReturn) {
-  const after = ratesIn(all, one, (x) => x.last.root >= one.last.root);
-  const before = ratesIn(all, one, (x) => x.last.root < one.last.root);
+  const { after, before } = ratesIn(all, one);
   const without = ratesLeftOut(all, one).of;
   for (const [of, x] of before) {
     if (without.has(of)) continue;
@@ -3022,7 +3021,7 @@ export function ratesLeftOut(
   one: FiledReturn
 ): { net: Units; of: Set<string> } {
   const off = filedDifference(one.last)?.net ?? ZERO;
-  const before = ratesIn(all, one, (x) => x.last.root < one.last.root);
+  const { before } = ratesIn(all, one);
   const its = [...before].map(([of, x]) => ({ of, vat: x.net }));
   if (abs(off) < WHOLE || !its.length) return { net: ZERO, of: new Set() };
   const had = sum(its.map((x) => x.vat));
@@ -3047,7 +3046,7 @@ export function ratesElsewhere(
   one: FiledReturn
 ): LaterHas | undefined {
   const { net, of } = ratesLeftOut(all, one);
-  const on = [...ratesIn(all, one, (x) => x.last.root < one.last.root)]
+  const on = [...ratesIn(all, one).before]
     .filter(([key]) => of.has(key))
     .flatMap(([, x]) => x.on);
   // Some of it the other way: no one line has the difference.
@@ -3059,31 +3058,74 @@ export function ratesElsewhere(
   return { had, open: [], isChanged: false };
 }
 
+/**
+ * What later returns have for the changed rates of a period, by document: what
+ * they had when its last return was recorded, and what came since. A further
+ * return for the later period, recorded after that one, has the same [37] once
+ * more: that isn't new, so it goes by the record that had it first.
+ */
 function ratesIn(
   all: FiledReturn[],
-  one: FiledReturn,
-  isOf: (later: FiledReturn) => boolean
-) {
-  const then = (later: FiledReturn) => {
-    if (later.last.root >= one.last.root) return {};
-    const rows = one.rows.filter((x) => x.root < later.last.root);
-    return { before: rows[rows.length - 1] ?? one.first };
+  one: FiledReturn
+): Record<'before' | 'after', Map<string, RateHad>> {
+  const out = {
+    before: new Map<string, RateHad>(),
+    after: new Map<string, RateHad>(),
   };
-  const out = new Map<string, RateHad>();
+  const add = (
+    to: Map<string, RateHad>,
+    of: string,
+    x: RateHad['on'][number]
+  ) => {
+    if (x.net === ZERO) return;
+    const its = to.get(of) ?? { net: ZERO, on: [] };
+    to.set(of, { net: its.net + x.net, on: [...its.on, x] });
+  };
   for (const later of all) {
-    if (later.from <= one.from || !isOf(later)) continue;
-    const by = told(later);
-    for (const way of WAYS)
-      for (const x of by[way].rates)
-        if (x.period === one.period) {
-          const of = x.of.slice(RATE_OF.length);
-          const vat = way === 'against' ? vatOf(x) : -vatOf(x);
-          const its = out.get(of) ?? { net: ZERO, on: [] };
-          const here = its.on.find((y) => y.period === later.period);
-          if (here) here.net += vat;
-          else its.on.push({ period: later.period, net: vat, ...then(later) });
-          out.set(of, { net: its.net + vat, on: its.on });
-        }
+    if (later.from <= one.from) continue;
+    /** By document, more to pay by [37], less [38], as a record has it. */
+    const inRow = (row: FiledRow) => {
+      const by = told(later, row);
+      const its = new Map<string, Units>();
+      for (const way of WAYS)
+        for (const x of by[way].rates)
+          if (x.period === one.period) {
+            const of = x.of.slice(RATE_OF.length);
+            const vat = way === 'against' ? vatOf(x) : -vatOf(x);
+            its.set(of, (its.get(of) ?? ZERO) + vat);
+          }
+      return its;
+    };
+    const now = inRow(later.last);
+    if (!now.size) continue;
+    const then = later.standing
+      .filter((x) => x.root < one.last.root)
+      .map((row) => ({ row, its: inRow(row) }));
+    for (const [of, net] of now) {
+      const isMore = net > ZERO;
+      const hadIt = ({ its }: typeof then[number]) => {
+        const x = its.get(of) ?? ZERO;
+        return x !== ZERO && x > ZERO === isMore;
+      };
+      // As much as it had then, if it still has that much.
+      let had = ZERO;
+      let first: FiledRow | undefined;
+      for (const x of [...then].reverse()) {
+        if (!hadIt(x)) break;
+        if (!first) had = least(abs(x.its.get(of)!), abs(net));
+        first = x.row;
+      }
+      const same = isMore ? had : -had;
+      if (first) {
+        const { root } = first;
+        const rows = one.rows.filter((x) => x.root < root);
+        add(out.before, of, {
+          ...{ period: later.period, net: same },
+          before: rows[rows.length - 1] ?? one.first,
+        });
+      }
+      add(out.after, of, { period: later.period, net: net - same });
+    }
   }
   return out;
 }
