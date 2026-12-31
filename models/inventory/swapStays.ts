@@ -15,8 +15,14 @@ import { getCurrencyMinorUnit } from 'utils/currency';
 import { inParts } from './offAfterCancel';
 import { SHORT } from './quantities';
 import { postedTimes } from './receiptBilling';
+import type { DocumentRef } from './standsFirst';
 import { MovementTypeEnum, ValuationMethod } from './types';
-import { pendingEntries, valuationMethodOf, valuedEntries } from './valuation';
+import {
+  pendingEntries,
+  sourceOf,
+  valuationMethodOf,
+  valuedEntries,
+} from './valuation';
 import type { SwapMark, ValuedEntry } from './valuation';
 
 const { Shipment, StockMovement, StockLedgerEntry } = ModelNameEnum;
@@ -28,6 +34,8 @@ export interface SwapStays {
   item: string;
   account: string;
   documents: string[];
+  /** The same, with their type. */
+  sources: DocumentRef[];
   high: Money;
   low: Money;
   /** Goods of a sale are among them. */
@@ -73,7 +81,12 @@ export const postedAt = (e: { created: string }) =>
   e.created ? Date.parse(e.created) : Infinity;
 
 /** All sales and uses of `items`, posted or cancelled. */
-async function usesOf(fyo: Fyo, items: string[], asked?: string) {
+async function usesOf(
+  fyo: Fyo,
+  items: string[],
+  asked?: DocumentRef,
+  gone?: Set<string>
+) {
   const heads: Row[] = [];
   const lines: Row[] = [];
   for (const type of [Shipment, StockMovement]) {
@@ -88,6 +101,7 @@ async function usesOf(fyo: Fyo, items: string[], asked?: string) {
           filters: { submitted: true },
         })) as Row[]
       )
+        .filter((h) => !gone?.has(sourceOf(type, String(h.name))))
         .filter((h) =>
           isSale
             ? !h.returnAgainst
@@ -130,7 +144,7 @@ async function usesOf(fyo: Fyo, items: string[], asked?: string) {
       posted: Date.parse(time?.at || String(h.created)),
       back: Number(h.cancelled)
         ? Date.parse(cancelled)
-        : name === asked
+        : name === asked?.name && l.type === asked.schemaName
         ? Infinity
         : null,
     };
@@ -275,12 +289,24 @@ export const transfersOf = async (fyo: Fyo): Promise<Set<string>> =>
   );
 
 /**
- * `asked`: as if that sale or movement were cancelled now. Without it, those
- * that are cancelled, until neither goods nor a value of them are left.
+ * `asked`: as if that sale or movement were cancelled now, and `gone`
+ * (`sourceOf`) before it. Without it, those that are cancelled, until neither
+ * goods nor a value of them are left.
  */
 export async function swapsThatStay(
   fyo: Fyo,
-  { asked, toDate = '9999' }: { asked?: string; toDate?: string } = {}
+  {
+    asked,
+    gone,
+    orShared,
+    toDate = '9999',
+  }: {
+    asked?: DocumentRef;
+    gone?: Set<string>;
+    /** Also what another use that stands may have put there, for the steps. */
+    orShared?: boolean;
+    toDate?: string;
+  } = {}
 ): Promise<SwapsFound> {
   const out: SwapsFound = { stays: [], others: [] };
   const isSeen = isSeenIn(fyo);
@@ -295,7 +321,7 @@ export async function swapsThatStay(
       .map((r) => r.item)
   );
   if (!items.size) return out;
-  const uses = await usesOf(fyo, [...items], asked);
+  const uses = await usesOf(fyo, [...items], asked, gone);
   const isBack = (u: Use) => (asked ? u.back === Infinity : u.back !== null);
   const back = uses.filter(isBack);
   if (!back.length) return out;
@@ -319,7 +345,8 @@ export async function swapsThatStay(
     const found = its.flatMap((e) => {
       const swap = e.quantity ? undefined : e.lots?.[0]?.swap;
       if (!swap?.gone?.length || swap.cents) return [];
-      const { gone } = swap;
+      if (gone?.has(sourceOf(e.referenceType, e.referenceName))) return [];
+      const { gone: put } = swap;
       const at = postedAt(e);
       const isIts = (u: Use) =>
         u.batch === e.batch && u.posted <= at && (u.back ?? Infinity) > at;
@@ -334,11 +361,14 @@ export async function swapsThatStay(
       // have put there.
       if (cancelled.some((u) => u.account === null)) {
         const its = standing.filter((u) => u.back === null && isIts(u));
-        for (const { account } of gone)
-          if (!its.some((u) => (accountOf(u) ?? account) === account))
+        for (const { account } of put)
+          if (
+            orShared ||
+            !its.some((u) => (accountOf(u) ?? account) === account)
+          )
             accounts.add(account);
       }
-      return [{ e, gone, cancelled, accountOf, accounts }];
+      return [{ e, put, cancelled, accountOf, accounts }];
     });
     if (!found.length) continue;
     // Another use that was entered before a cancel, and stands.
@@ -350,10 +380,15 @@ export async function swapsThatStay(
       const own = found.filter((f) => f.accounts.has(account));
       let [high, low] = [fyo.pesa(0), fyo.pesa(0)];
       const documents = new Set<string>();
-      for (const { e, gone } of own)
-        for (const g of gone) {
+      const sources = new Map<string, DocumentRef>();
+      for (const { e, put } of own)
+        for (const g of put) {
           if (g.account !== account) continue;
           documents.add(e.referenceName);
+          sources.set(sourceOf(e.referenceType, e.referenceName), {
+            schemaName: e.referenceType,
+            name: e.referenceName,
+          });
           const amount = fyo.pesa(g.amount);
           if (amount.isNegative()) low = low.sub(amount);
           else high = high.add(amount);
@@ -378,6 +413,7 @@ export async function swapsThatStay(
       out.stays.push({
         ...{ item, account, high, low },
         documents: [...documents],
+        sources: [...sources.values()],
         isUnknown: isShared,
         isSale: own.some((f) =>
           f.cancelled.some((u) => u.isSale && f.accountOf(u) === account)

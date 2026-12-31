@@ -11,6 +11,8 @@ import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { cancelOrder } from 'models/inventory/cancelOrder';
 import type { CancelOrder, CancelStep } from 'models/inventory/cancelOrder';
+import { creditFirst } from 'models/inventory/creditFirst';
+import type { CreditFirst } from 'models/inventory/creditFirst';
 import { discountGoes, withLostDiscount } from 'models/inventory/billDiscount';
 import {
   ANOTHER_WAY,
@@ -20,6 +22,8 @@ import {
 import type { KeepsCost } from 'models/inventory/costsTaken';
 import { inOneRead } from 'models/inventory/readOnce';
 import { postedInvoicesFrom } from 'models/inventory/stockLinkChecks';
+import { withCheck } from './creditCheck';
+import type { CreditCheck } from './creditCheck';
 import { AgentToolError } from './errors';
 import { rejectedCancels } from './rejectedCancels';
 
@@ -110,7 +114,8 @@ async function onFiledReturn(fyo: Fyo, steps: CancelStep[]) {
 async function theList(
   fyo: Fyo,
   steps: CancelStep[],
-  keeps: KeepsCost[]
+  keeps: KeepsCost[],
+  credit: CreditFirst
 ): Promise<string> {
   const one = steps.length === 1;
   const discounts = await withLostDiscount(
@@ -123,6 +128,7 @@ async function theList(
   // works from the top would have begun by then.
   return [
     'Ask the Human before you ask for any cancel.',
+    ...(credit ? [credit.words] : []),
     ...(soldSince
       ? [
           `Is it only the price? Then don't cancel sold goods for it: ask the ` +
@@ -157,7 +163,9 @@ async function theList(
 /** What the refusal has as data, for the words around it (postingTrial.ts). */
 export interface WayFirst {
   /** All that goes before it, in an order that works. */
-  cancelFirst?: CancelStep[];
+  cancelFirst?: (CancelStep & CreditCheck)[];
+  /** What to check before the first of them; it has it as well. */
+  checkFirst?: string;
   /** The draft that has to go before a list can be worked out. */
   discardFirst?: { schemaName: string; name: string };
   /** The list, or why there is none, and what to do. */
@@ -183,7 +191,12 @@ async function wayFirst(fyo: Fyo, doc: Doc): Promise<WayFirst> {
       };
     const filed = await onFiledReturn(fyo, steps);
     if (filed) return { way: filed };
-    return { cancelFirst: steps, way: await theList(fyo, steps, keeps) };
+    const credit = await creditFirst(fyo, steps);
+    return {
+      cancelFirst: withCheck(steps, credit),
+      ...(credit ? { checkFirst: credit.words } : {}),
+      way: await theList(fyo, steps, keeps, credit),
+    };
   } catch (error) {
     // The cancel is refused for its bills whatever happens here.
     return {

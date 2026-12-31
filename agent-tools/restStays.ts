@@ -8,6 +8,7 @@ import type { Fyo } from 'fyo';
 import { customerReturnsWrongWay } from 'models/inventory/customerReturnsWrongWay';
 import { fiscalYearOf } from 'models/fiscalYear';
 import { cancelOrder } from 'models/inventory/cancelOrder';
+import { creditFirst } from 'models/inventory/creditFirst';
 import { madeThatStays, takenSince } from 'models/inventory/madeStays';
 import type { MadeStays } from 'models/inventory/madeStays';
 import { offAfterCancel } from 'models/inventory/offAfterCancel';
@@ -189,6 +190,8 @@ async function onlyReturn(fyo: Fyo, all: MadeStays[]): Promise<string | null> {
     )
   )
     return null;
+  // Issue 485: billed goods can be sent back again only for a debit note.
+  if (await creditFirst(fyo, [{ schemaName, name }])) return null;
   const order = await cancelOrder(
     await fyo.doc.getDoc(schemaName, name, { skipDocumentCache: true })
   );
@@ -285,7 +288,9 @@ export async function withRestStays(
   const { Shipment, StockMovement } = ModelNameEnum;
   if (approval.schemaName === StockMovement && approval.action === 'cancel') {
     const movement = approval.name;
-    const swaps = await swapsThatStay(fyo, { asked: movement });
+    const swaps = await swapsThatStay(fyo, {
+      asked: { schemaName: StockMovement, name: movement },
+    });
     const used = await usesThatStay(fyo, { movement, swaps });
     const usedStays = usedView(fyo, used, 'asked');
     return usedStays ? { usedStays } : {};
@@ -306,7 +311,7 @@ export async function withRestStays(
   const sale = String(isCancel ? doc.name : doc.returnAgainst);
   // What a customer brings back takes its part of these along.
   const swaps = isCancel
-    ? await swapsThatStay(fyo, { asked: sale })
+    ? await swapsThatStay(fyo, { asked: { schemaName: Shipment, name: sale } })
     : undefined;
   const its = (await restsThatStay(fyo, { sale, swaps })).filter((r) =>
     rows.some((l) => l.item === r.item)

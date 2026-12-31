@@ -3,11 +3,14 @@
  * while a goods return has a value on them (madeStays.ts). It names steps only
  * where all of them can be finished (cancelOrder.ts); else the accountant.
  */
+import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { ModelNameEnum } from 'models/types';
+import type { Money } from 'pesa';
 import { hasLostDiscount } from './billDiscount';
 import { cancelOrder } from './cancelOrder';
 import type { CancelStep } from './cancelOrder';
+import { creditFirst } from './creditFirst';
 import { onMadeGoods, takenSince } from './madeStays';
 import { LaterGoodsError } from './noteSwaps';
 import { sourceOf } from './valuation';
@@ -31,7 +34,8 @@ function enterAgain(
   /** The debit note that a goods return was drafted for, if any. */
   note: string,
   steps: CancelStep[],
-  last: string
+  last: string,
+  isBilled: boolean
 ): string {
   const isGone = (invoice: string) =>
     steps.some(
@@ -45,12 +49,65 @@ function enterAgain(
     const bill = last === from ? 'you just entered' : `that replaces ${from}`;
     return `Re-create ${what} against the bill ${bill}.`;
   }
-  if (!note) return `${enter} against receipt ${from}.`;
+  if (!note)
+    return isBilled
+      ? `${enter} for the debit note that covers it, against receipt ${from}.`
+      : `${enter} against receipt ${from}.`;
   if (!isGone(note))
     return `${enter} for debit note ${note}, against receipt ${from}.`;
   const its =
     last === note ? 'that new debit note' : `the one that replaces ${note}`;
   return `Use ${its} to draft the goods return replacing ${step.name} for receipt ${from}.`;
+}
+
+interface Entered {
+  step: CancelStep;
+  it: Doc;
+  from: string;
+  note: string;
+}
+/** Each item and batch at its price, with its units. */
+const goodsOf = (it: Doc) => {
+  const units = new Map<string, number>();
+  for (const l of (it.items ?? []) as Doc[]) {
+    const rate = Number((l.rate as Money).float).toFixed(2);
+    const key = [l.item, l.batch ?? '', rate].map(String).join('\u0000');
+    units.set(key, (units.get(key) ?? 0) + Math.abs(Number(l.quantity ?? 0)));
+  }
+  return JSON.stringify([...units].sort());
+};
+/**
+ * A return of billed goods can be entered again only for a debit note. Where
+ * its own is among the steps, but was entered after it, that one goes first.
+ */
+async function notesFirst(
+  fyo: Fyo,
+  entered: Entered[],
+  billed: string[]
+): Promise<Entered[]> {
+  const out = [...entered];
+  for (const back of entered) {
+    if (back.note || !billed.includes(back.step.name)) continue;
+    for (const own of out.slice(out.indexOf(back) + 1)) {
+      const { schemaName, isReturn, name } = own.step;
+      if (schemaName !== (PurchaseInvoice as string) || !isReturn) continue;
+      const receipt = await fyo.getValue(
+        PurchaseInvoice,
+        own.from,
+        'backReference'
+      );
+      if (
+        receipt !== back.from ||
+        out.some((x) => x.note === name) ||
+        goodsOf(own.it) !== goodsOf(back.it)
+      )
+        continue;
+      out.splice(out.indexOf(back), 1);
+      out.splice(out.indexOf(own) + 1, 0, { ...back, note: name });
+      break;
+    }
+  }
+  return out;
 }
 
 const DONT = "Don't cancel anything. Ask your accountant";
@@ -108,8 +165,7 @@ export async function assertMadeCancel(doc: Doc): Promise<void> {
     );
   // Entered again the other way round: each as it was when it was posted, and
   // linked to what then stands in place of a cancelled one.
-  const again: string[] = [];
-  let last = '';
+  const entered: Entered[] = [];
   for (const step of [...steps].reverse()) {
     const it = await doc.fyo.doc.getDoc(step.schemaName, step.name, {
       skipDocumentCache: true,
@@ -138,16 +194,29 @@ export async function assertMadeCancel(doc: Doc): Promise<void> {
       by && (await doc.fyo.getValue(PurchaseInvoice, by, 'returnAgainst'))
         ? by
         : '';
-    again.push(enterAgain(step, from, note, steps, last));
-    last = step.name;
+    entered.push({ step, it, from, note });
   }
+  const refs = steps.map((s) => ({ schemaName: s.schemaName, name: s.name }));
+  const credit = await creditFirst(doc.fyo, refs);
+  const billed = credit?.names ?? [];
+  const again = (await notesFirst(doc.fyo, entered, billed)).map(
+    ({ step, from, note }, i, all) =>
+      enterAgain(
+        step,
+        from,
+        note,
+        steps,
+        all[i - 1]?.step.name ?? '',
+        billed.includes(step.name)
+      )
+  );
   const one = again.length === 1;
   throw new LaterGoodsError(
     [
       why,
-      "If you've filed a tax return for any affected period or already made a correction, ask your accountant before cancelling anything.",
       // Billed goods can be sent back again only for a debit note.
-      "Before cancelling anything, check which units sent back to the supplier were billed and whether the supplier credited all of those units. To record the return of billed units again, you'll need a debit note covering them. If any credit is missing or you're unsure, cancel nothing and ask your accountant. If you can't confirm that you can re-enter each return as shown, cancel nothing and ask your accountant first.",
+      credit?.words ??
+        "If you've filed a tax return for any affected period or already made a correction, ask your accountant before cancelling anything. If you can't confirm that you can re-enter each return as shown, cancel nothing and ask your accountant first.",
       `Otherwise, first cancel ${steps
         .map(named)
         .join(', then ')}. Then cancel ${name}.`,
@@ -156,6 +225,6 @@ export async function assertMadeCancel(doc: Doc): Promise<void> {
         one ? 'its' : "each document's"
       } original date, lines, quantities, prices, VAT and discounts.`,
     ].join(' '),
-    steps.map((s) => ({ schemaName: s.schemaName, name: s.name }))
+    refs
   );
 }

@@ -25,7 +25,10 @@ import Observable from 'fyo/utils/observable';
 import { clearPostedReadingCaches } from 'models/baseModels/Invoice/Invoice';
 import { keepingCoupons } from 'models/baseModels/Invoice/couponsKept';
 import { withDbTransaction } from 'models/dbTransaction';
+import { creditFirst } from 'models/inventory/creditFirst';
 import { leaveCancelWaiting } from './cancelWords';
+import { namedSteps, sayCreditFirst, withCheck } from './creditCheck';
+import type { CreditCheck, NamedSteps } from './creditCheck';
 import { AgentToolError, toAgentToolError } from './errors';
 import type { WayFirst } from './receiptCancelOrder';
 import { runAsApprover } from './selfApproval';
@@ -162,6 +165,8 @@ export type PostingRefusal = {
   waitsFor?: DraftRef[];
   /** A cancel's: all that goes first, where the refusal worked it out. */
   first?: WayFirst;
+  /** A cancel's: the documents the refusal itself names to go first. */
+  steps?: NamedSteps;
 };
 export type DraftRef = { schemaName: string; name: string };
 
@@ -215,12 +220,16 @@ const asRefusal = (
   tried?: 'posting' | 'cancel'
 ) => {
   const e = toAgentToolError(error);
-  return refusalOf(
-    item,
-    { code: e.code, error: e.message, details: e.details },
-    outcome,
-    tried
-  );
+  const steps = tried === 'cancel' ? namedSteps(error) : null;
+  return {
+    ...refusalOf(
+      item,
+      { code: e.code, error: e.message, details: e.details },
+      outcome,
+      tried
+    ),
+    ...(steps ? { steps } : {}),
+  };
 };
 
 /**
@@ -401,6 +410,7 @@ export async function rehearse(
       });
     }
   } catch (error) {
+    if (action === 'cancel') await sayCreditFirst(fyo, error);
     return error instanceof ReachedTheGate
       ? null
       : asRefusal(
@@ -492,11 +502,12 @@ export async function assertWouldPost(
 }
 
 /** A document that a refused cancel names, and whether it is still a draft. */
-type InTheWay = DraftRef & {
-  status: 'draft' | 'posted';
-  /** A draft that a request still holds, and what frees it. */
-  held?: { by: string[]; words: string };
-};
+type InTheWay = DraftRef &
+  CreditCheck & {
+    status: 'draft' | 'posted';
+    /** A draft that a request still holds, and what frees it. */
+    held?: { by: string[]; words: string };
+  };
 
 /**
  * The documents made from this one, or its returns, that the refusal names.
@@ -506,11 +517,17 @@ type InTheWay = DraftRef & {
 async function inTheWay(
   fyo: Fyo,
   item: DraftRef,
-  { message, first }: PostingRefusal
+  { message, first, steps }: PostingRefusal
 ): Promise<InTheWay[]> {
   if (first) return withHolds(fyo, inTheWayOf(first));
-  const named = new Set(message.split(/[\s,;:()]+|\.(?=\s|$)/));
   const out: InTheWay[] = [];
+  // Issue 485: those the refusal names, in its order; then what is linked.
+  for (const { schemaName, name } of steps?.first ?? []) {
+    const isPosted = await fyo.getValue(schemaName, name, 'submitted');
+    out.push({ schemaName, name, status: isPosted ? 'posted' : 'draft' });
+  }
+  if (steps?.isAll) return withHolds(fyo, out);
+  const named = new Set(message.split(/[\s,;:()]+|\.(?=\s|$)/));
   for (const schemaName of [
     'SalesInvoice',
     'PurchaseInvoice',
@@ -548,7 +565,9 @@ const inTheWayOf = ({ cancelFirst, discardFirst }: WayFirst): InTheWay[] =>
         status: 'posted',
       }));
 
-async function withHolds(fyo: Fyo, out: InTheWay[]): Promise<InTheWay[]> {
+async function withHolds(fyo: Fyo, docs: InTheWay[]): Promise<InTheWay[]> {
+  const posted = docs.filter((d) => d.status === 'posted');
+  const out = withCheck(docs, await creditFirst(fyo, posted));
   const { discardCovers, wayToFree } = await import('./lapse');
   for (const d of out) {
     if (d.status !== 'draft') continue;
@@ -562,8 +581,9 @@ async function withHolds(fyo: Fyo, out: InTheWay[]): Promise<InTheWay[]> {
 }
 
 /** What to do about them first, with the tool for each; '' for none. */
-const clearTheWay = (docs: InTheWay[]) =>
-  docs
+const clearTheWay = (docs: InTheWay[], { steps }: PostingRefusal) =>
+  // Issue 485: such a refusal says the order itself, or to cancel nothing.
+  (steps?.isAll ? [] : docs)
     .map(({ schemaName, name, status }) =>
       status === 'draft'
         ? `discard the draft ${schemaName} ${name} (discard_draft { schemaName: "${schemaName}", name: "${name}" })`
@@ -592,7 +612,12 @@ const cancelDetails = (field: string, r: PostingRefusal, docs: InTheWay[]) => ({
   name: r.name,
   ...(docs.length ? { inTheWay: docs } : {}),
   ...(r.first?.cancelFirst ? { cancelFirst: r.first.cancelFirst } : {}),
-  postingRefused: { message: sentence(r.message) },
+  postingRefused: {
+    // A page shows the documents under it: what to check goes before them.
+    message: [sentence(r.message), r.first?.checkFirst]
+      .filter(Boolean)
+      .join(' '),
+  },
 });
 
 /**
@@ -641,7 +666,9 @@ export async function assertApprovedCancels(
       approval.schemaName
     } ${approval.name} would be refused. ${sentence(
       refusal.message
-    )} ${leaveCancelWaiting(clearTheWay(docs) || undefined)}${heldWords(docs)}`,
+    )} ${leaveCancelWaiting(
+      clearTheWay(docs, refusal) || undefined
+    )}${heldWords(docs)}`,
     cancelDetails('id', refusal, docs)
   );
 }
@@ -669,7 +696,7 @@ export async function assertWouldCancel(
       }`,
       cancelDetails('name', refusal, docs)
     );
-  const step = clearTheWay(docs);
+  const step = clearTheWay(docs, refusal);
   throw new AgentToolError(
     'BUSINESS_RULE_VIOLATION',
     `name: cancelling ${item.schemaName} ${

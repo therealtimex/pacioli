@@ -158,6 +158,11 @@ test('issue 440: the warning is first, what asks for nothing folds below it', as
 test('issue 440: at Month end other sales fold too, with the year end in sight', (t) => {
   const page = fs.readFileSync(path.join(src, 'pages/MonthEnd.vue'), 'utf8');
   t.ok(page.includes(':folds="!!check.data.value.restStays.title"'));
+  const batch = fs.readFileSync(
+    path.join(src, 'pages/BatchDetail.vue'),
+    'utf8'
+  );
+  t.ok(batch.includes(':folds="!!item.restStays.title"'), 'in a batch too');
   const YEAR_END = {
     en: 'If any quantity or value remains at year end, ask your accountant',
     vi: 'Nếu cuối năm còn hàng hoặc còn giá trị trong kho, hãy hỏi kế toán',

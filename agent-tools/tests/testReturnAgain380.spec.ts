@@ -670,7 +670,7 @@ test("the cancel's page names a day that the return can have", async (t) => {
   });
   t.notOk(/11 Dec/.test(await page(c.g, c.first.name)), 'a closed one');
 
-  // Its receipt was billed after it: none can be drafted before that bill.
+  // Its receipt was billed with it since: only for a debit note, so no day.
   const g: Any = await goods('FIFO', 'tt133');
   const item = await g.item();
   const came = await g.receive(
@@ -681,12 +681,9 @@ test("the cancel's page names a day that the return can have", async (t) => {
   await back.submit();
   await g.ship(item, '2026-12-08', 3);
   await g.billOf(came, '2026-12-14', { [item]: 2 });
-  t.match(await page(g, back.name), /14 Dec/, "the bill's day");
-  const load = () =>
-    g.fyo.doc.getDoc(P, back.name, { skipDocumentCache: true });
-  await (await load()).cancel();
-  const again = await returnOf(g, came.name, item, 2, '2026-12-14');
-  t.equal(await said(() => again.submit()), 'posted', 'and it posts on it');
+  const billed = await page(g, back.name);
+  t.ok(billed.includes("you'll need a debit note"), billed);
+  t.notOk(billed.includes('can be entered again with'), 'no day');
 });
 
 test('no way around it, so it posts and says the amount', async (t) => {
@@ -882,6 +879,8 @@ test('a debit note at another price waits: its own return is entered', async (t)
     (await cancelBackNote(await c.g.fyo.doc.getDoc(P, back)))?.words.en ?? '';
   t.ok(words.includes(`Debit note ${String(note)} waits`), words);
   t.match(words, /Don't enter this return again afterwards, but the one for/);
+  // Issue 485: that note can't tell that these units are credited.
+  t.match(words, /Check which units on this return the supplier billed/);
   t.notOk(/entered again with the date|Cancel nothing/.test(words), 'no day');
 });
 

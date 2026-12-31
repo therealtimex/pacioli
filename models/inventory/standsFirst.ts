@@ -19,5 +19,8 @@ export class StandsFirstError extends ValidationError {
   }
 }
 
+/** Issue 485: it says itself what to do; with no steps, `first` is empty. */
+export class SwapsSinceError extends StandsFirstError {}
+
 export const refsOf = (schemaName: string, names: string[]): DocumentRef[] =>
   names.map((name) => ({ schemaName, name }));

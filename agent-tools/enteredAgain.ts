@@ -16,6 +16,7 @@ import type { LeftOpen } from 'models/inventory/openAfterReturns';
 import { receivedNotBilledAccount } from 'models/inventory/receiptDiscount';
 import { billedCost, tookSince } from 'models/inventory/tookSince';
 import type { Took } from 'models/inventory/tookSince';
+import { creditFirst } from 'models/inventory/creditFirst';
 import { firstDayAgain } from 'models/inventory/stockReturn';
 import type { ValuedEntry } from 'models/inventory/valuation';
 import {
@@ -81,6 +82,12 @@ const QUESTION: HouseholdWords = {
   en: "Did the goods go back, and are the goods and the price on this return right? Then don't cancel it.",
   vi: 'Hàng đã được trả lại, và hàng hóa cùng đơn giá trên phiếu này đều đúng? Vậy thì đừng hủy phiếu này.',
   pl: 'Czy towar wrócił do dostawcy, a towar i cena na tym zwrocie są właściwe? Wtedy go nie anuluj.',
+};
+/** Issue 485: billed goods can be sent back again only for a debit note. */
+const CREDIT: HouseholdWords = {
+  en: "Check which units on this return the supplier billed. To enter the return again, you'll need a debit note for the billed units. If the supplier hasn't credited all those units or you're unsure, don't cancel the return. Ask your accountant first.",
+  vi: 'Hãy kiểm tra xem nhà cung cấp đã lập hóa đơn cho phần hàng nào trên phiếu trả hàng này. Để lập lại phiếu, bạn cần chứng từ trả lại hàng mua cho phần hàng đã có hóa đơn. Nếu nhà cung cấp chưa điều chỉnh giảm cho toàn bộ phần hàng đó hoặc bạn chưa chắc chắn, đừng hủy phiếu. Hãy hỏi kế toán trước.',
+  pl: 'Sprawdź, które sztuki z tego zwrotu dostawca ujął na fakturze. Do ponownego wprowadzenia zwrotu potrzebna będzie faktura korygująca za te sztuki. Jeśli dostawca nie objął korektą wszystkich tych sztuk lub masz wątpliwości, nie anuluj zwrotu. Najpierw zapytaj księgowego.',
 };
 const WAITS: HouseholdWords = {
   en: 'Debit note {note} waits for goods at another price. If they are the goods of this return, this is the one to cancel: Month end has the steps.',
@@ -423,6 +430,12 @@ export async function cancelBackNote(doc: Doc) {
       ? fillReturnWords(WAITS, { note: waits.map((n) => n.name).join(', ') })
       : QUESTION,
   ];
+  // Also while a debit note waits: it is for goods at another price, so it
+  // can't tell that these units are credited.
+  const credit = await creditFirst(fyo, [
+    { schemaName: PurchaseReceipt, name },
+  ]);
+  if (credit) words.push(CREDIT);
   const took = await tookSince(
     fyo,
     items.map((item) => ({ name, item }))
@@ -455,13 +468,10 @@ export async function cancelBackNote(doc: Doc) {
     const on = waits.length
       ? null
       : await dayToEnterAgain(doc, await firstDayAgain(doc));
-    words.push(
-      waits.length
-        ? NOTES_OWN
-        : on
-        ? fillReturnWords(AGAIN, { day: dayWords(on) })
-        : NO_DAY
-    );
+    if (waits.length) words.push(NOTES_OWN);
+    else if (!on) words.push(NO_DAY);
+    // Billed goods can't, as the books are now: only for a debit note.
+    else if (!credit) words.push(fillReturnWords(AGAIN, { day: dayWords(on) }));
     if (!waits.length) above = fillReturnWords(ABOVE_CANCEL, its);
   }
   words.push(...(await cancelWords(doc)));
@@ -472,6 +482,14 @@ export async function cancelBackNote(doc: Doc) {
     returns: [{ name, date: dateToISO(doc.date as Date) ?? '' }],
     ...(since.length ? { since } : {}),
     words: onLines(words),
-    ...(above ? { above } : {}),
+    // Beside the buttons: this one first.
+    ...(credit || above
+      ? {
+          above: joinWords([
+            ...(credit ? [CREDIT] : []),
+            ...(above ? [above] : []),
+          ]),
+        }
+      : {}),
   };
 }

@@ -37,6 +37,15 @@ async function start(method: Any, kind: string, discount?: string) {
     await apart();
     return { schemaName, name };
   };
+  const credit = async (quantity: number) => {
+    const { name } = await g.write('create_draft_credit_note', {
+      ...{ invoiceType: BILL, invoice: its.bill, date: '2026-11-04' },
+      returnReason: 'trả lại',
+      lines: [{ item, line: 1, quantity }],
+    });
+    its.note = name;
+    return post(BILL, name);
+  };
   const enter: Record<string, () => Promise<Ref>> = {
     make: async () => {
       const { name } = await g.post(
@@ -58,6 +67,18 @@ async function start(method: Any, kind: string, discount?: string) {
       });
       return post(RECEIPT, name);
     },
+    // The tool refuses it once the goods are billed.
+    own: async () => {
+      const { name } = await g.sendBack(
+        await fyo.doc.getDoc(RECEIPT, receipt),
+        item,
+        '2026-11-04',
+        4,
+        items[0].rate.float
+      );
+      await apart();
+      return { schemaName: RECEIPT, name };
+    },
     bill: async () => {
       const { name } = await g.write('draft_invoice_from_receipt', {
         ...{ receipt, date: '2026-11-02' },
@@ -76,15 +97,9 @@ async function start(method: Any, kind: string, discount?: string) {
       its.bill = name;
       return post(BILL, name);
     },
-    note: async () => {
-      const { name } = await g.write('create_draft_credit_note', {
-        ...{ invoiceType: BILL, invoice: its.bill, date: '2026-11-04' },
-        returnReason: 'trả lại',
-        lines: [{ item, line: 1, quantity: 4 }],
-      });
-      its.note = name;
-      return post(BILL, name);
-    },
+    note: () => credit(4),
+    // For two of the units only.
+    other: () => credit(2),
     noteBack: async () => {
       const { drafts } = await g.write('draft_stock_return_for_note', {
         ...{ invoiceType: BILL, note: its.note, date: '2026-11-04' },
@@ -191,5 +206,69 @@ test('480: each step can be entered again with the tools', async (t) => {
       t.deepEqual(await c.books(), right, `${label}: as if never made`);
       await closeAll();
     }
+  t.end();
+});
+
+test('485: billed goods go back again for their debit note', async (t) => {
+  // What is entered; what is cancelled first; what is entered again.
+  const cases = [
+    ['household', 'bill make own note', 'note own', 'note noteBack'],
+    ['tt133', 'bill make own note', 'own', 'noteBack'],
+    ['tt133', 'bill make own', 'own', 'note noteBack'],
+    ['household', 'bill make own', 'own', 'note noteBack'],
+  ];
+  for (const method of METHODS)
+    for (const [kind, flow, first, then] of cases) {
+      const label = `${method}, ${kind}, ${flow}`;
+      const never = await start(method, kind);
+      for (const step of ['bill', 'note', 'noteBack'])
+        await never.enter[step]();
+      const right = await never.books();
+      await closeAll();
+      const c = await start(method, kind);
+      const at = new Map<string, Ref>();
+      for (const step of flow.split(' ')) at.set(step, await c.enter[step]());
+      const production = at.get('make')!;
+      const why = await c.cancel(production);
+      const [bill, note, own] = ['bill', 'note', 'own'].map(
+        (step) => at.get(step)?.name
+      );
+      const words = first.includes('note')
+        ? `Re-enter debit note ${note} against bill ${bill}. Use that new debit note to draft the goods return replacing ${own} for receipt ${c.receipt}.`
+        : `Re-enter only goods return ${own} for the debit note that covers it, against receipt ${c.receipt}.`;
+      t.ok(String(why?.message).includes(words), `${label}: ${why?.message}`);
+      const steps = (why?.cancelFirst ?? []) as Ref[];
+      t.deepEqual(
+        steps.map((s) => s.name),
+        first.split(' ').map((step) => at.get(step)?.name),
+        `${label}: the steps`
+      );
+      for (const step of [...steps, production])
+        t.equal(await c.cancel(step), null, `${label}: ${step.name} can go`);
+      for (const step of then.split(' ')) await c.enter[step]();
+      t.deepEqual(await c.books(), right, `${label}: as if never made`);
+      await closeAll();
+    }
+  t.end();
+});
+
+test('485: a debit note for other goods is not the one for the return', async (t) => {
+  for (const method of METHODS) {
+    const c = await start(method, 'household');
+    const at = new Map<string, Ref>();
+    for (const step of ['bill', 'make', 'own', 'other'])
+      at.set(step, await c.enter[step]());
+    const why = await c.cancel(at.get('make')!);
+    const names = ((why?.cancelFirst ?? []) as Ref[]).map((s) => s.name);
+    const [own, other] = ['own', 'other'].map((step) => at.get(step)!.name);
+    t.deepEqual(names, [other, own], `${method}: both are steps`);
+    const message = String(why?.message);
+    t.ok(
+      message.includes('for the debit note that covers it'),
+      `${method}: ${message}`
+    );
+    t.notOk(message.includes(`goods return replacing ${own}`), 'not that one');
+    await closeAll();
+  }
   t.end();
 });

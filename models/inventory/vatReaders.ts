@@ -32,6 +32,7 @@ import {
   wentBackBefore,
 } from './receiptDiscount';
 import { unitsGone } from './receiptUnits';
+import { SwapsSinceError } from './standsFirst';
 import { MovementTypeEnum } from './types';
 import { LaterDocument, list, rowsAmong, StockDocument } from './stockWorth';
 import { sourceOf, ValuedEntry, valuedEntries } from './valuation';
@@ -412,6 +413,8 @@ async function whyItStands(
     if (!(e instanceof ValidationError)) throw e;
     // Issue 301: this one names the entries to cancel first, in order.
     if (e instanceof YearMoveError) return { why: e.message, told: true };
+    // Issue 485: so does this, of goods returns.
+    if (e instanceof SwapsSinceError) return { why: e.message, told: true };
     return (
       (await afterItsReturns(fyo, invoice, without, lockDate)) ?? {
         why: e.message,
