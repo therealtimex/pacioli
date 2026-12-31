@@ -717,6 +717,28 @@ test('414 U3.2a phone door: a browser signs out there, waiting or in', async (t)
 // 339177b3's S2, core-dev's T1 to T3: two companies at one address, each by
 // its own count (plan U32a-S2, cases 2 to 11; case 1 is the strangers test).
 let second = '';
+/**
+ * This name, or one like it, that shares a slot with no name tried so far.
+ * Names of one slot share its wait by design, and the second company's key is
+ * a new one in every run: at most once in some 340 runs a name waited for the
+ * tries of another, or counted them (dm1's red run of 30 Dec; 339177b3). So
+ * the names of the tests after the one that makes that company come from here.
+ * A slot is the first four signs of the name's code
+ * (agent-tools/signInsBeside.ts).
+ */
+const apart = (name: string): string => {
+  const slots = (n: string) =>
+    [OWNER, second].map((key, i) => `${i}:${nameCode(key, n).slice(0, 4)}`);
+  const taken = new Set(Array.from(tried).flatMap(slots));
+  for (const more of ['', ' An', ' Binh', ' Chi', ' Dung', ' Em']) {
+    const like = name.replace(' ', `${more} `);
+    if (slots(like).some((slot) => taken.has(slot))) continue;
+    tried.add(like);
+    return like;
+  }
+  throw new Error(`${name}: every name like it shares a slot`);
+};
+
 const inSecond = async (t: Test, fullName: string) => {
   const made = await call(
     'POST',
@@ -858,130 +880,114 @@ test('414 U3.2a phone door: two companies at one address, each by its own count'
 test('414 U3.2a phone door: one company waits, the other is checked (cases 4b, 5, 6, 10)', async (t) => {
   // T3: strangers count in both alike. A browser known in the second is a
   // stranger in the first: its wrong tries make the first wait alone.
-  await approver(t, 'Uoc Sample');
-  await inSecond(t, 'Uoc Sample');
-  const z = markOf(await atPhone('Uoc Sample', OTHER_PASSWORD));
-  const y = markOf(await atPhone('Uoc Sample', OTHER_PASSWORD));
+  const uoc = apart('Uoc Sample');
+  await approver(t, uoc);
+  await inSecond(t, uoc);
+  const z = markOf(await atPhone(uoc, OTHER_PASSWORD));
+  const y = markOf(await atPhone(uoc, OTHER_PASSWORD));
   t.ok(z && y && z !== y, 'two browsers known in the second company');
-  const first = await firstWaits('Uoc Sample', z);
+  const first = await firstWaits(uoc, z);
   t.ok(first >= 7, `the first counts its tries as a stranger’s: ${first}`);
   t.equal(
-    await phoneTries('Uoc Sample', second),
+    await phoneTries(uoc, second),
     0,
     'the second not: there it is known'
   );
   // Case 6 and 10: a stranger's wrong try waits after a full check.
-  const { r, ms } = await timed('Uoc Sample', 'a stranger’s wrong one');
+  const { r, ms } = await timed(uoc, 'a stranger’s wrong one');
   t.equal(codeOf(r)[1], 'SIGN_IN_WAIT', 'case 6: a stranger: wait');
   t.ok(ms >= 60, `case 10: after a check of the second (${ms.toFixed(1)} ms)`);
   t.deepEqual(
-    [
-      await phoneTries('Uoc Sample', OWNER),
-      await phoneTries('Uoc Sample', second),
-    ],
+    [await phoneTries(uoc, OWNER), await phoneTries(uoc, second)],
     [first, 1],
     'case 6: counted in the second only'
   );
   // Case 4b: the other browser known in the second: in.
   t.equal(
-    (await atPhone('Uoc Sample', OTHER_PASSWORD, { cookie: y })).status,
+    (await atPhone(uoc, OTHER_PASSWORD, { cookie: y })).status,
     200,
     'case 4b: a known browser of the second, while the first waits'
   );
   // Case 5: the first's password, while it waits: never "wrong password".
   t.equal(
-    codeOf(await atPhone('Uoc Sample', PASSWORD))[1],
+    codeOf(await atPhone(uoc, PASSWORD))[1],
     'SIGN_IN_WAIT',
     'case 5: the password of the company that waits: wait'
   );
   t.equal(
-    await phoneTries('Uoc Sample', OWNER),
+    await phoneTries(uoc, OWNER),
     first,
     'and nothing more counted in the first'
   );
 });
 
 test('414 U3.2a phone door: twelve at once while one company waits (case 11)', async (t) => {
-  await approver(t, 'Vuong Sample');
-  await inSecond(t, 'Vuong Sample');
-  const z = markOf(await atPhone('Vuong Sample', OTHER_PASSWORD));
-  const first = await firstWaits('Vuong Sample', z);
+  const vuong = apart('Vuong Sample');
+  await approver(t, vuong);
+  await inSecond(t, vuong);
+  const z = markOf(await atPhone(vuong, OTHER_PASSWORD));
+  const first = await firstWaits(vuong, z);
   t.ok(first >= 7, `the first waits: ${first}`);
-  for (let i = 0; i < 4; i++) await atPhone('Vuong Sample', `wrong ${i}`);
+  for (let i = 0; i < 4; i++) await atPhone(vuong, `wrong ${i}`);
   t.deepEqual(
-    [
-      await phoneTries('Vuong Sample', OWNER),
-      await phoneTries('Vuong Sample', second),
-    ],
+    [await phoneTries(vuong, OWNER), await phoneTries(vuong, second)],
     [first, 4],
     'four wrong in the second, none in the first'
   );
   const twelve = await Promise.all(
-    Array.from({ length: 12 }, (_, i) =>
-      atPhone('Vuong Sample', `at once ${i}`)
-    )
+    Array.from({ length: 12 }, (_, i) => atPhone(vuong, `at once ${i}`))
   );
   t.ok(
     twelve.every((r) => codeOf(r)[1] === 'SIGN_IN_WAIT'),
     'all twelve: wait'
   );
   t.deepEqual(
-    [
-      await phoneTries('Vuong Sample', OWNER),
-      await phoneTries('Vuong Sample', second),
-    ],
+    [await phoneTries(vuong, OWNER), await phoneTries(vuong, second)],
     [first, 5],
     'one checked in the second; the first’s count unmoved'
   );
 });
 
 test('414 U3.2a phone door: a right password clears only where it fitted (case 12)', async (t) => {
-  await approver(t, 'Zan Sample');
-  await inSecond(t, 'Zan Sample');
+  const zan = apart('Zan Sample');
+  await approver(t, zan);
+  await inSecond(t, zan);
   // A stranger's right one for the second: a wrong one for the first.
-  const known = markOf(await atPhone('Zan Sample', OTHER_PASSWORD));
-  for (let i = 0; i < 2; i++) await atPhone('Zan Sample', `wrong ${i}`);
-  const before = [
-    await phoneTries('Zan Sample', OWNER),
-    await phoneTries('Zan Sample', second),
-  ];
+  const known = markOf(await atPhone(zan, OTHER_PASSWORD));
+  for (let i = 0; i < 2; i++) await atPhone(zan, `wrong ${i}`);
+  const before = [await phoneTries(zan, OWNER), await phoneTries(zan, second)];
   // The stranger's right one for the second was taken back in the first.
   t.deepEqual(before, [2, 2], 'strangers’ tries: two in each');
   t.equal(
-    (await atPhone('Zan Sample', OTHER_PASSWORD, { cookie: known })).status,
+    (await atPhone(zan, OTHER_PASSWORD, { cookie: known })).status,
     200,
     'the browser known in the second is in'
   );
   t.deepEqual(
-    [
-      await phoneTries('Zan Sample', OWNER),
-      await phoneTries('Zan Sample', second),
-    ],
+    [await phoneTries(zan, OWNER), await phoneTries(zan, second)],
     before,
     'neither count is cleared by it, nor counted in the first (339177b3’s S3)'
   );
 });
 
 test('414 U3.2a phone door: right passwords only count nothing anywhere (339177b3)', async (t) => {
-  await approver(t, 'Ai Sample');
-  await inSecond(t, 'Ai Sample');
-  const first = markOf(await atPhone('Ai Sample', PASSWORD));
+  const ai = apart('Ai Sample');
+  await approver(t, ai);
+  await inSecond(t, ai);
+  const first = markOf(await atPhone(ai, PASSWORD));
   for (let i = 0; i < 6; i++)
     t.equal(
-      (await atPhone('Ai Sample', PASSWORD, { cookie: first })).status,
+      (await atPhone(ai, PASSWORD, { cookie: first })).status,
       200,
       `right in the first, ${i + 1}`
     );
   t.deepEqual(
-    [
-      await phoneTries('Ai Sample', OWNER),
-      await phoneTries('Ai Sample', second),
-    ],
+    [await phoneTries(ai, OWNER), await phoneTries(ai, second)],
     [0, 0],
     'no owner reads a wrong try'
   );
   t.equal(
-    (await atPhone('Ai Sample', OTHER_PASSWORD)).status,
+    (await atPhone(ai, OTHER_PASSWORD)).status,
     200,
     'and a new browser with the second’s right password is in at once'
   );
@@ -995,14 +1001,15 @@ test('414 U3.2a phone door: right in the first, guesses at the second, at once (
   // Each round, the first's right password and a guess at the second go
   // together: the guess may be counted while the right one is checked. The
   // second's count and wait are those of the guesses alone, never less.
-  await approver(t, 'Bao Sample');
-  await inSecond(t, 'Bao Sample');
-  await approver(t, 'Cuc Sample');
-  await inSecond(t, 'Cuc Sample');
+  const [bao, cuc] = [apart('Bao Sample'), apart('Cuc Sample')];
+  await approver(t, bao);
+  await inSecond(t, bao);
+  await approver(t, cuc);
+  await inSecond(t, cuc);
   for (let round = 0; round < 4; round++) {
     const [right, guess] = await Promise.all([
-      atPhone('Bao Sample', PASSWORD),
-      atPhone('Bao Sample', `guess ${round}`),
+      atPhone(bao, PASSWORD),
+      atPhone(bao, `guess ${round}`),
     ]);
     t.equal(right.status, 200, `round ${round + 1}: in to the first`);
     t.equal(
@@ -1010,33 +1017,28 @@ test('414 U3.2a phone door: right in the first, guesses at the second, at once (
       'SIGN_IN_REFUSED',
       `round ${round + 1}: the guess is checked`
     );
-    await atPhone('Cuc Sample', `guess ${round}`);
+    await atPhone(cuc, `guess ${round}`);
   }
   t.deepEqual(
-    [
-      await phoneTries('Bao Sample', second),
-      await phoneTries('Cuc Sample', second),
-    ],
+    [await phoneTries(bao, second), await phoneTries(cuc, second)],
     [4, 4],
     'four guesses: four, as the guesses alone'
   );
-  await atPhone('Bao Sample', 'guess 4');
-  await atPhone('Cuc Sample', 'guess 4');
+  await atPhone(bao, 'guess 4');
+  await atPhone(cuc, 'guess 4');
   t.deepEqual(
-    [
-      await phoneTries('Bao Sample', second),
-      await phoneTries('Cuc Sample', second),
-    ],
+    [await phoneTries(bao, second), await phoneTries(cuc, second)],
     [5, 5],
     'the fifth: five, and the wait starts as for the guesses alone'
   );
 });
 
 test('414 U3.2a phone door: a name in one, both or neither company answers alike (case 7)', async (t) => {
-  await approver(t, 'Wen Sample');
-  await approver(t, 'Xa Sample');
-  await inSecond(t, 'Xa Sample');
-  const names = ['Wen Sample', 'Xa Sample', 'Yen Nobody Sample'];
+  const [wen, xa] = [apart('Wen Sample'), apart('Xa Sample')];
+  await approver(t, wen);
+  await approver(t, xa);
+  await inSecond(t, xa);
+  const names = [wen, xa, apart('Yen Nobody Sample')];
   const runs = names.map(() => ({ said: [] as string[], ms: [] as number[] }));
   for (let i = 0; i < 20; i++)
     for (const [n, name] of names.entries()) {
@@ -1061,10 +1063,11 @@ test('414 U3.2a phone door: a name in one, both or neither company answers alike
   // ends even a millisecond later would wait one round more. The second
   // time, once a wait runs, they come a millisecond before: one whose wait
   // ends a millisecond earlier would be let try one round sooner.
-  for (const [early, atOnce] of [
+  for (const [early, three] of [
     [0, ['Dao Sample', 'Em Sample', 'Gia Nobody Sample']],
     [1, ['Lam Sample', 'Mai Sample', 'Nga Nobody Sample']],
   ] as const) {
+    const atOnce = three.map(apart);
     await approver(t, atOnce[0]);
     await approver(t, atOnce[1]);
     await inSecond(t, atOnce[1]);
@@ -1117,26 +1120,6 @@ test('414 U3.2a phone door: a name in one, both or neither company answers alike
     );
   }
 });
-
-/**
- * This name, or one like it, that shares a slot with no name tried so far.
- * Names of one slot share its wait by design, and the second company's key is
- * a new one in every run: about once in 1,600 runs a name of case 13 waited
- * for the tries of an earlier one (dm1's red run of 30 Dec). A slot is the
- * first four signs of the name's code (agent-tools/signInsBeside.ts).
- */
-const apart = (name: string): string => {
-  const slots = (n: string) =>
-    [OWNER, second].map((key, i) => `${i}:${nameCode(key, n).slice(0, 4)}`);
-  const taken = new Set(Array.from(tried).flatMap(slots));
-  for (const more of ['', ' An', ' Binh', ' Chi', ' Dung', ' Em']) {
-    const like = name.replace(' ', `${more} `);
-    if (slots(like).some((slot) => taken.has(slot))) continue;
-    tried.add(like);
-    return like;
-  }
-  throw new Error(`${name}: every name like it shares a slot`);
-};
 
 test('414 U3.2a phone door: case 13', async (t) => {
   // A name somebody has and one nobody has: five wrong tries each, then 205
