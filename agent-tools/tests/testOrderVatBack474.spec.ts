@@ -210,6 +210,37 @@ const CASES: Case[] = [
       return x.receive(1);
     },
   },
+  // Six billed, four from the bill and two by the order: two went back.
+  ...[6, 8, 10].map((of) => ({
+    name: `both credited, ordered ${of}`,
+    ...{ vat: [-20000], owed: [], open: 20000 },
+    act: async (h: Any) => {
+      const x = await h.start(of, 4);
+      await x.receive(2);
+      await h.back(x.first, 2);
+      return h.note(x.bill, 2);
+    },
+  })),
+  {
+    name: 'both credited before the two by the order came',
+    ...{ vat: [-20000], owed: [], open: 20000 },
+    act: async (h) => {
+      const x = await h.start(10, 4);
+      await h.back(x.first, 2);
+      await h.note(x.bill, 2);
+      return x.receive(2);
+    },
+  },
+  {
+    name: 'one of the two credited, and more of the order to come',
+    ...{ vat: [-20000], owed: [110000], open: 130000 },
+    act: async (h) => {
+      const x = await h.start(10, 4);
+      await x.receive(2);
+      await h.back(x.first, 2);
+      return h.note(x.bill, 1);
+    },
+  },
 ];
 
 for (const kind of ['household', 'tt133'])
@@ -249,6 +280,33 @@ for (const [kind, one, two] of [
     t.deepEqual([all.price, all.owed], [[two], []], 'both');
     t.equal(all.open, -two);
     t.deepEqual([part.vat, all.vat], [[], []], 'said once');
+    await closeAll();
+    t.end();
+  });
+
+for (const [kind, left] of [
+  ['household', 64000],
+  ['tt133', 40000],
+] as [string, number][])
+  test(`${kind}: at another price, two that went back are credited`, async (t) => {
+    // It changes nothing in what can be known: the bill never had all its goods.
+    for (const [of, price] of [
+      [6, [-left]],
+      // More is to come, so the bill can be for that, at its price.
+      [10, []],
+    ] as [number, number[]][])
+      for (const isBack of [false, true]) {
+        const h = await company(kind, 'MovingAverage');
+        const x = await h.start(of, 4, 120000);
+        await x.receive(2);
+        if (isBack) {
+          await h.back(x.first, 2);
+          await h.note(x.bill, 2);
+        }
+        const { words: _, ...its } = await h.seen();
+        const label = `ordered ${of}, ${isBack ? 'credited' : 'none back'}`;
+        t.deepEqual(its, { vat: [], owed: [], price, open: left }, label);
+      }
     await closeAll();
     t.end();
   });

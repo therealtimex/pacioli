@@ -498,6 +498,17 @@ interface Lack {
   isReplaced: boolean;
 }
 
+/** Units of an order line, for `lacks`. */
+interface OfLine {
+  /** Billed, less what came and what is credited. */
+  units: number;
+  replaced: number;
+  missing: number;
+  credited: number;
+  /** Credited ones that seemed missing, as more of the order is to come. */
+  open: number;
+}
+
 /**
  * The order lines of which bills have more than their own goods receipts,
  * together with those that share them. Goods that went back count where the
@@ -516,10 +527,7 @@ async function lacks(
   const [ofBills, ofReceipts] = [groupOf(bills), groupOf(receipts)];
   const groups = new Set(ofBills.values());
   /** By group and order line: what the bills have more, and new goods. */
-  const left = new Map<
-    string,
-    { units: number; replaced: number; missing: number; credited: number }
-  >();
+  const left = new Map<string, OfLine>();
   const at = (group: number, line: string) => {
     const key = `${group}\u0000${line}`;
     const its = left.get(key) ?? {
@@ -527,6 +535,7 @@ async function lacks(
       replaced: 0,
       missing: 0,
       credited: 0,
+      open: 0,
     };
     left.set(key, its);
     return its;
@@ -580,6 +589,15 @@ async function lacks(
     its.replaced += l.units - missing[i];
     its.missing += missing[i];
   });
+  // What is credited waits for nothing, also while more of the order is to come.
+  // Then nobody can tell the new goods from the rest of the order (`open`).
+  for (const its of left.values()) {
+    const gone = its.replaced + its.missing;
+    const waits = Math.max(0, Math.min(its.missing, gone - its.credited));
+    its.open = its.missing - waits;
+    its.missing = waits;
+    its.replaced = gone - waits;
+  }
   const lines = billed.map((l) => ({ ...l, its: at(l.group, l.line) }));
   const lacking = lines.filter(({ its }) => its.units + its.replaced > 1e-6);
   const waiting: Waiting[] = [];
@@ -587,10 +605,8 @@ async function lacks(
   const joined = new Set(lacking.map((l) => l.group));
   for (const { its, group, ...l } of lines) {
     if (!joined.has(group)) continue;
-    const gone = its.replaced + its.missing;
     // Goods that no bill was for can have gone back as well: they wait for none.
-    // Nor do those that the supplier credited, while more of the order comes.
-    const most = Math.min(its.missing, its.units + gone, gone - its.credited);
+    const most = Math.min(its.missing, its.units + its.replaced + its.missing);
     if (most > 1e-6)
       waiting.push({ invoice: l.name, item: l.item, units: most });
     // Once, also where two lines or bills have it.
@@ -598,7 +614,11 @@ async function lacks(
   }
   return {
     lacks: lacking.map(({ its, ...l }) => ({
-      ...{ bill: l.name, line: l.line, isReplaced: its.units <= 1e-6 },
+      ...{
+        bill: l.name,
+        line: l.line,
+        isReplaced: its.units + its.open <= 1e-6,
+      },
     })),
     waiting,
   };
