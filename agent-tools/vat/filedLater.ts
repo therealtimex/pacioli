@@ -3012,9 +3012,9 @@ export function ratesHad(all: FiledReturn[], one: FiledReturn) {
 /**
  * Of what later returns had for changed rates before a period's last return
  * was recorded, what that one was filed without, as it should be: `net` is more
- * to pay, `of` the documents, where only these come to it. All of them, or one
- * or some. Is it another amount, nobody can tell which: as much of it as they
- * have is still no reason for another return.
+ * to pay, `of` the documents, where only these come to it. A document's amount
+ * was left out as a whole or not at all: so all of them, one or some, or all
+ * and something else. Any other difference has another reason, and is named.
  */
 export function ratesLeftOut(
   all: FiledReturn[],
@@ -3032,9 +3032,8 @@ export function ratesLeftOut(
     (some.length !== 1 &&
       (had > ZERO ? off <= WHOLE - had : had < ZERO && off >= -had - WHOLE));
   const without = isAll ? its : some.length === 1 ? some[0].some : [];
-  // Never more than they have that way, and a rounding is no amount.
-  const most = sum(its.map((x) => (off < ZERO ? above(x.vat) : above(-x.vat))));
-  const net = some.length ? abs(off) : least(abs(off), most);
+  // Of two that are the same, one was left out: which one isn't known.
+  const net = some.length ? abs(off) : isAll ? abs(had) : ZERO;
   return {
     net: off < ZERO ? net : -net,
     of: new Set(without.map((x) => x.of)),

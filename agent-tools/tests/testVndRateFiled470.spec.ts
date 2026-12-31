@@ -562,6 +562,16 @@ test('issue 470: filed without more than [37] has: the rest is named', async (t)
   t.end();
 });
 
+test('issue 470: filed with what [37] has, and too low for another reason: both are named', async (t) => {
+  const { c, says } = await onBoth(t, { '40': 1.57, '43': 0 });
+  const own = await says('2026-08');
+  t.match(own.message, /of 100000\.00 VND appears twice/);
+  t.deepEqual(own.late, [30000, 0], 'on its own page');
+  t.deepEqual((await says()).late, [30000, 0], 'and on later ones');
+  t.match(await differsOn(c, '2026-08'), /nothing recorded here says why/);
+  t.end();
+});
+
 /** A sale and another one: what [37] has of each, and what August is without. */
 for (const [what, sales, without, twice] of [
   // By dollars of VAT and the new rate: 100,000 and 120,000 đồng.
