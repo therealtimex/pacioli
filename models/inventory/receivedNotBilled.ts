@@ -456,7 +456,8 @@ export async function together(
     for (const l of await linesOf(fyo, 'PurchaseInvoiceItem', unlinked))
       for (const i of ofLine.get(String(l.orderItem ?? '')) ?? [])
         put(String(l.parent), i);
-    const its = partly.filter((b) => unbilled.some((r) => r.order === b.order));
+    const orders = new Set(unbilled.map((r) => r.order));
+    const its = partly.filter((b) => orders.has(b.order));
     const rootOf = (b: Row) => root(ofBill.get(String(b.name))!);
     const found = await lacks(
       fyo,
