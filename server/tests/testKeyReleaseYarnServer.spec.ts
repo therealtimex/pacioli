@@ -3,38 +3,15 @@
  * behind a web server of one's own reads the file `key-release` beside the
  * company file, and keeps its records there. Made-up company and keys only.
  */
-import { ChildProcess, spawn } from 'child_process';
+import { spawn } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import test from 'tape';
+import { end, listens } from './serverStart';
 
 const root = path.resolve(__dirname, '..', '..');
 const OWNER = 'yarn-server-approver-token-0123456789abcdef01';
-
-/** Its address once it listens; an end of its own, so a hang is a failure. */
-function listening(child: ChildProcess): Promise<string> {
-  let out = '';
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(
-      () => reject(new Error(`not listening after 90 s: ${out}`)),
-      90_000
-    );
-    const read = (d: Buffer) => {
-      out += d.toString();
-      const url = /listening on (http:\S+)/.exec(out)?.[1];
-      if (!url) return;
-      clearTimeout(timer);
-      resolve(url.replace(/\/$/, ''));
-    };
-    child.stdout?.on('data', read);
-    child.stderr?.on('data', read);
-    child.on('exit', (code) => {
-      clearTimeout(timer);
-      reject(new Error(`stopped (${String(code)}): ${out}`));
-    });
-  });
-}
 
 test('yarn server: the file key-release beside the company file opens one showing', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-yarn-release-'));
@@ -61,7 +38,7 @@ test('yarn server: the file key-release beside the company file opens one showin
     env,
   });
   try {
-    const url = await listening(child);
+    const url = await listens(child);
     const make = async (id: string) => {
       const res = await fetch(`${url}/api/companies`, {
         method: 'POST',
@@ -111,13 +88,7 @@ test('yarn server: the file key-release beside the company file opens one showin
       'its two records are beside the company file'
     );
   } finally {
-    if (child.exitCode === null) {
-      const gone = new Promise((r) => child.on('exit', r));
-      child.kill('SIGTERM');
-      const late = setTimeout(() => child.kill('SIGKILL'), 10_000);
-      await gone;
-      clearTimeout(late);
-    }
+    await end(child, 'SIGTERM');
     fs.rmSync(dir, { recursive: true, force: true });
   }
   t.end();

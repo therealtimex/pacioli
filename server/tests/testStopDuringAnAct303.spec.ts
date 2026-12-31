@@ -19,6 +19,7 @@ import { RunningServer, startServer } from 'server/app';
 import test from 'tape';
 import { Person } from '../../agent-tools/tests/passkeyPerson360';
 import { mainCompany } from '../companies';
+import { listens } from './serverStart';
 
 type Any = any;
 const OWNER = 'owner-token-for-a-stop-0123456789012345';
@@ -352,17 +353,7 @@ async function installed(dir: string) {
       PACIOLI_PORT: '0',
     },
   });
-  let out = '';
-  const url = await new Promise<string>((resolve, reject) => {
-    const read = (d: Buffer) => {
-      out += d.toString();
-      const at = /listening on (http:\S+)/.exec(out);
-      if (at) resolve(at[1]);
-    };
-    child.stdout.on('data', read);
-    child.stderr.on('data', read);
-    child.on('exit', () => reject(new Error(out.slice(-500))));
-  });
+  const url = await listens(child);
   const stop = async () => {
     const from = Date.now();
     const code = new Promise((done) => child.on('exit', done));

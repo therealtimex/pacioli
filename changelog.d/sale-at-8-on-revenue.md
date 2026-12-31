@@ -1,3 +1,0 @@
-### Fixed
-
-- **Vietnam, a sale at 8% VAT after the rate ended, when you pay VAT on your revenue:** when Pacioli refused a sale using its standard 8% VAT setting after the relief ended, it told your agent to use 10% even if you pay VAT on revenue. That would add 10% to the customer’s price. The refusal now goes by how you pay VAT. On revenue it names no tax: ask your accountant about your percentage, then the sale is entered without a separate VAT line, at the full price agreed. When you haven't said how you pay VAT, your agent asks you first. The same holds for recurring sales, quotes, orders, items and the list of what is still at 8%. The till still sells at the tax and the price that its items have: change both before you sell. (Refs #258)
