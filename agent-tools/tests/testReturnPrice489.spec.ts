@@ -7,6 +7,7 @@
  */
 import type { Doc } from 'fyo/model/doc';
 import test from 'tape';
+import { withReturnReason } from 'tests/helpers';
 import { withReceiptDiscount } from '../approvalReceiptDiscount';
 import { describeBatch, getBatch } from '../batches';
 import { approvalRead } from '../approvalRead';
@@ -25,6 +26,8 @@ type Step =
   /** The document of that step, counted from 0. */
   | [how: 'cancel', step: number]
   | [how: 'bill', day: number]
+  /** A debit note, for units at that price of the bill. */
+  | [how: 'note', day: number, quantity: number, rate: number]
   /** `posts`: what is on 3389, where it isn't its units at their price. */
   | [how: 'back', day: number, quantity: number, rate: number, posts?: number];
 interface Book {
@@ -34,6 +37,10 @@ interface Book {
   steps: Step[];
   kind?: 'household';
   method?: 'MovingAverage';
+  /** What is on 3389 at the end; a return beside its price can be right. */
+  ends?: number;
+  /** Those returns, by their step: silent, though not at their price. */
+  silent?: number[];
 }
 
 const next = () => new Promise((done) => setTimeout(done, 4));
@@ -99,19 +106,32 @@ async function play(t: test.Test, c: Shop, book: Book) {
   const lot = await c.receive([{ item, its: book.lines }]);
   if (book.more) await c.receive([{ item, its: book.more }]);
   const docs: (Doc | null)[] = [];
-  for (const step of book.steps) {
+  let bill: Any;
+  for (const [n, step] of book.steps.entries()) {
     let doc: Doc | null = null;
     if (step[0] === 'cancel') {
       const { schemaName, name } = docs[step[1]]!;
       await (await c.load(schemaName, name!)).cancel();
     } else if (step[0] === 'bill')
-      doc = await g.billOf(lot, on(step[1]), { [item]: { tax: VAT } });
-    else if (step[0] === 'back') {
+      doc = bill = await g.billOf(lot, on(step[1]), { [item]: { tax: VAT } });
+    else if (step[0] === 'note') {
+      const [, day, quantity, rate] = step;
+      const note = withReturnReason((await bill.getReturnDoc()) as Any) as Any;
+      await note.set('date', dateOf(on(day)));
+      for (let i = note.items.length - 1; i >= 0; i--)
+        if (Math.abs(note.items[i].rate.float - rate * K) > 1)
+          await note.remove('items', i);
+      await note.items[0].set('quantity', -quantity);
+      await note.sync();
+      await note.submit();
+      doc = note as Doc;
+    } else if (step[0] === 'back') {
       const [, day, quantity, rate, posts = quantity * rate] = step;
       const name = await c.draft(lot, day, [[item, quantity, rate]]);
       const note = await c.says(name);
       const what = `${book.name}: ${quantity} at ${rate}`;
-      if (posts === quantity * rate) t.equal(note, undefined, `${what}: none`);
+      if (posts === quantity * rate || book.silent?.includes(n))
+        t.equal(note, undefined, `${what}: none`);
       else
         t.deepEqual(
           note?.map((r) => [r.item, r.account.slice(0, 4), r.posts, r.atPrice]),
@@ -127,7 +147,14 @@ async function play(t: test.Test, c: Shop, book: Book) {
     docs.push(doc);
     await next();
   }
-  void fyo;
+  if (book.ends === undefined) return;
+  const all = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+    fields: ['account', 'debit', 'credit'],
+  })) as Record<string, string>[];
+  const left = all
+    .filter((e) => e.account.startsWith('3389'))
+    .reduce((a, e) => a + Number(e.debit) - Number(e.credit), 0);
+  t.equal(left / K, book.ends, `${book.name}: what is left on 3389`);
 }
 
 const TWO: Line[] = [
@@ -138,7 +165,63 @@ const DEAR: Line[] = [
   [3, 200],
   [4, 50],
 ];
+/** 1 goes back at one price and is credited at the other; then 2 more. */
+const otherNote = (at: number, credited: number, posts: number): Book => ({
+  name: `1 at ${at} back, credited at ${credited}`,
+  lines: [
+    [at === 80 ? 3 : 2, 80],
+    [at === 80 ? 2 : 3, 200],
+  ],
+  steps: [
+    ['bill', 2],
+    ['back', 3, 1, at],
+    ['note', 4, 1, credited],
+    // Right, beside its price: the supplier credits 1 of each for them.
+    ['back', 5, 2, credited, posts],
+    ['note', 6, 1, 80],
+    ['note', 6, 1, 200],
+  ],
+  silent: [3],
+  ends: 0,
+});
 const BOOKS: Book[] = [
+  otherNote(80, 200, 280),
+  otherNote(200, 80, 280),
+  {
+    name: 'credited at the price that goes back later',
+    lines: [
+      [3, 200],
+      [1, 80],
+    ],
+    steps: [
+      ['bill', 2],
+      ['back', 3, 1, 200],
+      ['note', 4, 1, 200],
+      ['back', 5, 1, 80],
+      ['note', 6, 1, 200],
+      ['back', 7, 1, 200],
+      ['back', 8, 1, 200, 80],
+      ['note', 9, 1, 80],
+      ['note', 9, 1, 200],
+    ],
+    silent: [6],
+    ends: 0,
+  },
+  {
+    name: 'credited at its price, then wrong',
+    lines: TWO,
+    steps: [
+      ['issue', 8, 4],
+      ['bill', 9],
+      ['back', 10, 2, 80],
+      ['note', 10, 2, 80],
+      ['cancel', 0],
+      ['back', 12, 1, 120, 80],
+      ['note', 12, 1, 120],
+    ],
+    // 120 credited, 80 debited.
+    ends: -40,
+  },
   ...(['issue', 'ship', 'move'] as const).map(
     (how): Book => ({
       name: `${how} cancelled between`,
@@ -394,6 +477,79 @@ test('issue 489: the approval has the note, and it counts', async (t) => {
   t.ok(
     approvalMark(view as Any).fields?.includes('returnPrice'),
     'an approval is given on it'
+  );
+  await closeAll();
+  t.end();
+});
+
+test('issue 489: goods by weight, whose bill rounds each line', async (t) => {
+  const c = await shop();
+  const item = await c.g.item();
+  const lot = await c.g.receive(
+    [
+      { item, quantity: 0.666, rate: 120007 },
+      { item, quantity: 0.999, rate: 33333 },
+      { item, quantity: 1.332, rate: 80011 },
+    ],
+    on(1)
+  );
+  await next();
+  const used = await c.g.issue(item, on(2), 0.666);
+  await next();
+  await c.g.billOf(lot, on(3), { [item]: { tax: VAT } });
+  await next();
+  const first = await c.draft(lot, 4, [[item, 0.333, 120.007]]);
+  await (await c.load(P, first)).submit();
+  await next();
+  await (await c.load('StockMovement', used.name!)).cancel();
+  await next();
+  const name = await c.draft(lot, 5, [[item, 0.333, 33.333]]);
+  const [row] = (await c.says(name)) ?? [];
+  await (await c.load(P, name)).submit();
+  t.equal(row?.atPrice, '11100.00', 'its units at the price');
+  t.equal(Number(row?.posts), (await c.posted(name)) * K, 'what it posts');
+  t.ok(Number(row?.posts) > 30000, `the dearer price: ${row?.posts}`);
+  await closeAll();
+  t.end();
+});
+
+test('issue 489: a return for its own debit note', async (t) => {
+  const c = await shop();
+  const item = await c.g.item();
+  const lot = await c.receive([{ item, its: TWO }]);
+  const used = await c.g.issue(item, on(8), 4);
+  await next();
+  const bill = (await c.g.billOf(lot, on(9), {
+    [item]: { tax: VAT },
+  })) as Any;
+  await next();
+  const goesBack = async (day: number, quantity: number, line: number) => {
+    const note = withReturnReason((await bill.getReturnDoc()) as Any) as Any;
+    await note.set('date', dateOf(on(day)));
+    for (let i = note.items.length - 1; i >= 0; i--)
+      if (note.items[i].rate.float !== TWO[line][1] * K)
+        await note.remove('items', i);
+    await note.items[0].set('quantity', -quantity);
+    await note.sync();
+    await note.submit();
+    await next();
+    const { drafts } = await c.g.write('draft_stock_return_for_note', {
+      invoiceType: 'PurchaseInvoice',
+      note: note.name,
+    });
+    return String(drafts[0].name);
+  };
+  const first = await goesBack(10, 2, 0);
+  t.equal(await c.says(first), undefined, 'the first is right');
+  await (await c.load(P, first)).submit();
+  await next();
+  await (await c.load('StockMovement', used.name!)).cancel();
+  await next();
+  const second = await goesBack(12, 1, 1);
+  t.deepEqual(
+    (await c.says(second))?.map((r) => [r.posts, r.atPrice]),
+    [['80000.00', '120000.00']],
+    'the second says both'
   );
   await closeAll();
   t.end();
