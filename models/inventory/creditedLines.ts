@@ -110,7 +110,7 @@ async function billed(
   return out;
 }
 
-type Counted = Pick<CreditedUnits, 'item' | 'counted'>;
+type Counted = Pick<CreditedUnits, 'item' | 'counted' | 'asked'>;
 
 /** For an item of `creditedUnits`. */
 export async function creditedLines(
@@ -125,7 +125,7 @@ export async function creditedLines(
 
 async function linesBy(
   doc: Doc,
-  { item, counted }: Counted,
+  { item, counted, asked }: Counted,
   isPriced: boolean
 ): Promise<CreditedLines> {
   const { fyo, schemaName } = doc;
@@ -199,6 +199,12 @@ async function linesBy(
       ...{ out: out[i], draft: draft[i] },
     })
   );
+  // The order's units without an invoice aren't of any kind: only the item's
+  // number has them.
+  if (counted.isPartly && q(rest.reduce((a, n) => a + n, 0)) > asked) {
+    if (rest.filter((n) => n > 0).length > 1) return { lines, isKnown: false };
+    for (const [i, n] of rest.entries()) rest[i] = Math.min(n, asked);
+  }
   // Of lines of one kind the last ones, as before.
   for (let i = lines.length - 1; i >= 0; i--) {
     const at = kindOf(kinds, onDraft[i])!;

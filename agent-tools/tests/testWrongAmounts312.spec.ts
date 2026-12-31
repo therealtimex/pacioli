@@ -11,6 +11,7 @@ import { wrongAmountList } from '../wrongAmounts';
 import type { WrongAmountList } from '../wrongAmounts';
 import { Any, closeAll, make, status } from './vatCompany287';
 import { day, goods, METHODS } from './vatGoods287';
+import { noteOn3389 } from './wrongAmountBooks357';
 
 const YEARS = ['2026-12-31', '2027-12-31', '2028-12-31'];
 const LANGS = ['en', 'vi', 'pl'] as const;
@@ -32,12 +33,16 @@ async function received(method: Any) {
   return { g, item, receipt, lists };
 }
 
-/** 4 of 10 went back before the bill's day, entered after it; 6 are sold. */
+/**
+ * 4 of 10 went back before the bill's day, entered after it; 6 are sold. The
+ * debit note's VAT stayed on 3389.
+ */
 async function sentBack(method: Any) {
   const x = await received(method);
-  await x.g.billOf(x.receipt, '2026-12-14', { [x.item]: {} });
+  const bill = await x.g.billOf(x.receipt, '2026-12-14', { [x.item]: {} });
   await x.g.sendBack(x.receipt, x.item, '2026-12-06', 4);
   await x.g.ship(x.item, '2026-12-20', 6);
+  await noteOn3389(x.g, bill, '2026-12-21', { [x.item]: 4 });
   return x;
 }
 

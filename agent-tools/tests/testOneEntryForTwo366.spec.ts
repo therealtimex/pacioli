@@ -8,7 +8,7 @@ import test from 'tape';
 import type { Test } from 'tape';
 import { closeAll } from './vatCompany287';
 import { METHODS } from './vatGoods287';
-import { books, Y26, Y27 } from './wrongAmountBooks357';
+import { books, noteOn3389, Y26, Y27 } from './wrongAmountBooks357';
 
 type Books = Awaited<ReturnType<typeof books>>;
 /** What each is short of on 3389's debit side, by the units sent back. */
@@ -376,9 +376,10 @@ test('the other receipt comes only next year', async (t) => {
     [{ item, quantity: 10, rate: 100000 }],
     '2027-01-02'
   );
-  await g.billOf(r, '2027-01-14', { [item]: {} });
+  const bill = await g.billOf(r, '2027-01-14', { [item]: {} });
   await g.ship(item, day2, 8);
   await g.sendBack(r, item, '2027-01-06', 2);
+  await noteOn3389(g, bill, '2027-01-15', { [item]: 2 });
   const other = await first.list(Y27);
   const its = other!.lines.find((l) => l.receipts.includes(r.name as string))!;
   t.equal(Number(its.open[0].amount), -20000);

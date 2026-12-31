@@ -155,7 +155,10 @@ test('the same goods on a receipt that nothing went back from', async (t) => {
   t.deepEqual((await x.mine()).open, [], 'until the debit note');
   await other.note(0, 1);
   t.equal((await other.said()).amount, LEFT, "then the other's is named");
-  t.deepEqual((await x.mine()).open, [], 'once');
+  // And A's own again, each once: together what 3389 has too little.
+  const named = (await x.mine()).open.map((o) => Number(o.amount));
+  t.deepEqual(named, [Number(before.open[0].amount), LEFT], 'each once');
+  t.equal(await x.off(), named[0] + named[1], 'as the ledger has it');
   await closeAll();
 });
 

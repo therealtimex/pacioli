@@ -953,14 +953,22 @@ export async function wrongAmountList(
     new Set([
       ...raised,
       ...found
-        .filter((f) => f.cant || f.open.length || f.byDocuments.length)
+        .filter(
+          (f) =>
+            !f.isReplaced && (f.cant || f.open.length || f.byDocuments.length)
+        )
         .flatMap((f) => f.receipts),
-    ])
+    ]),
+    new Set(found.filter((f) => f.isReplaced).flatMap((f) => f.receipts))
   );
   const forRight = new Map<WrongAmounts, string[]>();
   const added = new Set<WrongAmounts>();
   for (const x of though) {
     const names = x.entries.map((e) => e.name);
+    // Only the entry makes it wrong.
+    found = found.filter(
+      (f) => !f.isReplaced || !f.receipts.some((r) => x.receipts.includes(r))
+    );
     const its = found.filter((f) =>
       x.receipts.some((r) => f.receipts.includes(r))
     );
@@ -1000,7 +1008,8 @@ export async function wrongAmountList(
   let withAll = correctedAll(fyo, found, entries, countedFor);
   // The others of these are in Month end's list of goods returns.
   found = found.filter((f) => {
-    const { possible, again, kin } = withAll.get(f)!;
+    const { possible, again, kin, entries: its } = withAll.get(f)!;
+    if (f.isReplaced) return its.length > 0 || possible.length > 0;
     return !f.isApart || [...possible, ...again, ...kin].some((o) => o.isKin);
   });
   // 3389 is right and a cost account isn't.

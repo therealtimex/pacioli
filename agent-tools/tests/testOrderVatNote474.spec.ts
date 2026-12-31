@@ -417,7 +417,9 @@ test('a bill in dollars: no amount, and not in Month end’s list', async (t) =>
   t.match(made.orderVat.words.en, /Its VAT on them would stay/);
   isWhole(t, made.orderVat);
   await h.post(PR, made.draft.name);
-  t.equal((await h.monthEnd()).orderVatLeft, undefined, 'a known limit');
+  const p = await h.monthEnd();
+  t.equal(p.orderVatLeft, undefined, 'a known limit');
+  t.equal(p.orderDiscountLeft, undefined, 'and no discount');
   await closeAll();
   t.end();
 });

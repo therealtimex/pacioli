@@ -660,6 +660,9 @@ export async function discountNotCleared(
     invoiceName
   )) as Invoice;
   if (!invoice.submitted || invoice.cancelled || invoice.isReturn) return null;
+  // Only one made from a goods receipt can have left it: the goods of another
+  // came in without it. Its correction is refused as well (NO_RECEIPT).
+  if (!(await receiptOf(invoice))) return null;
   const lines = await receiptLineDiscounts(invoice);
   if (!lines.length) return null;
   if ((await receiptDiscountParts(invoice)).length) return null;

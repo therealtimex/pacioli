@@ -1,8 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return */
 /**
  * Issue 476: Month end's list of wrong amounts tells what is wrong, also when the
- * supplier replaced goods and nothing is. The documents don't show which it is,
- * so the list asks before its amounts, and hides none of them. 6 came by the order, billed from their receipt on 20
+ * supplier replaced goods and nothing is. Issue 379: where they came by the same
+ * order the documents show it, and it names nothing; else it waits for the debit
+ * note. Where an entry was made for them, the list asks before its amounts. 6 came by the order, billed from their receipt on 20
  * August; 2 went back on 12 August, entered after the bill. Synthetic.
  */
 import test from 'tape';
@@ -12,6 +13,16 @@ import { Any, closeAll } from './vatCompany287';
 import { day, goods, VAT } from './vatGoods287';
 
 const END = '2026-08-31';
+
+/** The goods returns that Month end asks a debit note for, with the amount. */
+const owedNotes = async (c: Any): Promise<[string, string][]> =>
+  (
+    (
+      await c.read('get_period_close_check', {
+        ...{ fromDate: '2026-08-01', toDate: END },
+      })
+    ).backsWithoutNote?.documents ?? []
+  ).map((x: Any) => [x.name, x.owed]);
 
 async function books(method: string, kind: string, discount = 0, ordered = 6) {
   const c: Any = await goods(method as Any, kind as Any);
@@ -79,11 +90,13 @@ async function books(method: string, kind: string, discount = 0, ordered = 6) {
     });
     await d.append('accounts', {
       account: c.acc('3389'),
-      debit: fyo.pesa(amount),
+      debit: fyo.pesa(Math.max(amount, 0)),
+      credit: fyo.pesa(Math.max(-amount, 0)),
     });
     await d.append('accounts', {
       account: c.acc('632'),
-      credit: fyo.pesa(amount),
+      debit: fyo.pesa(Math.max(-amount, 0)),
+      credit: fyo.pesa(Math.max(amount, 0)),
     });
     await d.sync();
     await d.submit();
@@ -101,14 +114,10 @@ async function books(method: string, kind: string, discount = 0, ordered = 6) {
     enter,
     list,
     has,
+    owed: () => owedNotes(c),
   };
 }
 
-/** The line as it was before the question. */
-const plain = (l: Any) => {
-  const { maybeReplaced, words, ...rest } = l;
-  return rest;
-};
 const ASKED = 'Did the supplier replace any of the returned goods';
 
 const all: [string, string, number, number][] = [
@@ -125,30 +134,10 @@ for (const [kind, method, discount, worth] of all)
     // At average cost the part is on the goods kept until the debit note.
     t.equal(!!before, method === 'FIFO', 'whether it is named before');
     t.notOk(before?.maybeReplaced, 'and nothing is asked');
-    const came = await c.receive(2, '2026-08-14');
+    await c.receive(2, '2026-08-14');
     t.deepEqual(await c.has(), [0, worth], 'the books are right');
-    const lines = await c.list();
-    t.equal(lines.length, 1, 'one line');
-    t.deepEqual(
-      lines[0].maybeReplaced,
-      [{ receipt: c.first, returns: [c.back], came: [came] }],
-      'it says what went back and what came'
-    );
-    for (const lang of ['en', 'vi', 'pl'])
-      for (const name of [c.first, c.back, came])
-        t.ok(lines[0].words[lang].includes(name), `${lang} names ${name}`);
-    t.ok(lines[0].words.en.includes(ASKED), 'it asks');
-    t.ok(
-      lines[0].words.en.includes('check whether the supplier credited'),
-      'and says what to check if not'
-    );
-    t.ok(
-      lines[0].words.en.indexOf(ASKED) <
-        lines[0].words.en.indexOf('Goods of PREC'),
-      'before the amounts'
-    );
-    t.equal(lines[0].open.length, 1, 'with its amount on 3389');
-    if (before) t.deepEqual(lines[0].open, before.open, 'the same as before');
+    t.deepEqual(await c.list(), [], 'and nothing is named');
+    t.deepEqual(await c.owed(), [], 'nor a debit note asked for');
     await closeAll();
     t.end();
   });
@@ -157,25 +146,27 @@ for (const method of ['MovingAverage', 'FIFO'])
   test(`${method}: the rest of the order`, async (t) => {
     const c = await books(method, 'household', 0, 10);
     const rest = await c.receive(4, '2026-08-14');
-    const [asked] = await c.list();
-    t.equal(asked?.open[0]?.amount, '-20000.00', 'named, with what is wrong');
-    t.ok(asked?.maybeReplaced, 'and asked: no document says which it is');
+    const waits = async (what: string) => {
+      const [line, ...more] = await c.list();
+      t.equal(more.length, 0, `${what}: one line`);
+      t.equal(line?.state, 'cantTell', 'it waits for the debit note');
+      t.deepEqual(line?.open, [], 'and gives no amount');
+      t.deepEqual(await c.owed(), [[c.back, '220000.00']], 'it is asked for');
+    };
+    await waits('they came');
     await c.bill(rest, '2026-09-05');
-    const [line] = await c.list();
-    t.deepEqual(plain(line), plain(asked), 'its bill comes: named the same');
-    t.notOk(line?.maybeReplaced, 'and not asked, though the bill is later');
-    t.notOk(line?.words.en.includes(ASKED), 'nor in the words');
+    await waits('and are billed');
     await closeAll();
     t.end();
   });
 
-test('a debit note says they were credited: not asked', async (t) => {
+test('a debit note next month says they were credited', async (t) => {
   const c = await books('FIFO', 'household');
   await c.receive(2, '2026-08-14');
   await c.note('2026-09-03');
-  const [line] = await c.list();
-  t.equal(line?.open[0]?.amount, '-20000.00', 'August is named');
-  t.notOk(line?.maybeReplaced, 'and nothing is asked');
+  // 4 as billed, and 2 without a bill yet, at 100,000.
+  t.deepEqual(await c.has(), [-200000, 640000], 'the books are right');
+  t.deepEqual(await c.list(), [], 'an entry for August would be wrong');
   await closeAll();
   t.end();
 });
@@ -187,27 +178,52 @@ test('with a receipt of its own', async (t) => {
     '2026-08-14'
   );
   const [line] = await c.list();
-  t.ok(line?.maybeReplaced, 'asked too');
+  t.equal(line?.state, 'cantTell', 'it can be another purchase: it waits');
+  t.deepEqual(line?.open, [], 'without an amount');
+  t.deepEqual(await c.owed(), [[c.back, '220000.00']], 'for the debit note');
   await closeAll();
   t.end();
 });
 
-test('an entry made for the false alarm is asked about', async (t) => {
-  const c = await books('FIFO', 'household');
-  await c.receive(2, '2026-08-14');
-  await c.enter(20000);
-  const [line] = await c.list();
-  t.ok(line, 'not silent');
-  t.ok(line?.entries.length, 'the entry is named');
-  t.ok(
-    line?.words.en.includes(
-      'ask your accountant to check the entries named here'
-    ),
-    'it says to check the entry'
-  );
-  await closeAll();
-  t.end();
-});
+for (const [kind, method, discount] of all)
+  test(`${kind}, ${method}: an entry made for the false alarm`, async (t) => {
+    const c = await books(method, kind, discount);
+    const came = await c.receive(2, '2026-08-14');
+    // What v0.4.95 asked for: the bill's part of the 2 that went back.
+    const amount = 20000 * (discount ? -1 : 1);
+    await c.enter(amount);
+    t.deepEqual((await c.has())[0], amount, 'it makes 3389 wrong');
+    const [line, ...more] = await c.list();
+    t.equal(more.length, 0, 'one line');
+    t.ok(line?.entries.length, 'the entry is named');
+    t.deepEqual(
+      line?.maybeReplaced,
+      [{ receipt: c.first, returns: [c.back], came: [came] }],
+      'it says what went back and what came'
+    );
+    for (const lang of ['en', 'vi', 'pl'])
+      for (const name of [c.first, c.back, came])
+        t.ok(line?.words[lang].includes(name), `${lang} names ${name}`);
+    const words: string = line?.words.en ?? '';
+    t.ok(words.includes(ASKED), 'it asks');
+    t.ok(
+      words.includes(
+        `3389 has 20,000 đồng too much on its ${discount ? 'credit' : 'debit'}`
+      ),
+      'the entry is what is wrong'
+    );
+    t.notOk(words.includes('is in the wrong place'), 'and nothing else is');
+    t.ok(
+      words.includes('check whether the supplier credited'),
+      'and says what to check if not'
+    );
+    t.ok(
+      words.includes('ask your accountant to check the entries named here'),
+      'it says to check the entry'
+    );
+    await closeAll();
+    t.end();
+  });
 
 test('the correction tool drafts nothing for such a bill', async (t) => {
   const c = await books('FIFO', 'tt133', 10);
@@ -426,8 +442,13 @@ for (const method of ['MovingAverage', 'FIFO'])
     await x.back(2, '08-25');
     await x.note(2, '08-26');
     const lines = (await wrongAmountList(x.fyo, END))?.lines ?? [];
-    t.ok(lines.length, 'it is named');
-    t.ok(lines[0]?.words.en.includes(ASKED), 'and it asks');
+    // 6 billed, 2 credited, 4 here: right, if the 2 that came replaced some.
+    t.deepEqual(lines, [], 'no amount is called wrong');
+    t.deepEqual(
+      (await owedNotes(x)).map(([, amount]) => amount),
+      ['220000.00'],
+      'a debit note for the other 2 is asked for'
+    );
     await closeAll();
     t.end();
   });

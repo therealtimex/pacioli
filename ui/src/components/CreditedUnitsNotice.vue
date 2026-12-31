@@ -20,6 +20,7 @@ const links = (n: CreditedBeforeSent, g: Goods) => [
     schemaName: n.of === 'Shipment' ? 'SalesInvoice' : 'PurchaseInvoice',
     name,
   })),
+  ...(g.returns ?? []).map((name) => ({ schemaName: n.of, name })),
 ];
 </script>
 

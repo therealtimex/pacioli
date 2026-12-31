@@ -398,6 +398,10 @@ export interface RnbReceipt {
   correctedBy: { referenceType: string; referenceName: string }[];
   /** received − billed + corrected. */
   open: string;
+  /** Issue 474: VAT of its bills that isn't in the goods' cost. */
+  vatLeft?: string;
+  /** Issue 379: the same for a discount. */
+  discountLeft?: string;
   priceDifferences: RnbPriceDifference[];
   /**
    * Issue 221 (Vietnam): invoices posted before their discount before tax

@@ -81,6 +81,7 @@ import { putNotesRight, readNotes } from './wrongAmountsNotes';
 import { walk } from './wrongAmountsWalk';
 import type { Walked } from './wrongAmountsWalk';
 import { enteredLate, isProvenRight, wentByLine } from './wrongAmountsProof';
+import { waitingNotes } from './waitingNotes';
 export type { CantTell, WrongAmounts } from './wrongAmountsParts';
 
 const LAST_DAY = '9999-12-31';
@@ -315,13 +316,20 @@ async function afterBills(
     const year = await yearOf(e.date);
     for (const a of e.costs) add(r.cost, `${a}\u0000${year}`, e.net.get(a)!);
   }
+  let owed: Set<string> | undefined;
   for (const r of receipts.values()) {
     rightOf(r, average ? null : walked);
     putNotesRight(r, walked, average);
     const isByLine = wentByLine(r.name, entries);
-    const late = average
-      ? await enteredLate(fyo, r, entries, byName)
-      : new Set<ValuedEntry>();
+    const late = await enteredLate(fyo, r, entries, byName);
+    if (late.size) {
+      // As Month end's own list of missing notes has it.
+      owed ??= new Set(
+        (await waitingNotes(fyo, toDate)).backs.map((b) => b.name)
+      );
+      r.waitsForNote = [...late].some((e) => owed!.has(e.referenceName));
+      if (!r.waitsForNote) r.replaced = partOfReplaced(r, late);
+    }
     if (!isByLine && !r.cant && !late.size) continue;
     r.isRight = await isProvenRight(
       fyo,
@@ -452,6 +460,19 @@ function rightOf(r: Receipt, walked: Walked | null): void {
       });
     }
   }
+}
+
+/** What the bills put on goods in `late` that no debit note took. */
+function partOfReplaced(r: Receipt, late: Set<ValuedEntry>): number {
+  let part = 0;
+  for (const [key, g] of r.goods) {
+    const units = [...late]
+      .filter((e) => goodsKey(e.item, e.batch) === key)
+      .reduce((a, e) => a - e.quantity, 0);
+    const noted = g.notes.reduce((a, n) => a + n.units, 0);
+    part += Math.min(units, Math.max(0, near(g.sent - noted))) * eachOf(g);
+  }
+  return part;
 }
 
 function result(
@@ -692,6 +713,34 @@ function result(
     if (byDay.isRight && !isUneven) continue;
     const whole = offBy(mine, (r) => r.whole, slack, account);
     if (whole.isRight) continue;
+    // What is off can be what the debit note puts right: an entry for it would
+    // be wrong once that is in.
+    const late = mine.filter((r) => r.waitsForNote).map((r) => r.name);
+    if (late.length) {
+      const none = { cost: [], stock: [], moved: [], open: [] };
+      const others = line.receipts.filter((n) => !late.includes(n));
+      const waitsFor = late.map((receipt) => ({
+        receipt,
+        missing: 'note' as const,
+      }));
+      out.push(
+        ...partOf(line, late, { ...none, cant: 'waits' }),
+        ...partOf(line, others, { ...none, cant: 'waits', waitsFor })
+      );
+      continue;
+    }
+    // Others came for them, so the bill's part belongs to the goods: no entry.
+    if (mine.some((r) => r.replaced !== undefined)) {
+      const isAll = mine.every(
+        (r) =>
+          Math.abs((whole.open.get(r.name) ?? 0) + (r.replaced ?? 0)) <= slack
+      );
+      if (!isAll) {
+        out.push(...cantLines({ ...line, cant: 'unclear' }));
+        continue;
+      }
+      line.isReplaced = true;
+    }
     // First in, first out, both are right (issue 344): the amounts say the way
     // to what a new return posts. Not after a cancelled bill, whose part a
     // sale can still have.

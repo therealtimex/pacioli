@@ -588,6 +588,8 @@ test('issues 459 and 460: Received not billed: goods receipts of one bill are on
         ...{ ...c, billed: '10.00', open: '0.00' },
         priceDifferences: [difference('A', '5.00'), difference('B', '-5.00')],
       },
+      { ...receipt(6), billed: '10.00', open: '0.00', vatLeft: '1.00' },
+      { ...receipt(7), vatLeft: '2.00' },
     ],
   };
   const s = stubApi((x) =>
@@ -600,21 +602,29 @@ test('issues 459 and 460: Received not billed: goods receipts of one bill are on
   try {
     await waitFor(() => m.byTest('rnb-receipt').length > 0);
     const rows = m.byTest('rnb-receipt').map(flat);
-    t.equal(rows.length, 3);
+    t.equal(rows.length, 5);
     t.ok(rows[0].includes(`${a.receipt}, PR-SYN-0099`), rows[0]);
     t.ok(rows[0].includes('2026-05-04 – 2026-06-20'), 'from the first day on');
     t.notOk(rows[1].includes('–'), 'one goods receipt, one day');
     t.ok(
       flat(m.one('pager-count')).includes(
-        en('rnb.receiptCount.other', { count: 4 })
+        en('rnb.receiptCount.other', { count: 6 })
       ),
-      'four goods receipts in three rows'
+      'six goods receipts in five rows'
     );
     const by = m.byTest('rnb-corrected').map(flat);
     t.equal(by.length, 1);
     t.ok(/Corrected by JV-SYN-7: \D*2\.00 in all/.test(by[0]), by[0]);
     t.equal(m.byTest('rnb-price-difference').length, 2);
     t.deepEqual(m.byTest('rnb-evens-out').map(flat), [en('rnb.evensOut')]);
+    const vat = m.byTest('rnb-vat-left').map(flat);
+    t.equal(vat.length, 2);
+    t.ok(/1\.00 of VAT on these bills/.test(vat[0]), vat[0]);
+    t.deepEqual(
+      m.byTest('rnb-vat-evens-out').map(flat),
+      [en('rnb.vatEvensOut')],
+      'only where the sum is 0'
+    );
   } finally {
     m.unmount();
   }

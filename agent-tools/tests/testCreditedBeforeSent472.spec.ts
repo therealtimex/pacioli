@@ -183,6 +183,102 @@ for (const side of ['sale', 'bill'] as const) {
 }
 
 for (const side of ['sale', 'bill'] as const)
+  test(`issue 474: from the order, credited ones back already, a ${side}`, async (t) => {
+    const { transfer: schemaName } = SIDES[side];
+    const c = await company(side);
+    const fyo = c.c.fyo as Any;
+    const start = async (ordered: number, credited: number) => {
+      const order = await c.order(ordered);
+      const invoice = await c.invoiceOrder(order);
+      const first = await c.move({ order }, 4, 4);
+      return { order, invoice, first, n: await c.note(invoice, credited) };
+    };
+    const seen = async (order: string) => {
+      const made = await c.answer({ order }, 8);
+      const { approval } = await c.c.write('request_approval', {
+        schemaName,
+        name: nameOf(made),
+      });
+      const { creditedBeforeSent } = (await approvalRead(
+        fyo,
+        (await getApproval(fyo, approval.id))!
+      )) as Any;
+      const [{ words, returns }] = creditedBeforeSent.goods;
+      t.notOk(/ is right too/.test(words.en), 'not that all is right');
+      t.notOk(/\d is right/.test(words.en), 'nor that any number is');
+      t.match(words.en, /only reduced the price.* check how many units/);
+      t.notOk(/Then the draft is right/.test(made.creditedUnits.ask));
+      t.match(made.creditedUnits.ask, /Then ask how many units /);
+      t.ok(words.en.indexOf('already returned') < words.en.indexOf('fewer'));
+      for (const l of ['en', 'vi', 'pl']) t.notOk(/[{}]/.test(words[l]), l);
+      const [g] = made.creditedUnits.goods;
+      t.deepEqual(returns, g.returns, 'the page links them');
+      return { words, g, ask: made.creditedUnits.ask as string };
+    };
+
+    // Seven ordered and invoiced, four moved, two of those credited and back:
+    // the order offers five, and three are to come if they aren't replaced.
+    const a = await start(7, 2);
+    await c.back(a.n);
+    const same = await seen(a.order);
+    t.deepEqual([same.g.units, same.g.credited, same.g.back], [5, 2, 2]);
+    t.equal(same.g.returns.length, 1);
+    t.match(
+      same.ask,
+      /set the draft to 3, and have the order amended or closed/
+    );
+    t.ok(same.ask.indexOf('back already') < same.ask.indexOf('was that for'));
+    t.match(
+      same.ask,
+      /2 Hàng (went|came) back already \(.+\): if .* set the draft to 3/
+    );
+    t.match(same.words.en, /already returned 2 .* changed from 5 to 3\./);
+    t.match(same.words.vi, /đã trả lại .*2 .* từ 5 thành 3\./);
+    t.match(same.words.pl, /wynosi 2 .* z 5 na 3\./);
+
+    // Another one credited, that never moved: two of the three came back.
+    const b = await start(7, 2);
+    await c.back(b.n);
+    await c.note(b.invoice, 1);
+    const fewer = await seen(b.order);
+    t.deepEqual([fewer.g.units, fewer.g.unitsIfForGoods], [5, 2]);
+    // One credited, and two came back.
+    const d = await start(7, 1);
+    const own = await (
+      (await c.c.doc(schemaName, d.first)) as Any
+    ).getReturnDoc();
+    await own.set('date', new Date(`${day(7)}T00:00:00`));
+    await own.items[0].set('quantity', -2);
+    await own.sync();
+    await c.c.post(schemaName, own.name as string);
+    const more = await seen(d.order);
+    t.deepEqual([more.g.units, more.g.unitsIfForGoods], [5, 4]);
+    for (const x of [fewer, more]) {
+      t.match(
+        x.words.en,
+        /already returned 2 .*Check which returns the notes cover/
+      );
+      t.match(x.words.vi, /hãy kiểm tra các chứng từ ghi giảm/);
+      t.match(x.words.pl, /sprawdź, których zwrotów dotyczą korekty/);
+      t.notOk(/changed from/.test(x.words.en), 'no number of its own');
+      t.match(x.ask, /back already \(.+\): ask which returns the notes cover/);
+    }
+
+    // All four moved, two credited and back: none are left to come.
+    const e = await start(4, 2);
+    await c.back(e.n);
+    const none = await seen(e.order);
+    t.deepEqual([none.g.units, none.g.unitsIfForGoods], [2, 0]);
+    t.match(
+      none.words.en,
+      /already returned 2 .*none belong on this .*discarded\./
+    );
+    t.notOk(/to 0\./.test(none.words.en), 'not changed to 0');
+    t.match(none.ask, /or discard it when nothing is left/);
+    t.end();
+  });
+
+for (const side of ['sale', 'bill'] as const)
   test(`issue 472: in a batch, a ${side}`, async (t) => {
     const { transfer: schemaName } = SIDES[side];
     const c = await company(side);

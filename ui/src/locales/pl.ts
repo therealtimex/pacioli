@@ -886,6 +886,12 @@ export default language({
       '{item}, {invoice}: {quantity} po {invoiceRate}, przyjęto po {receiptRate}; różnica {difference}',
     'rnb.evensOut':
       'Suma wynosi 0, ale wartość każdego z tych towarów jest błędna. Księgowy już to skorygował? Pacioli tego tu nie widzi: nie koryguj ponownie.',
+    'rnb.discountLeft':
+      'Towar przyjęto po cenie z zamówienia. Różnica do sprawdzenia w tym wierszu wynosi {amount} po uwzględnieniu rabatu z faktury i ewentualnego VAT, którego nie można odliczyć. Wraz z księgowym sprawdź stronę „Zamknięcie miesiąca” i wcześniejsze zapisy. Na podstawie samego tego wiersza niczego nie anuluj ani nie księguj korekty.',
+    'rnb.vatLeft':
+      'Kwota {amount} VAT z tych faktur nie została wliczona do kosztu towaru, ponieważ zarówno przyjęcie, jak i fakturę utworzono z zamówienia. Sprawdź zalecenia na stronie „Zamknięcie miesiąca”, zanim cokolwiek anulujesz.',
+    'rnb.vatEvensOut':
+      'Pozostałe kwoty w tym wierszu równoważą VAT. Saldo wynosi zero, ale koszt towaru nadal nie uwzględnia tego VAT.',
     'rnb.corrected':
       'Skorygowane przez {documents}: łącznie {amount}. Teraz jest 0.',
     'rnb.discountsNotCleared':

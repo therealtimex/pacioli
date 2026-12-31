@@ -11,7 +11,7 @@ import { wrongAmountList } from '../wrongAmounts';
 import type { WrongAmountLine } from '../wrongAmounts';
 import { Any, closeAll } from './vatCompany287';
 import { day, goods, METHODS } from './vatGoods287';
-import { books, Y26, Y27 } from './wrongAmountBooks357';
+import { books, noteOn3389, Y26, Y27 } from './wrongAmountBooks357';
 
 const JAN = '2027-01-15';
 const LANGS = ['en', 'vi', 'pl'] as const;
@@ -476,14 +476,17 @@ async function twoOnOneLine(back: [number, number]) {
   const g = (await goods('FIFO', 'household')) as Any;
   const a = await g.item();
   const made: Any[] = [];
+  const bills: Any[] = [];
   for (const i of [0, 1]) {
     const day1 = `2026-12-0${i + 1}`;
     made.push(await g.receive([{ item: a, quantity: 10, rate: 100000 }], day1));
-    await g.billOf(made[i], '2026-12-14', { [a]: {} });
+    bills.push(await g.billOf(made[i], '2026-12-14', { [a]: {} }));
   }
   await g.ship(a, '2026-12-05', 4);
   for (const i of [0, 1])
     await g.sendBack(made[i], a, `2026-12-0${i + 6}`, back[i]);
+  for (const i of [0, 1])
+    await noteOn3389(g, bills[i], '2026-12-15', { [a]: back[i] });
   // The entries of these books, and the stock's step, with this line.
   const x = await books('FIFO', 0, 0, g, 0);
   const list = (d = Y26) => wrongAmountList(g.fyo, d);

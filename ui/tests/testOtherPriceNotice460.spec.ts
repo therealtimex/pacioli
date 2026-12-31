@@ -167,11 +167,18 @@ test('issue 474: the same for a goods receipt whose bill is from the order', asy
     readFirst({ orderVatLeft: left(false) } as unknown as PeriodCloseCheck),
     'Month end: it is read first'
   );
+  t.ok(
+    readFirst({
+      orderDiscountLeft: left(false),
+    } as unknown as PeriodCloseCheck),
+    'and so is a discount left'
+  );
   for (const [page, prop] of [
     ['ApprovalDetail', ':order-vats="[approval.orderVat]"'],
     ['BatchDetail', ':order-vats="batch.orderVats"'],
     ['DocumentPage', ':order-vats="[orderVat]"'],
     ['MonthEnd', ':left="check.data.value.orderVatLeft"'],
+    ['MonthEnd', ':left="check.data.value.orderDiscountLeft"'],
   ]) {
     const source = fs.readFileSync(
       path.join(SRC, `pages/${page}.vue`),

@@ -898,6 +898,12 @@ const owner = computed(hasOwnerMenu);
                 :left="check.data.value.orderVatLeft"
                 is-order-vat
               />
+              <!-- Issue 379: a discount that goods from an order left. -->
+              <OtherPriceNotice
+                v-if="check.data.value.orderDiscountLeft"
+                :left="check.data.value.orderDiscountLeft"
+                is-order-discount
+              />
               <FreeGoodsNotice
                 v-if="check.data.value.backBeforeBill"
                 :notes="check.data.value.backBeforeBill.bills"
