@@ -507,14 +507,15 @@ test('one went back and is credited, and more of the order is to come', async (t
     const x = await h.start(10, 3);
     await h.back(x.first, 1, '2026-08-20');
     await h.note(x.bill, 1, `2026-${month}-21`);
-    await x.receive(2, '2026-08-22');
-    // 660,000 less 330,000, 110,000 back and credited, 200,000: 20,000 of VAT,
-    // and 110,000 for the one that has yet to come.
-    t.equal((await h.balances('3389'))['3389'], 130000);
-    const { vat } = await now(h);
-    t.deepEqual(vat, [-20000], `credited in ${month}: August`);
+    await x.receive(4, '2026-08-22');
+    // Five are billed, and six are here: 30,000 of VAT, less 100,000 for the one
+    // that no bill is for. Until it is credited, the one that went back is owed.
+    t.equal((await h.balances('3389'))['3389'], -70000);
+    const owed = month === '08' ? [] : [110000];
+    const august = { vat: [-30000], owed, price: [] };
+    t.deepEqual(await now(h), august, `credited in ${month}: August`);
     const later = await now(h, '09', '30');
-    t.deepEqual(later, { vat: [-20000], owed: [], price: [] }, 'September');
+    t.deepEqual(later, { vat: [-30000], owed: [], price: [] }, 'September');
   }
   await closeAll();
   t.end();
