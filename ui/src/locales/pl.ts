@@ -13458,7 +13458,13 @@ export default language({
     'rejectedBefore.personOnly':
       'To anulowanie odrzuciła wcześniej osoba, więc pełnomocnik nie może go zatwierdzić. Zdecyduj we własnym imieniu.',
     'rejectedBefore.clock':
-      'Nie można tego jeszcze zatwierdzić: ostatnie odrzucenie, {id}, zapisano z czasem późniejszym niż obecny czas tego komputera. Sprawdź datę i godzinę komputera i zostaw ten wniosek jako oczekujący.',
+      'Anulowanie nie zostało zatwierdzone. Według tego komputera ostatnie odrzucenie ({id}) ma datę w przyszłości. Sprawdź datę i godzinę komputera. Jeśli są prawidłowe, zostaw ten wniosek jako oczekujący. Rozpatrz go ponownie po czasie zapisanym przy tym odrzuceniu.',
+    'rejectedBefore.draft.clock':
+      'Wersja robocza nie została zatwierdzona. Według tego komputera ostatnie odrzucenie ({id}) ma datę w przyszłości. Sprawdź datę i godzinę komputera. Jeśli są prawidłowe, sprawdź, dlaczego ją odrzucono. Jeśli dokument jest nadal potrzebny, odrzuć ten wniosek i poproś o usunięcie wersji roboczej i utworzenie nowej do sprawdzenia.',
+    'rejectedBefore.order.clock':
+      'Zamówienie nie zostało zatwierdzone. Według tego komputera ostatnie odrzucenie ({id}) ma datę w przyszłości. Sprawdź datę i godzinę komputera. Jeśli są prawidłowe, sprawdź, dlaczego je odrzucono. Jeśli jest nadal potrzebne, odrzuć ten wniosek i poproś o anulowanie zamówienia i utworzenie nowego do sprawdzenia.',
+    'rejectedBefore.notLast':
+      'Ten wniosek nie został zatwierdzony. Pacioli nie może potwierdzić, że Twoje zatwierdzenie byłoby późniejsze niż ostatnie odrzucenie ({id}). Porównaj oba wnioski. Jeśli nadal chcesz zatwierdzić ten, spróbuj ponownie. Jeśli to się nie uda, przerwij i poproś o sprawdzenie.',
     'rejectedBefore.overruledLater':
       'To zatwierdzono, ale to samo anulowanie także odrzucono we wniosku {id}. Liczy się odrzucenie, więc nic nie zostanie anulowane.',
     'rejectedBefore.overruledPerson':
@@ -17889,6 +17895,8 @@ export default language({
     'settings.log.action.workspace_bound': 'Połączono obszar roboczy: {id}',
     'settings.log.action.workspace_unbound': 'Odłączono obszar roboczy: {id}',
     'settings.log.action.decide_cancel': 'Zdecydowano o anulowaniu: {name}',
+    'settings.log.action.reject_clock_behind':
+      'Odrzucono; zegar komputera wskazywał czas wcześniejszy niż przy zatwierdzeniu: {name}',
     'home.zone.fallback':
       'Godziny na tych stronach są w UTC, dopóki nie wybierzesz strefy czasowej firmy (jej kraj ma kilka stref albo żadnej).',
     'home.zone.pick': 'Wybierz strefę czasową',

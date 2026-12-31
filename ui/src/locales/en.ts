@@ -12859,7 +12859,13 @@ export default language({
     'rejectedBefore.personOnly':
       'A person rejected this cancellation before, so a Delegate can’t approve it. Decide as yourself.',
     'rejectedBefore.clock':
-      'This can’t be approved yet: {id}, the last rejection, was recorded at a later time than this computer shows now. Check the computer’s date and time, and leave this request waiting.',
+      'The cancellation wasn’t approved. The last rejection ({id}) is dated in the future according to this computer. Check the computer’s date and time. If they’re correct, leave this request pending. Review it again after the time recorded for that rejection.',
+    'rejectedBefore.draft.clock':
+      'The draft wasn’t approved. The last rejection ({id}) is dated in the future according to this computer. Check the computer’s date and time. If they’re correct, review why the draft was rejected. If the document is still needed, reject this request and have the draft discarded and recreated for review.',
+    'rejectedBefore.order.clock':
+      'The order wasn’t approved. The last rejection ({id}) is dated in the future according to this computer. Check the computer’s date and time. If they’re correct, review why the order was rejected. If it’s still needed, reject this request and have the order cancelled and recreated for review.',
+    'rejectedBefore.notLast':
+      'This request wasn’t approved. Pacioli can’t confirm that your approval would come after the last rejection ({id}). Compare the two requests. If this is still the one you intend to approve, try again. If approval still fails, stop and ask for a review.',
     'rejectedBefore.overruledLater':
       'This was approved, but the same cancellation was also rejected, in {id}. The rejection counts, so nothing is cancelled.',
     'rejectedBefore.overruledPerson':
@@ -17134,6 +17140,8 @@ export default language({
     'settings.log.action.workspace_bound': 'Workspace linked: {id}',
     'settings.log.action.workspace_unbound': 'Workspace unlinked: {id}',
     'settings.log.action.decide_cancel': 'Cancellation decided: {name}',
+    'settings.log.action.reject_clock_behind':
+      'Rejected; the computer’s clock was earlier than at the approval: {name}',
     'home.zone.fallback':
       'Times on these pages are in UTC until you pick this company’s time zone (its country has several, or none).',
     'home.zone.pick': 'Pick the time zone',

@@ -20,8 +20,13 @@
  * all it does: it takes back nothing that a person approved.
  *
  * A rejection counts signed or not: it only ever refuses. Nothing is stored
- * for any of this. `decidedAt` is this computer's time, so a rejection written
- * while the clock stood before the approval's time doesn't take it back.
+ * for any of this.
+ *
+ * **The clock.** `decidedAt` is this computer's time, and a clock can go back.
+ * So a rejection is never dated before an approval that is there already
+ * (`timeOfNo`), and one asked for in a later request of the same asker counts
+ * whatever the times say (`isAfter`). An approval is never dated later than the
+ * clock: that could make one count.
  *
  * Never for what is posted already: which approval posted a document is read
  * without it (approvalForPosted, batchItemForPosted, sgInvoiceNow/binding.ts).
@@ -42,6 +47,7 @@ import {
 } from './approvals';
 import type { BatchItem, BatchRecord } from './batches';
 import {
+  AGENT_APPROVAL_BATCH,
   AGENT_APPROVAL_BATCH_ITEM,
   batchSignatureCheck,
   getBatch,
@@ -52,7 +58,7 @@ import { leftOutOf } from './batchRest';
 import { parseUnits } from './decimal';
 import { AgentToolError } from './errors';
 import { dateWords } from './rejectedCancels';
-import { originOf } from './selfApproval';
+import { originOf, sameAsker } from './selfApproval';
 import { rejectedUndone, undoesWords } from './undoesRejected';
 import type {
   ApprovalView,
@@ -83,6 +89,8 @@ export type Decision = Pick<
   | 'posting'
 > & {
   batch?: BatchRecord;
+  /** Who asked: a person; none, an agent. */
+  draftedBy?: string | null;
   /** Of another draft, by this name: `alike`. */
   as?: string;
   /** Issue 389: of the cancel of this document, which the draft undoes. */
@@ -326,6 +334,86 @@ export function changedSince(
 /* ---- the rule ---- */
 
 /**
+ * Whether `no` was asked for after `yes`, both by the same asker for this
+ * document alone: such a request is made only once the older one was decided or
+ * replaced, so it is the later word also where the clock went back in between.
+ * An agent's and a person's can wait side by side, and then the numbers say
+ * nothing. Batches have numbers of their own, and another draft's request says
+ * nothing of this one's.
+ */
+export const askedLater = (no: Decision, yes: Decision): boolean =>
+  ![no, yes].some((d) => d.batch || d.as || d.undoes) &&
+  sameAsker(no.draftedBy, yes.draftedBy) &&
+  seq(no.id) > seq(yes.id);
+
+/** Whether an approval is surely later than a rejection of the document. */
+export const isAfter = (yes: Decision, no: Decision): boolean =>
+  timeOf(yes) > timeOf(no) && !askedLater(no, yes);
+
+/** Whether the rejection's own time is after `now`: the clock is behind it. */
+export const isAhead = (no: Decision, now: Decision): boolean =>
+  Boolean(no.decidedAt) && timeOf(no) > timeOf(now);
+
+/** Of a rejection that counts, where the clock isn't the reason. */
+export const COUNTS_AS_LATER =
+  "Pacioli counts that rejection as the later decision. Try once more. If it is refused again, stop: asking again gives this same request back. Tell the Human about both requests and why the other one was rejected, and let them decide. Don't change anything only to get a new request.";
+
+/** A clock set forward would let the approval through: never the agent's. */
+export const CHECK_CLOCK =
+  'the Human to check the date and time of the computer';
+
+/**
+ * The time to write for a rejection: the computer's, or that of the newest
+ * approval of one of `documents` if that is later. At equal times the rejection
+ * counts. Whoever signed the approval: a key that was replaced can be put back.
+ */
+export async function timeOfNo(
+  fyo: Fyo,
+  action: ApprovalAction,
+  documents: Document[]
+): Promise<{ decidedAt: string; isMoved: boolean }> {
+  const now = Date.now();
+  let time = now;
+  const take = (rows: { decidedAt: unknown }[]) => {
+    for (const { decidedAt } of rows) {
+      const at = decidedAt ? new Date(decidedAt as string).getTime() : NaN;
+      if (at > time) time = at;
+    }
+  };
+  const names = new Map<string, string[]>();
+  for (const { schemaName, name } of documents) add(names, schemaName, name);
+  const approved = { status: 'approved' };
+  for (const [referenceType, all] of names)
+    for (let i = 0; i < all.length; i += CHUNK) {
+      const of = {
+        referenceType,
+        referenceName: ['in', all.slice(i, i + CHUNK)] as [string, string[]],
+      };
+      take(
+        (await fyo.db.getAllRaw(AGENT_APPROVAL, {
+          fields: ['decidedAt'],
+          filters: { ...of, ...approved, action },
+        })) as { decidedAt: unknown }[]
+      );
+      // A batch is asked for to post its documents, for nothing else.
+      if (action !== 'submit') continue;
+      const held = (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH_ITEM, {
+        fields: ['batch'],
+        filters: of,
+      })) as { batch: string }[];
+      const batches = [...new Set(held.map((h) => h.batch))];
+      for (let j = 0; j < batches.length; j += CHUNK)
+        take(
+          (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH, {
+            fields: ['decidedAt'],
+            filters: { ...approved, name: ['in', batches.slice(j, j + CHUNK)] },
+          })) as { decidedAt: unknown }[]
+        );
+    }
+  return { decidedAt: new Date(time).toISOString(), isMoved: time > now };
+}
+
+/**
  * Which rejection an approval gives way to; null when it counts. `records`:
  * every decision on the document, from both ways of asking, those of batches
  * too (`rejectionsOf`), and those of `othersFor`, for which the time doesn't
@@ -336,10 +424,11 @@ export function overruledBy(
   records: Decision[]
 ): Overruled | null {
   const rejected = rejectedOf(records, approved.action);
-  const last = rejected.find((r) => !r.as && !r.undoes);
   // At equal times, or without one, it isn't known to be the last word.
-  if (last && !(timeOf(approved) > timeOf(last)))
-    return { by: last.id, why: 'REJECTED_LATER' };
+  const last = rejected.find(
+    (r) => !r.as && !r.undoes && !isAfter(approved, r)
+  );
+  if (last) return { by: last.id, why: 'REJECTED_LATER' };
   if (approved.approverKind === 'human') return null;
   const person = rejected.find((r) => personDecides(r, approved));
   return person
@@ -919,7 +1008,9 @@ export async function assertDraftApprovable(
       : [];
   });
   if (!held.length) return;
-  const first = held.find((h) => h.over.why === 'REJECTED_LATER');
+  const later = held.filter((h) => h.over.why === 'REJECTED_LATER');
+  const ahead = later.find((h) => isAhead(h.rejection, h.now));
+  const first = ahead ?? later[0];
   const which = [
     ...held
       .slice(0, 5)
@@ -951,16 +1042,26 @@ export async function assertDraftApprovable(
       }
     );
   const at = await dateWords(fyo, first.rejection.decidedAt, true);
+  // Nothing approves it before that time; a new one doesn't wait. A draft
+  // that a request waits for can't be discarded, so the rejecting goes first,
+  // and that is the Human's.
+  const takeAway =
+    first.of.schemaName === 'PurchaseOrder'
+      ? 'cancel the order'
+      : 'discard the draft';
   throw new AgentToolError(
     'BUSINESS_RULE_VIOLATION',
-    `Approval ${id} can't be approved yet: ${which} was rejected ${
-      at
-        ? `at ${at}, which is later than this computer's time now`
-        : 'without a time, so Pacioli can’t tell which decision is the later one'
-    }. An approval would count as the older decision and post nothing. Check the date and time of the computer. Nothing was approved.`,
+    `Approval ${id} can't be approved yet: ${which} was rejected${
+      ahead
+        ? `, recorded with the time ${at!}, which is later than this computer's time now. An approval would count as the older decision and post nothing. Ask ${CHECK_CLOCK}; never change them yourself. If they are right, tell the Human why it was rejected before. Only if they still want it: they reject this request, then ${takeAway}, make it again and ask for approval.`
+        : at
+        ? `, recorded with the time ${at}. ${COUNTS_AS_LATER}`
+        : ` without a time, so Pacioli can’t tell which decision is the later one. An approval would count as the older decision and post nothing. Ask ${CHECK_CLOCK}; never change them yourself.`
+    } Nothing was approved.`,
     {
       field: 'id',
       reason: 'REJECTED_LATER',
+      ...(ahead ? { laterThanNow: true } : {}),
       rejected: first.over.by,
       documents: list,
     }
@@ -996,7 +1097,9 @@ export async function draftRejections(
   const over = a.status === 'approved' ? overruledBy(a, rejections) : null;
   const rejection = over && rejectionOf(over, rejections);
   const before = rejections.filter(
-    (r) => a.status === 'pending' || timeOf(r) < timeOf(a)
+    (r) =>
+      a.status === 'pending' ||
+      (timeOf(r) < timeOf(a) && !(a.status === 'approved' && askedLater(r, a)))
   );
   return {
     ...(before.length

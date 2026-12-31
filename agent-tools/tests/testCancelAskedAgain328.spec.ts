@@ -482,7 +482,8 @@ spec('the last decision counts, at the gate too', async (t, x, c) => {
   // Asked for earlier, approved after the rejection: that is the last word.
   const other = await x.posted();
   const early = (await x.ask(other)).approval.id as string;
-  await beside('APR-9500', { referenceName: other });
+  // By a person on the page: an agent's own would have replaced the first.
+  await beside('APR-9500', { referenceName: other, draftedBy: 'Hoa' });
   await c
     .knex('AgentApproval')
     .where({ name: 'APR-9500' })
