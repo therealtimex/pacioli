@@ -157,9 +157,9 @@ const FILED: HouseholdWords = {
 };
 /** Issue 323: a debit note's units that go back, dated before their bill. */
 const GOES_BACK: HouseholdWords = {
-  en: "This return is dated {date}, before bill {bill} of {billDate}. Draft it again, dated on the bill's day or later. Otherwise goods of this receipt that you sell after it can get a wrong cost, and the cost of sales can stay wrong until they are all sold. If the goods have to be shown as gone before that day, ask your accountant.",
-  vi: 'Phiếu trả hàng này có ngày {date}, trước ngày {billDate} của hóa đơn {bill}. Hãy soạn lại với ngày của hóa đơn hoặc muộn hơn. Nếu không, hàng của phiếu nhập này bán sau đó có thể có giá vốn sai, và giá vốn hàng bán có thể sai cho đến khi bán hết. Nếu hàng phải được ghi là đã xuất trước ngày đó, hãy hỏi kế toán.',
-  pl: 'Ten zwrot ma datę {date}, wcześniejszą niż faktura {bill} z {billDate}. Przygotuj go ponownie z datą faktury lub późniejszą. W przeciwnym razie towar z tego przyjęcia sprzedany później może mieć błędny koszt, a koszt sprzedaży może pozostać błędny, aż wszystko zostanie sprzedane. Jeśli towar musi być wykazany jako wydany przed tym dniem, zapytaj księgowego.',
+  en: 'This return is dated {date}, before bill {bill} of {billDate}. Check both dates against your records. If both dates are correct, keep them and ask your accountant before posting. A later sale of goods from this receipt can carry the wrong cost. Even after all the goods are sold, an earlier period can still be wrong.',
+  vi: 'Phiếu trả hàng này có ngày {date}, trước ngày {billDate} của hóa đơn {bill}. Hãy đối chiếu cả hai ngày với chứng từ của bạn. Nếu cả hai ngày đều đúng, hãy giữ nguyên và hỏi kế toán trước khi ghi sổ. Lần bán sau đó của hàng thuộc phiếu nhập này có thể mang giá vốn sai. Ngay cả khi đã bán hết hàng, một kỳ trước đó vẫn có thể sai.',
+  pl: 'Ten zwrot ma datę {date}, wcześniejszą niż faktura {bill} z {billDate}. Sprawdź obie daty w swoich dokumentach. Jeśli obie daty są prawidłowe, zachowaj je i zapytaj księgowego przed zaksięgowaniem. Późniejsza sprzedaż towaru z tego przyjęcia może mieć błędny koszt. Nawet po sprzedaniu całego towaru wcześniejszy okres może nadal być błędny.',
 };
 type OneOrMany = Record<'one' | 'many', HouseholdWords>;
 /**

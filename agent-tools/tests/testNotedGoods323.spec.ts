@@ -618,7 +618,11 @@ for (const method of METHODS) {
       t.ok(
         said.includes(
           `Units on debit note ${note.name!} go back with what bill ${bill.name!} put on them`
-        ) && said.includes("dated on that bill's day (2026-12-14) or later"),
+        ) &&
+          said.includes(
+            'If the goods went back on 2026-12-12, keep that date and ask'
+          ) &&
+          !said.includes('2026-12-14'),
         `refused, with the way out: ${said}`
       );
       t.notOk(/[Ff]irst cancel/.test(said), 'and no other');

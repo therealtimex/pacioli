@@ -139,7 +139,12 @@ test('goods that were used, moved, or put into an asset', async (t) => {
   await c.came([[early.item, 15, 200]], '2026-11-05', S);
   const more = await c.came([[early.item, 10, 300]], '2026-11-20');
   const late = await c.no(() => c.send(early.dear, [[early.item, 5]]));
-  t.match(late, /Date this return 2026-11-20 or later/, 'the way on');
+  t.match(
+    late,
+    /through 2026-11-20\. .*is correct, keep that date/,
+    'its date'
+  );
+  // The accountant's way, when they choose that day: it posts there.
   await c.send(early.dear, [[early.item, 5]], '2026-11-20');
   const now = await c.stock(early.item);
   t.deepEqual([now.units, now.value], [10, 2950], 'the way on works');
@@ -150,9 +155,10 @@ test('goods that were used, moved, or put into an asset', async (t) => {
   await c.came([[sale.item, 14, 200]], '2026-11-05', S);
   await c.came([[sale.item, 1, 200]], '2026-11-20', S);
   const before = await c.no(() => c.send(sale.dear, [[sale.item, 5]]));
-  t.match(before, /less than nothing.*Date this return 2026-11-20/s, 'the day');
-  t.match(before, /discard it and draft the return again\.$/, 'the way on');
-  t.notOk(/accountant/.test(before), before);
+  t.match(before, /less than nothing/, 'why');
+  t.match(before, /keep that date\. Show your accountant/, 'its date stays');
+  t.match(before, /a new one with the actual return date\.$/, 'if it is wrong');
+  t.notOk(/or later/.test(late + before), 'no other date is advised');
   await c.send(sale.dear, [[sale.item, 5]], '2026-11-20');
   const at = await c.stock(sale.item);
   t.deepEqual([at.units, at.value], [0, 0], 'the way on works');
@@ -168,7 +174,7 @@ test('goods that were used, moved, or put into an asset', async (t) => {
     const asks = await c.no(() => c.send(over.dear, [[over.item, 5]]));
     t.match(
       asks,
-      /Date this return 2027-01-05 or later.* another financial year.*first\.$/s,
+      /The later date falls in another financial year\. Ask your accountant before changing anything\. If the draft date is wrong/s,
       'over the end of the year'
     );
   }
@@ -177,21 +183,25 @@ test('goods that were used, moved, or put into an asset', async (t) => {
   await c.came([[few.item, 14, 200]], '2026-11-05', S);
   await c.came([[few.item, 3, 200]], '2026-11-20', S);
   const none = await c.no(() => c.send(few.dear, [[few.item, 5]]));
-  t.notOk(/Date this return/.test(none), none);
+  t.notOk(/keep that date/.test(none), none);
 
   // The same where the difference is for goods that are gone.
   const past = await two();
   await c.came([[past.item, 15, 200]], '2026-11-05', S);
   await c.came([[past.item, 1, 200]], '2026-11-20', S);
   const tooFew = await c.no(() => c.send(past.dear, [[past.item, 5]]));
-  t.notOk(/Date this return/.test(tooFew), tooFew);
+  t.notOk(/keep that date/.test(tooFew), tooFew);
   t.match(tooFew, /too few are left at .* since\. If .*entered twice/, 'why');
-  // They are in another warehouse: moved back, they can go.
+  // They are in another warehouse: if they were moved back, they can go.
   const away = await two();
   await c.came([[away.item, 15, 200]], '2026-11-05', S);
   await g.move(away.item, '2026-11-20', 3);
   const move = await c.no(() => c.send(away.dear, [[away.item, 5]]));
-  t.match(move, /too few are left at .* more of it in Kho 2: first/, move);
+  t.match(
+    move,
+    /too few are left at .* more stock in Kho 2\. .*only if it's missing\. Keep the actual return date/,
+    move
+  );
   await backTo(away.item, '2026-11-21', 3);
   await c.send(away.dear, [[away.item, 5]], '2026-11-21');
   const after = await c.stock(away.item);

@@ -169,9 +169,9 @@ for (const kind of ['tt133', 'household'])
       await c.cancel(P, c.first.name);
       const why = await said(() => c.back(BACK));
       t.match(why, /would leave no .* but a value of/, 'not on its old day');
-      const on = /Date this return (\S+) or later/.exec(why)?.[1];
-      t.equal(on, '2026-12-11', 'the last day that took these goods');
-      await c.back(on!);
+      t.match(why, /is correct, keep that date/, 'no other date is advised');
+      // The accountant's way, when they choose that day: it posts there.
+      await c.back('2026-12-11');
       const now = await c.books();
       t.equal(now[0], 0, 'no value without goods');
       const sum = (x: number[]) => x.reduce((a, b) => a + b, 0);
@@ -284,7 +284,7 @@ test('a day of a closed month is not named', async (t) => {
   });
   const why = await said(() => c.back(BACK));
   t.notEqual(why, 'posted', why);
-  t.notOk(/Date this return/.test(why), 'nor is that day named');
+  t.notOk(/keep that date/.test(why), 'nor is that day named');
   t.equal(await said(() => c.back('2026-12-20')), 'posted', 'an open day');
 });
 
@@ -497,10 +497,10 @@ for (const [order, went] of [
     const stays = page?.stays?.find((x) => x.kind === 'stock');
     const why = await said(() => draft.submit());
     if (order === 'sale first') {
-      const on = /Date this return (\S+) or later/.exec(why)?.[1];
-      t.equal(on, '2026-12-14', why);
-      t.equal(await said(async () => (await back(on!)).submit()), 'posted');
-      t.equal(await g.worth(item), 0, 'by the way it names');
+      t.match(why, /is correct, keep that date/, why);
+      const on = () => back('2026-12-14');
+      t.equal(await said(async () => (await on()).submit()), 'posted');
+      t.equal(await g.worth(item), 0, 'posted on that day, it is right');
       return;
     }
     t.equal(why, 'posted', 'no sale is named that would not help');
@@ -653,7 +653,7 @@ test('a day of the next year is not named', async (t) => {
   const { name } = await c.g.ship(c.item, '2027-01-10', 5);
   await c.cancel(P, c.first.name);
   const why = await said(() => c.back(BACK));
-  t.notOk(/Date this return/.test(why), why);
+  t.notOk(/keep that date/.test(why), why);
   t.ok(why.includes(`First cancel Shipment ${String(name)}`), why);
 });
 
