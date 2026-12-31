@@ -2031,7 +2031,13 @@ const ratesAbove = computed(
             <NoticeAbove
               v-if="!approval.decision && !reader && approval.discountGoes"
               :title="t('discountGoes.title')"
-              :text="t('discountGoes.above')"
+              :text="
+                approval.discountGoes.why === 'more'
+                  ? t('discountGoes.more')
+                  : approval.discountGoes.why
+                  ? t('discountGoes.refused')
+                  : t('discountGoes.above')
+              "
             />
             <!-- Issue 345: a cancelled entry can't be entered on its date. -->
             <NoticeAbove

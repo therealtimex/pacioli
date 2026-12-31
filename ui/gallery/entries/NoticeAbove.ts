@@ -94,6 +94,16 @@ export default defineEntry({
         }),
     },
     {
+      id: 'more',
+      kind: 'other',
+      label: 'The same, with more goods than the receipt has',
+      render: () =>
+        h(NoticeAbove, {
+          title: t('discountGoes.title'),
+          text: t('discountGoes.more'),
+        }),
+    },
+    {
       id: 'date',
       kind: 'other',
       label: 'A cancel: two accounts with later entries (issue 345)',
