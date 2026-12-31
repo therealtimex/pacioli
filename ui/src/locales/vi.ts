@@ -762,6 +762,10 @@ export default language({
       '{item}, {invoice}: {quantity} theo giá {invoiceRate}, nhận theo giá {receiptRate}; chênh lệch {difference}',
     'rnb.evensOut':
       'Tổng bằng 0, nhưng giá trị của từng mặt hàng này đều sai. Kế toán đã điều chỉnh rồi? Pacioli không nhận biết được ở đây: đừng điều chỉnh lần nữa.',
+    'rnb.vatLeft':
+      '{amount} thuế GTGT của các hóa đơn này chưa nằm trong giá trị hàng, vì phiếu nhập kho và hóa đơn đều được lập từ đơn mua hàng. Trang Khóa sổ cuối kỳ cho biết cần làm gì. Đừng hủy gì trước khi đọc trang đó.',
+    'rnb.vatEvensOut':
+      'Các khoản khác trên dòng này bù trừ với số thuế GTGT đó. Số dư bằng 0 nhưng giá trị hàng vẫn chưa bao gồm khoản thuế này.',
     'rnb.corrected':
       'Đã điều chỉnh bằng {documents}: tổng cộng {amount}. Hiện còn 0.',
     'rnb.discountsNotCleared':

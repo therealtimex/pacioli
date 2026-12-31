@@ -795,6 +795,10 @@ export default language({
       '{item}, {invoice}: {quantity} at {invoiceRate}, received at {receiptRate}; difference {difference}',
     'rnb.evensOut':
       'The sum is 0, but the value of each of these goods is wrong. Has your accountant corrected it already? Pacioli can’t see that here: don’t correct it again.',
+    'rnb.vatLeft':
+      '{amount} of VAT on these bills isn’t in the cost of the goods, because the goods receipt and the bill were both made from the purchase order. Month end says what to do. Cancel nothing before you have read it.',
+    'rnb.vatEvensOut':
+      'Other amounts on this row offset the VAT. The balance is zero, but the VAT is still missing from the cost of the goods.',
     'rnb.corrected':
       'Corrected by {documents}: {amount} in all. It is at 0 now.',
     'rnb.discountsNotCleared':

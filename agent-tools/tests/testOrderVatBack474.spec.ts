@@ -645,19 +645,11 @@ test('one went back and is credited, and more of the order is to come', async (t
   t.end();
 });
 
-test('as much VAT as the goods that no bill has yet: 3389 is at 0', async (t) => {
-  const h = await company('household', 'MovingAverage');
-  const x = await h.ordered(20);
-  const { draft } = await h.write('draft_invoice_from_order', x.its(10));
-  await (await h.fyo.doc.getDoc(PI, draft.name)).submit();
-  const receipt = await x.receive(11);
-  const { words, ...seen } = await h.seen();
-  t.deepEqual(seen, { vat: [-100000], owed: [], price: [], open: 0 });
-  t.match(words[0], new RegExp(`^${receipt} .*100,000 đồng is left`));
-  // The accountant's entry, which names the bill, puts it right.
+/** 100,000 off 3389, with the bill's number in its text. */
+async function vatEntry(h: Any, bill: string) {
   const doc = h.fyo.doc.getNewDoc('JournalEntry', {
     ...{ date: day('2026-08-28'), entryType: 'Journal Entry' },
-    userRemark: `Thuế GTGT của ${draft.name}`,
+    userRemark: `Thuế GTGT của ${bill}`,
   });
   const [sum, none] = [100000, 0].map((n) => h.fyo.pesa(n));
   await doc.append('accounts', {
@@ -668,7 +660,47 @@ test('as much VAT as the goods that no bill has yet: 3389 is at 0', async (t) =>
   });
   await doc.sync();
   await (await h.fyo.doc.getDoc('JournalEntry', doc.name)).submit();
+}
+
+test('the VAT put right by an entry, and goods that no bill has yet', async (t) => {
+  // Twelve came and ten are billed: the row stays, for the two.
+  const h = await company('household', 'MovingAverage');
+  const x = await h.ordered(20);
+  const { draft } = await h.write('draft_invoice_from_order', x.its(10));
+  await (await h.fyo.doc.getDoc(PI, draft.name)).submit();
+  await x.receive(12);
+  const row = async () => {
+    const [{ open, vatLeft }] = (
+      await h.read('get_received_not_billed', { asOf: '2026-08-31' })
+    ).receipts;
+    return { open: Number(open), vatLeft: vatLeft && Number(vatLeft) };
+  };
+  t.deepEqual(await row(), { open: 100000, vatLeft: 100000 });
+  await vatEntry(h, draft.name);
+  t.deepEqual((await h.seen()).vat, []);
+  t.deepEqual(await row(), { open: 100000, vatLeft: undefined });
+  await closeAll();
+  t.end();
+});
+
+test('as much VAT as the goods that no bill has yet: 3389 is at 0', async (t) => {
+  const h = await company('household', 'MovingAverage');
+  const x = await h.ordered(20);
+  const { draft } = await h.write('draft_invoice_from_order', x.its(10));
+  await (await h.fyo.doc.getDoc(PI, draft.name)).submit();
+  const receipt = await x.receive(11);
+  const { words, ...seen } = await h.seen();
+  t.deepEqual(seen, { vat: [-100000], owed: [], price: [], open: 0 });
+  t.match(words[0], new RegExp(`^${receipt} .*100,000 đồng is left`));
+  const row = async () =>
+    (await h.read('get_received_not_billed', { asOf: '2026-08-31' }))
+      .receipts[0];
+  const { open, vatLeft } = await row();
+  t.deepEqual([open, vatLeft].map(Number), [0, 100000], 'and the row says why');
+  // The accountant's entry, which names the bill, puts it right.
+  await vatEntry(h, draft.name);
   t.deepEqual((await h.seen()).vat, [], 'and it is off the list');
+  t.equal(await row(), undefined, 'at 0, with nothing to say: no row');
   await closeAll();
   t.end();
 });

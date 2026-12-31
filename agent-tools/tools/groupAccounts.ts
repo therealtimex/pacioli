@@ -19,6 +19,8 @@ import {
   entriesOnGroupAccounts,
   groupAccountReferences,
 } from 'models/Transactional/groupAccounts';
+import type { Money } from 'pesa';
+import { vatLeftByOrders } from 'models/inventory/otherPrice';
 import { receivedNotBilled } from 'models/inventory/receivedNotBilled';
 import { moneyToString } from '../money';
 import { InferShape, s } from '../spec';
@@ -73,15 +75,28 @@ export const getReceivedNotBilledTool: ReadTool = {
   name: 'get_received_not_billed',
   kind: 'read',
   description:
-    "Goods received not yet invoiced as at asOf (Inventory Settings' stockReceivedButNotBilled; Vietnam 3389), by receipt: each receipt's date, party, linked invoices, received, billed and `open` (received − billed + corrected), and `priceDifferences` (the units billed at another rate than they came at, by item: receiptRate, invoiceRate, quantity, difference; at `open` 0 each of those items still has a wrong value), and `discountsNotCleared` (Vietnam, issue 221: linked invoices posted before Pacioli took a discount before tax off the goods' cost, whose discount is still on the account; `draft` names a correction not posted yet, and `stale` is true when it can't post as it stands (the goods moved since it was drafted: discard it and draft it again); draft_receipt_discount_correction clears one, a preview with VN-Q12 open; a posted correction counts as billed for its receipt). Goods receipts whose bills belong together are one entry: `receipt` is the oldest, `receipts` names them all, from `date` to `lastDate`. `correctedBy` names the posted entries that brought it to exactly 0, `corrected` their amount: don't correct it again. An entry is known by the goods receipt's number, so give a journal entry that corrects one its number as referenceNumber. Before you correct one, look in `unattributed` for entries that name its goods receipt: they may be part of the correction already, and then only the rest is left. A correction without the number, only by stock movements, or of two items that even out isn't seen: ask whether it is done. `unattributed` lists entries on the account no receipt explains (an invoice with no receipt, a journal entry). `balance` is the account's balance (credit − debit), and `ties` is true when the open amounts and the unattributed add up to it. Read-only.",
+    "Goods received not yet invoiced as at asOf (Inventory Settings' stockReceivedButNotBilled; Vietnam 3389), by receipt: each receipt's date, party, linked invoices, received, billed and `open` (received − billed + corrected), and `priceDifferences` (the units billed at another rate than they came at, by item: receiptRate, invoiceRate, quantity, difference; at `open` 0 each of those items still has a wrong value), and `discountsNotCleared` (Vietnam, issue 221: linked invoices posted before Pacioli took a discount before tax off the goods' cost, whose discount is still on the account; `draft` names a correction not posted yet, and `stale` is true when it can't post as it stands (the goods moved since it was drafted: discard it and draft it again); draft_receipt_discount_correction clears one, a preview with VN-Q12 open; a posted correction counts as billed for its receipt). `vatLeft` (Vietnam, issue 474, only where there is some) is VAT that isn't in the goods' cost, as the goods receipt and the bill were both made from the order: `open` can be 0 with it. Cancel and correct nothing yet: get_period_close_check, with `toDate` the same day, says what to do, in `orderVatLeft` or in another list that names this goods receipt. If none names it, ask the Human to show it to their accountant. No `vatLeft` doesn't mean that there is none: it is left out where the amount can't be told, and for a bill in another currency or with a discount. Goods receipts whose bills belong together are one entry: `receipt` is the oldest, `receipts` names them all, from `date` to `lastDate`. `correctedBy` names the posted entries that brought it to exactly 0, `corrected` their amount: don't correct it again. An entry is known by the goods receipt's number, so give a journal entry that corrects one its number as referenceNumber. Before you correct one, look in `unattributed` for entries that name its goods receipt: they may be part of the correction already, and then only the rest is left. A correction without the number, only by stock movements, or of two items that even out isn't seen: ask whether it is done. `unattributed` lists entries on the account no receipt explains (an invoice with no receipt, a journal entry). `balance` is the account's balance (credit − debit), and `ties` is true when the open amounts and the unattributed add up to it. Read-only.",
   input: rnbInput,
   async run(ctx, input: InferShape<typeof rnbInput.shape>) {
     const r = await receivedNotBilled(ctx.fyo, input.asOf);
     const m = moneyToString;
+    // As Month end has it: without what an entry has put right since.
+    const left = await vatLeftByOrders(ctx.fyo, input.asOf, (fyo, day) =>
+      day === input.asOf ? Promise.resolve(r) : receivedNotBilled(fyo, day)
+    );
+    const vat = new Map<string, Money>();
+    for (const x of left?.receipts ?? [])
+      if (!x.isUnsure) vat.set(x.receipt.receipt, x.amount.abs());
+    const isShown = (x: typeof r.receipts[number]) =>
+      vat.has(x.receipt) ||
+      !x.open.isZero() ||
+      !!x.priceDifferences.length ||
+      !!x.correctedBy.length ||
+      !!x.discountsNotCleared.length;
     return {
       asOf: r.asOf,
       account: r.account,
-      receipts: r.receipts.map((x) => ({
+      receipts: r.receipts.filter(isShown).map((x) => ({
         receipt: x.receipt,
         receipts: x.receipts,
         date: x.date,
@@ -93,6 +108,7 @@ export const getReceivedNotBilledTool: ReadTool = {
         corrected: m(x.corrected),
         correctedBy: x.correctedBy,
         open: m(x.open),
+        ...(vat.has(x.receipt) ? { vatLeft: m(vat.get(x.receipt)!) } : {}),
         priceDifferences: x.priceDifferences.map((p) => ({
           item: p.item,
           invoice: p.invoice,
