@@ -27,6 +27,7 @@ import RestStaysNotice from '../components/RestStaysNotice.vue';
 import StockOffValueNotice from '../components/StockOffValueNotice.vue';
 import LateBillsNotice from '../components/LateBillsNotice.vue';
 import ForeignPaidTwiceNotice from '../components/ForeignPaidTwiceNotice.vue';
+import RatesAfterReturnNotice from '../components/RatesAfterReturnNotice.vue';
 import ReturnsWithoutGoodsNotice from '../components/ReturnsWithoutGoodsNotice.vue';
 import SentForEachLineNotice from '../components/SentForEachLineNotice.vue';
 import HeldTaxWrongNotice from '../components/HeldTaxWrongNotice.vue';
@@ -909,6 +910,10 @@ const owner = computed(hasOwnerMenu);
               <ReturnsWithoutGoodsNotice
                 v-if="check.data.value.returnsWithoutGoods"
                 :list="check.data.value.returnsWithoutGoods"
+              />
+              <RatesAfterReturnNotice
+                v-if="check.data.value.ratesAfterReturn"
+                :list="check.data.value.ratesAfterReturn"
               />
               <SentForEachLineNotice
                 v-if="check.data.value.returnsSentForEachLine"

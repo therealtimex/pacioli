@@ -472,7 +472,7 @@ test('issue 470: in [37] of a later return, and then in a supplementary one as w
   t.deepEqual(own.changed, [[sale, 26000, 26000, 0, 0]], 'the document');
   t.ok(
     own.message.includes(
-      `${sale}: the return for 2026-09 has 100000.00 đồng in [37] for its changed rate. But the return for 2026-08 that was recorded after that has all of its VAT already`
+      `${sale} — The exchange rate adjustment of 100000.00 VND appears twice, in box [37] for 2026-09 and in the return for 2026-08 recorded afterwards. Show both returns`
     ),
     own.message
   );
@@ -547,11 +547,76 @@ for (const [what, net, isTwice] of [
     });
     const own = await says('2026-08', LATER);
     t.deepEqual(own.changed.length, isTwice ? 1 : 0, 'its own page');
-    t.equal(/has 40000\.00 đồng in \[38\] for its/.test(own.message), isTwice);
+    t.equal(
+      /of 40000\.00 VND appears twice, in box \[38\]/.test(own.message),
+      isTwice
+    );
     const { periods } = await says('2026-10', LATER);
     t.deepEqual(periods, isTwice ? ['2026-08'] : [], 'later pages');
     t.end();
   });
+
+test('issue 470: the rate went back before the supplementary return: not called twice', async (t) => {
+  const { c, sale, rate, ok, says } = await answered(t);
+  await at(LATER, async () => {
+    await rate(true, sale, '25000');
+    const page = (await vatFiledPage(c.fyo, '2026-08')) as Any;
+    const more = { kind: 'supplementary', record: page.record.record };
+    ok(
+      await fileSaid(
+        c,
+        '2026-08',
+        { '40': 1.5, '43': 0 },
+        { ...more, filedOn: '2026-11-02' }
+      )
+    );
+  });
+  const { message } = await says('2026-08');
+  t.ok(/has the same rate again/.test(message), message);
+  t.notOk(/appears twice/.test(message), 'the August return has none of it');
+  t.end();
+});
+
+test('issue 470: Month end says which return to open, or what two returns have', async (t) => {
+  const close = async (c: Any, toDate: string) => {
+    const { result } = await invokeAgentTool(c.fyo, 'get_period_close_check', {
+      fromDate: `${toDate.slice(0, 8)}01`,
+      toDate,
+    });
+    const { ratesAfterReturn, ready } = result as Any;
+    return {
+      ready,
+      said: (ratesAfterReturn ?? []).map((x: Any) => [x.period, x.message]),
+    };
+  };
+  const one = await filed(t);
+  const before = await close(one.c, '2026-09-30');
+  t.deepEqual(before.said, [], 'nothing changed');
+  await at(CHANGED, () => one.rate(true, one.sale, '26000'));
+  for (const day of ['2026-08-31', '2026-09-30']) {
+    const { said, ready } = await close(one.c, day);
+    t.deepEqual(
+      said,
+      [
+        [
+          '2026-08',
+          'A VND exchange rate changed after the return for 2026-08 was recorded. Open that return and check any later adjustments before filing.',
+        ],
+      ],
+      day
+    );
+    if (day === '2026-09-30') t.equal(ready, before.ready, 'a reminder only');
+  }
+  t.deepEqual((await close(one.c, '2026-07-31')).said, [], 'not earlier');
+  const both = await onBoth(t, { '40': 1.6, '43': 0 });
+  const { said } = await close(both.c, '2026-10-31');
+  t.equal(said.length, 1);
+  t.ok(/appears twice, in box \[37\] for 2026-09/.test(said[0][1]), said[0][1]);
+  t.notOk(/Open that return/.test(said[0][1]), 'not both sentences');
+  const done = await answered(t);
+  t.deepEqual((await close(done.c, '2026-10-31')).said, [], 'answered: none');
+  t.end();
+});
 
 test('issue 470: without a changed rate, no ledger is read for one', async (t) => {
   const { c, sale, dollars, rate } = await filed(t);

@@ -252,8 +252,14 @@ export const returnLines = (ret: ReturnRead): ReturnLines => ({
 /** More to pay by [37], less [38], and the returns that have it. */
 export interface RateHad {
   net: Units;
-  /** `before`: recorded before the period's own last one, which has it too. */
-  on: { period: string; net: Units; before?: true }[];
+  on: {
+    period: string;
+    net: Units;
+    /** Recorded before the period's own last one: its record of then. */
+    before?: FiledRow;
+    /** And that last one has the changed rate as well (filedRates.ts). */
+    twice?: boolean;
+  }[];
 }
 
 export interface VatBooks {
@@ -2986,7 +2992,7 @@ export function ratesHad(all: FiledReturn[], one: FiledReturn) {
     const its = after.get(of) ?? { net: ZERO, on: [] };
     after.set(of, {
       net: its.net + x.net,
-      on: [...x.on.map((y) => ({ ...y, before: true as const })), ...its.on],
+      on: [...x.on, ...its.on],
     });
   }
   return after;
@@ -2997,6 +3003,11 @@ function ratesIn(
   one: FiledReturn,
   isOf: (later: FiledReturn) => boolean
 ) {
+  const then = (later: FiledReturn) => {
+    if (later.last.root >= one.last.root) return {};
+    const rows = one.rows.filter((x) => x.root < later.last.root);
+    return { before: rows[rows.length - 1] ?? one.first };
+  };
   const out = new Map<string, RateHad>();
   for (const later of all) {
     if (later.from <= one.from || !isOf(later)) continue;
@@ -3009,7 +3020,7 @@ function ratesIn(
           const its = out.get(of) ?? { net: ZERO, on: [] };
           const here = its.on.find((y) => y.period === later.period);
           if (here) here.net += vat;
-          else its.on.push({ period: later.period, net: vat });
+          else its.on.push({ period: later.period, net: vat, ...then(later) });
           out.set(of, { net: its.net + vat, on: its.on });
         }
   }

@@ -10678,6 +10678,8 @@ export default language({
       'Zmiana jest jeszcze otwarta: odrzuć w niej zwrot i zapisz go ponownie. Kasa jest policzona, ale zmiana nie jest zatwierdzona: poproś osobę zatwierdzającą o jej odrzucenie, odrzuć zwrot, zamknij zmianę ponownie z tą samą policzoną kwotą i zaksięguj ją po zatwierdzeniu. Potem zapisz zwrot w następnej zmianie i nie wypłacaj klientowi pieniędzy drugi raz. Pierwsza zmiana wykaże wtedy za mało gotówki, a następna za dużo: razem to tylko to, co wypłacono za dużo. Zmiana jest już zatwierdzona: zaksięguj ją i postąp jak z zaksięgowaną.',
     'close.eachLine.nextPosted':
       'Zmiana jest zaksięgowana: nic nie wpisuj samodzielnie. Pokaż zwrot księgowemu przed złożeniem deklaracji podatkowej albo od razu, jeśli jest już złożona. E-faktura tego zwrotu też może wymagać korekty. Poprawiono to już samodzielnie, na przykład sprzedając ponownie nadmiarowy towar? Powiedz księgowemu, co wpisano, żeby nie poprawić tego dwa razy.',
+    'close.ratesMoved.title':
+      'Kursy VND a zapisane deklaracje VAT',
     'close.noGoods.title':
       'Zwroty w kasie, z których towar nie wrócił do magazynu: {count}',
     'close.noGoods.line':

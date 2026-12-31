@@ -6,6 +6,7 @@
 import type { Fyo } from 'fyo';
 import {
   DocRef,
+  DocumentVnd,
   refKey,
   VND_RATE_DOCUMENTS,
   vndFiguresFor,
@@ -142,6 +143,23 @@ export async function ratesChanged(
       now.get(refKey(r))?.history.some((x) => isLater(x.recordedAt))
   );
   const then = (await vndFiguresFor(fyo, changed, at)).documents;
+  const net = (x: DocumentVnd) => {
+    const of = (accounts: string[]) =>
+      accounts.reduce((n, k) => n + u(x.byAccount[k] ?? 0), ZERO);
+    return -of(books.output) - of(books.inputs);
+  };
+  // On both only if the rate changed between the record that the later return
+  // was made with and the last one. Else it went back: that return is too high.
+  for (const ref of changed.filter(isOnTop))
+    for (const y of hadBy.get(`${ref.referenceType}/${ref.referenceName}`)!
+      .on) {
+      const before = y.before && momentOf(y.before);
+      if (!before) continue;
+      const { documents } = await vndFiguresFor(fyo, [ref], before);
+      const [old, last] = [documents.get(refKey(ref)), then.get(refKey(ref))];
+      const more = old && last ? net(last) - net(old) : ZERO;
+      y.twice = y.net > ZERO ? more >= y.net - WHOLE : more <= y.net + WHOLE;
+    }
   return changed.flatMap((ref) => {
     const its = [then.get(refKey(ref)), now.get(refKey(ref))];
     const [a, b] = its;
@@ -198,10 +216,16 @@ const W: Record<string, Words> = {
     vi: 'Tỷ giá của {document} đã trở lại như khi ghi nhận tờ khai của {period}. Nhưng tờ khai của {later} có {amount} đồng ở chỉ tiêu {line} do lần thay đổi đó. Nếu tỷ giá hiện nay là đúng thì số tiền đó đã khai sai. Hãy cho kế toán xem cả hai tờ khai trước khi nộp tờ khai tiếp theo.',
     pl: '{document} ma znowu taki kurs jak przy zapisaniu deklaracji za {period}. Ale deklaracja za {later} ma z powodu tamtej zmiany {amount} đongów w polu {line}. Jeśli obecny kurs jest właściwy, ta kwota była błędna. Pokaż obie deklaracje księgowemu, zanim złożysz następną.',
   },
-  onTop: {
-    en: '{document}: the return for {later} has {amount} đồng in {line} for its changed rate. But the return for {period} that was recorded after that has all of its VAT already, so {line} has this amount too much. Show both returns to your accountant before you file the next one.',
-    vi: '{document}: tờ khai của {later} có {amount} đồng ở chỉ tiêu {line} do tỷ giá thay đổi. Nhưng tờ khai của {period} ghi nhận sau đó đã có toàn bộ thuế GTGT của chứng từ này, nên chỉ tiêu {line} thừa số tiền này. Hãy cho kế toán xem cả hai tờ khai trước khi nộp tờ khai tiếp theo.',
-    pl: '{document}: deklaracja za {later} ma z powodu zmiany kursu {amount} đongów w polu {line}. Ale zapisana później deklaracja za {period} ma już cały VAT tego dokumentu, więc w polu {line} jest o tę kwotę za dużo. Pokaż obie deklaracje księgowemu, zanim złożysz następną.',
+  // finance-architect's words: which of the two to change, nobody can tell.
+  twice: {
+    en: '{document} — The exchange rate adjustment of {amount} VND appears twice, in box {line} for {later} and in the return for {period} recorded afterwards. Show both returns to your accountant before making another adjustment or filing.',
+    vi: '{document} — Khoản điều chỉnh {amount} đồng do thay đổi tỷ giá xuất hiện hai lần, ở chỉ tiêu {line} của kỳ {later} và trên tờ khai kỳ {period} được ghi nhận sau đó. Hãy cho kế toán xem cả hai tờ khai trước khi điều chỉnh tiếp hoặc nộp tờ khai.',
+    pl: '{document} — Korekta o {amount} VND z tytułu zmiany kursu występuje dwa razy, w polu {line} za okres {later} oraz w zapisanej później deklaracji za okres {period}. Pokaż obie deklaracje księgowemu przed kolejną korektą lub złożeniem deklaracji.',
+  },
+  monthEnd: {
+    en: 'A VND exchange rate changed after the return for {period} was recorded. Open that return and check any later adjustments before filing.',
+    vi: 'Tỷ giá quy đổi sang VND đã thay đổi sau khi ghi nhận tờ khai kỳ {period}. Hãy mở tờ khai đó và kiểm tra các điều chỉnh sau đó trước khi nộp.',
+    pl: 'Po zapisaniu deklaracji za okres {period} zmienił się kurs przeliczenia na VND. Przed złożeniem deklaracji otwórz tamtą deklarację i sprawdź późniejsze korekty.',
   },
   hadMore: {
     en: 'Counting what later returns have for it in [37] and [38], {left} đồng is still missing from the tax declared.',
@@ -281,6 +305,45 @@ export const rateItems = (period: string, changes: RateChange[]): LateItem[] =>
         ];
   });
 
+/** Its rate is as on the record, but a later return has something for it. */
+const isAsItWas = (x: RateChange) =>
+  SIDES.every((side) => abs(x[side].more) < WHOLE);
+const isTwice = (x: RateChange) =>
+  isAsItWas(x) && x.had.on.some((y) => y.twice);
+const onLater = (period: string, x: RateChange) =>
+  x.had.on.map(
+    (y): Said => ({
+      words: y.twice ? W.twice : W.back,
+      names: {
+        ...{ document: x.referenceName, period, later: y.period },
+        line: y.net > ZERO ? '[37]' : '[38]',
+      },
+      amounts: { amount: money(abs(y.net)) },
+      apart: true,
+    })
+  );
+
+/** At month end: which return to open, or what two returns have. */
+export function ratesAtMonthEnd(period: string, all: RateChange[]) {
+  const changes = all.filter(isOpen);
+  if (!changes.length) return [];
+  const twice = changes.filter(isTwice);
+  const say = [
+    ...(twice.length < changes.length
+      ? [
+          {
+            words: W.monthEnd,
+            names: { period },
+            amounts: {},
+            apart: true as const,
+          },
+        ]
+      : []),
+    ...twice.flatMap((x) => onLater(period, x)),
+  ];
+  return [issueOf(say, { period })];
+}
+
 /** On the page of the recorded return itself: each document, by its VAT. */
 export function ratesOwn(period: string, all: RateChange[]) {
   const changes = all.filter(isOpen);
@@ -307,22 +370,7 @@ export function ratesOwn(period: string, all: RateChange[]) {
           ]),
     ]);
   });
-  // Its rate is as it was, but a later return has something for the other one.
-  const back = changes
-    .filter((x) => SIDES.every((side) => abs(x[side].more) < WHOLE))
-    .flatMap((x) =>
-      x.had.on.map(
-        (y): Said => ({
-          words: y.before ? W.onTop : W.back,
-          names: {
-            ...{ document: x.referenceName, period, later: y.period },
-            line: y.net > ZERO ? '[37]' : '[38]',
-          },
-          amounts: { amount: money(abs(y.net)) },
-          apart: true,
-        })
-      )
-    );
+  const back = changes.filter(isAsItWas).flatMap((x) => onLater(period, x));
   const plain = (words: Words, apart?: true): Said => ({
     words,
     names: { period },
