@@ -130,6 +130,11 @@ export interface FiledLater {
   /** What `favour` and `against` are made of, for the owner to tick. */
   items: LateItem[];
   /**
+   * Issue 465: VAT invoices on several bills with something left here. `all`:
+   * the period's one amount is just what these bills come to.
+   */
+  bills?: (InvoiceBills & { all: boolean })[];
+  /**
    * Issue 427: the VAT below 33311 that its return is without: what a
    * supplementary return has to pay, and by what its credit was too high, for
    * [37]. Together they are `vat`, less what is on a return by now. With more
@@ -312,6 +317,21 @@ export interface OnePaper {
   date: string;
   input: Units;
   output: Units;
+  /** Issue 465: when it is a supplier's invoice that is on several bills. */
+  madeOf?: InvoiceBills;
+}
+
+/**
+ * Issue 465: the bills of one VAT invoice that were cancelled and entered since
+ * a return was filed. Which bill is for which part of it, or the first one
+ * again, isn't in the books. So they are only said, and count as one paper.
+ */
+export interface InvoiceBills {
+  /** Its series and number. */
+  invoice: string;
+  /** VAT of each, above zero for a bill. */
+  cancelled: { name: string; vat: Units }[];
+  entered: { name: string; vat: Units }[];
 }
 const refOf = (x: { type: string; name: string }) => `${x.type}/${x.name}`;
 
@@ -460,6 +480,8 @@ export async function byPaper(
   entered: Entered[]
 ): Promise<{ input: Units[]; output: Units[]; papers: OnePaper[] }> {
   const paper = new Map<Entered, string>();
+  /** The number of the VAT invoice that a bill has. */
+  const invoiceOf = new Map<Entered, string>();
   if (entered.some((x) => x.gone) && entered.some((x) => !x.gone))
     for (const type of INVOICES) {
       const its = new Map(
@@ -481,6 +503,11 @@ export async function byPaper(
           const one = its.get(String(r.name));
           if (!one) continue;
           const no = String(r.invoiceNumber ?? '').trim();
+          if (no && type === ModelNameEnum.PurchaseInvoice && !r.returnAgainst)
+            invoiceOf.set(
+              one,
+              `${String(r.invoiceSeries ?? '').trim()} ${no}`.trim()
+            );
           paper.set(
             one,
             JSON.stringify([
@@ -507,12 +534,14 @@ export async function byPaper(
         : its.map((x) => [x]);
     for (const part of parts) {
       const shown = part.find((x) => !x.gone) ?? part[0];
+      const madeOf = billsOf(part, invoiceOf.get(shown));
       papers.push({
         of: refOf(shown),
         names: part.map(refOf),
         date: shown.date,
         input: sum(part.map((x) => x.input)),
         output: sum(part.map((x) => x.output)),
+        ...(madeOf ? { madeOf } : {}),
       });
     }
   }
@@ -525,6 +554,53 @@ export async function byPaper(
     output: papers.map((x) => x.output),
     papers,
   };
+}
+
+/**
+ * Issue 465: with three bills or more one of them is for a part of the invoice,
+ * or for less or more of it. Two are a bill entered again, as always.
+ */
+function billsOf(part: Entered[], invoice?: string): InvoiceBills | null {
+  const its = part.filter((x) => x.input !== ZERO);
+  if (!invoice || its.length < 3 || part.some((x) => x.output !== ZERO))
+    return null;
+  const list = (gone: boolean) =>
+    its
+      .filter((x) => x.gone === gone)
+      .map((x) => ({ name: x.name, vat: gone ? -x.input : x.input }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  const [cancelled, entered] = [list(true), list(false)];
+  return cancelled.length && entered.length
+    ? { invoice, cancelled, entered }
+    : null;
+}
+
+/**
+ * Issue 465: of the papers, the invoices on several bills that something is left
+ * of. Not where the notice has no amount of them, as when it comes to nothing.
+ */
+function billsLeft(
+  x: FiledLater,
+  papers: OnePaper[]
+): Pick<FiledLater, 'bills'> {
+  const bills = papers.flatMap((p) => {
+    const its = x.items.find((i) => i.of === p.of && i.left > ZERO);
+    if (!p.madeOf || !its) return [];
+    const [cause, ...others] = x.causes;
+    const all =
+      cause?.kind === 'entered' &&
+      !others.length &&
+      cause.way === its.way &&
+      cause.amount === its.vat &&
+      its.left === its.vat &&
+      x.favour + x.against === its.vat &&
+      x.waiting === ZERO &&
+      x.other === ZERO &&
+      !(cause.high || cause.net || cause.theirs) &&
+      !(x.unrecorded || x.below || x.asks || x.noDong || x.byReturn);
+    return [{ ...p.madeOf, all }];
+  });
+  return bills.length ? { bills } : {};
 }
 
 /** A line's change in two parts by document, and what none of them explains. */
@@ -2590,8 +2666,10 @@ export async function laterOf(
   const reset = resetAfter(await byBooks(records, one.to, books), one.to);
   const from = reset?.root ?? 0;
   const below33311 = await books.below33311?.(one, last);
+  /** It counts from that later return, not from its own. */
+  const isFromLater = !!reset && last.root < from;
   const since =
-    reset && last.root < from
+    reset && isFromLater
       ? withMissing(
           await byRows(
             ...([fyo, one, reset.ledgerUpTo, NOW, books] as const),
@@ -2846,6 +2924,8 @@ export async function laterOf(
         ? (since?.favour ?? ZERO) - (since?.against ?? ZERO)
         : null,
     });
+  // Issue 465: from a later return on, they aren't what changed since this one.
+  if (!isFromLater) Object.assign(later, billsLeft(later, since?.papers ?? []));
   const any =
     !!later.part ||
     left.causes.length > 0 ||
