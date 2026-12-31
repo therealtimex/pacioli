@@ -863,7 +863,7 @@ for (const [what, isSale] of [
     // The same record again, with another day: its answer still counts.
     await at('2026-11-23T03:00:00.000Z', async () => {
       const { record } = await page();
-      const figures =
+      const figures: Record<string, number> =
         second === '37'
           ? { '37': whole / M, '40': (whole - 1000 * dollars) / M, '43': 0 }
           : { '38': whole / M, '40': 0, '43': whole / M };
