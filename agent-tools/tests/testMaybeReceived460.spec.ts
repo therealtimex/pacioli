@@ -519,6 +519,7 @@ test('a household: 4 came, the bill is for 10: to the end by the advice', async 
     date: '2026-11-09',
     ...number,
     partOfInvoice: true,
+    partOfInvoiceTotal: '990000',
   });
   await submit(PI, rest.name);
   const b = await g.balances('3389', '331', '1561');

@@ -21,7 +21,8 @@ const PI = 'PurchaseInvoice';
 const TAX = '0109990009';
 const DATE = '2026-08-05';
 const VAT = { invoiceSeries: '1C26TAA', invoiceNumber: '123' };
-const PART = { ...VAT, partOfInvoice: true };
+// The paper: 11 units at 110 000 with VAT, in up to three deliveries.
+const PART = { ...VAT, partOfInvoice: true, partOfInvoiceTotal: '1210000' };
 const refused = async (f: () => Promise<Any>) => {
   try {
     await f();

@@ -150,13 +150,15 @@ test('the receipt has another price: the note’s way is right', async (t) => {
   // One invoice, the item at two prices: a receipt and a bill for each.
   const its = [await receive('222738.6'), await receive('80074.4')];
   const number = { invoiceSeries: '1C26TAA', invoiceNumber: '77' };
+  // In the invoice's own currency: 96.69 and 34.76.
+  const PART = { partOfInvoice: true, partOfInvoiceTotal: '131.45' };
   for (const [i, name] of its.entries()) {
     const more = { exchangeRate: '25340', ...number };
     if (i) {
       const no = await refused(() => bill(name, more));
       t.equal(no?.code, 'CONFLICT', 'the second needs partOfInvoice');
     }
-    const part = await bill(name, i ? { ...more, partOfInvoice: true } : more);
+    const part = await bill(name, i ? { ...more, ...PART } : more);
     const said = await c.post(PI, part.name);
     t.deepEqual(said.vatInCost?.left, [], `part ${i + 1}: nothing to say`);
   }

@@ -317,7 +317,7 @@ test('two deliveries and the rest; the same bill typed again', async (t) => {
   const c = await company();
   const fee = await service(c);
   await billOf(c, await receive(c, 4), { ...VAT, invoiceDate: DATE });
-  await billOf(c, await receive(c, 5), PART);
+  await billOf(c, await receive(c, 5), paper(1650000));
   const b = await typed(c, fee, 1, 600000, paper(1650000));
   t.deepEqual(
     [b.partOfInvoice.parts.length, b.partOfInvoice.together],

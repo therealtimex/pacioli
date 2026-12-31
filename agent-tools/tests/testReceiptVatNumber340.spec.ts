@@ -415,7 +415,8 @@ test('two equal parts of one invoice are no double bill, also after a cancel', a
   const one = await billOf(c, await receive(c), vat);
   await c.post(PI, one.name);
   const receipt = await receive(c);
-  const part = { ...vat, partOfInvoice: true };
+  const total = String(2 * Number(one.grandTotal));
+  const part = { ...vat, partOfInvoice: true, partOfInvoiceTotal: total };
   const wrong = await billOf(c, receipt, part);
   await c.post(PI, wrong.name);
   await c.post(PI, wrong.name, 'cancel');
