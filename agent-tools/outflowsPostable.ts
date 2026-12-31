@@ -47,7 +47,7 @@ import { leaveCancelWaiting } from './cancelWords';
 import { draftedBefore } from './draftedBefore';
 import { AgentToolError } from './errors';
 import { hasPostedBills } from './receiptCancelOrder';
-import { sayCreditFirst, withCheck } from './creditCheck';
+import { sayCreditFirst, wholeOrder, withCheck } from './creditCheck';
 import { keepsCostRow, laterDocumentRows } from './keepsCost';
 
 /**
@@ -152,6 +152,9 @@ export async function assertCancelKeepsStockWorth(
     await assertCancelCosts(doc);
   } catch (err) {
     if (!(err instanceof ValidationError)) throw err;
+    // Issue 485: more goes before this debit note than the check names: the
+    // cancel's trial says all of it, as with a document's bills.
+    if ((await wholeOrder(doc.fyo, itemOf(doc), err)) !== err) return;
     await sayCreditFirst(doc.fyo, err);
     throw new AgentToolError(
       'BUSINESS_RULE_VIOLATION',
@@ -168,6 +171,11 @@ export async function assertCancelKeepsStockWorth(
     );
   }
 }
+
+const itemOf = (doc: Doc) => ({
+  schemaName: doc.schemaName,
+  name: String(doc.name),
+});
 
 /** The reason, and the documents, of a refusal that is about later ones. */
 async function laterDetails(fyo: Fyo, err: ValidationError) {
@@ -210,6 +218,8 @@ async function laterDetails(fyo: Fyo, err: ValidationError) {
  * it was approved. Any other error stays as it is.
  */
 export async function cancelRefusal(doc: Doc, err: unknown): Promise<unknown> {
+  const whole = await wholeOrder(doc.fyo, itemOf(doc), err);
+  if (whole !== err) return whole;
   await sayCreditFirst(doc.fyo, err);
   if (
     !(

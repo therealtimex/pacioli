@@ -27,7 +27,12 @@ import { keepingCoupons } from 'models/baseModels/Invoice/couponsKept';
 import { withDbTransaction } from 'models/dbTransaction';
 import { creditFirst } from 'models/inventory/creditFirst';
 import { leaveCancelWaiting } from './cancelWords';
-import { namedSteps, sayCreditFirst, withCheck } from './creditCheck';
+import {
+  namedSteps,
+  sayCreditFirst,
+  wholeOrder,
+  withCheck,
+} from './creditCheck';
 import type { CreditCheck, NamedSteps } from './creditCheck';
 import { AgentToolError, toAgentToolError } from './errors';
 import type { WayFirst } from './receiptCancelOrder';
@@ -232,6 +237,15 @@ const asRefusal = (
   };
 };
 
+/** The same of a cancel, with all that goes first. */
+const cancelRefused = async (
+  fyo: Fyo,
+  item: { schemaName: string; name: string },
+  error: unknown,
+  outcome: string
+): Promise<PostingRefusal> =>
+  asRefusal(item, await wholeOrder(fyo, item, error), outcome, 'cancel');
+
 /**
  * Inside the transaction that recorded the approval: posts the document as
  * its later posting will, undoes that, and throws posting's reason if it was
@@ -411,14 +425,10 @@ export async function rehearse(
     }
   } catch (error) {
     if (action === 'cancel') await sayCreditFirst(fyo, error);
-    return error instanceof ReachedTheGate
-      ? null
-      : asRefusal(
-          item,
-          error,
-          outcome,
-          action === 'cancel' ? 'cancel' : 'posting'
-        );
+    if (error instanceof ReachedTheGate) return null;
+    return action === 'cancel'
+      ? await cancelRefused(fyo, item, error, outcome)
+      : asRefusal(item, error, outcome, 'posting');
   } finally {
     await fyo.db.rollbackToSavepoint('pacioli_rehearsal');
     forgetDocuments(fyo);
@@ -639,7 +649,7 @@ export async function assertApprovedCancels(
       await cancelChecked(fyo, doc);
       return null;
     } catch (error) {
-      return asRefusal(approval, error, NOT_APPROVED, 'cancel');
+      return await cancelRefused(fyo, approval, error, NOT_APPROVED);
     }
   });
   if (!refusal) return;

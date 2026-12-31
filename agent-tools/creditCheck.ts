@@ -6,12 +6,23 @@
 import type { Fyo } from 'fyo';
 import { creditFirst } from 'models/inventory/creditFirst';
 import type { CreditFirst } from 'models/inventory/creditFirst';
+import { cancelOrder } from 'models/inventory/cancelOrder';
+import {
+  keepWords,
+  postedTimes,
+  YEAR_FILED,
+} from 'models/inventory/costsTaken';
 import { LaterGoodsError } from 'models/inventory/noteSwaps';
+import { inOneRead } from 'models/inventory/readOnce';
+import { undoWords } from 'models/inventory/returnsSince';
 import {
   StandsFirstError,
   SwapsSinceError,
 } from 'models/inventory/standsFirst';
 import type { DocumentRef } from 'models/inventory/standsFirst';
+import { LaterDocumentsError } from 'models/inventory/stockWorth';
+import { sourceOf } from 'models/inventory/valuation';
+import { ModelNameEnum } from 'models/types';
 
 export interface CreditCheck {
   /** This goods return: only with the supplier's credit for its units. */
@@ -60,3 +71,85 @@ export const namedSteps = (error: unknown): NamedSteps | null =>
   error instanceof StandsFirstError
     ? { first: error.first, isAll: error instanceof SwapsSinceError }
     : null;
+
+/** The documents that a refusal of a cancel names, whichever it is. */
+const namedIn = (error: unknown): DocumentRef[] =>
+  error instanceof LaterGoodsError
+    ? error.cancelFirst
+    : error instanceof LaterDocumentsError
+    ? error.cancelFirst.map((d) => ({
+        schemaName: d.referenceType,
+        name: d.referenceName,
+      }))
+    : namedSteps(error)?.first ?? [];
+
+/**
+ * Issue 485: a debit note's cancel is refused by the first check that finds a
+ * document in the way, and that one doesn't know what the others find, or what
+ * its own documents need first. All of it is worked out here, around the
+ * refusal: the lists of others ask the same checks of each of their steps. A
+ * refusal with the whole list; or with the accountant, where they can't all
+ * go. Where the refusal names the whole list already, and for any other
+ * document or error, it stays as it is.
+ */
+export async function wholeOrder(
+  fyo: Fyo,
+  item: DocumentRef,
+  error: unknown
+): Promise<unknown> {
+  const named = namedIn(error);
+  if (!named.length || item.schemaName !== ModelNameEnum.PurchaseInvoice)
+    return error;
+  const own = error instanceof SwapsSinceError ? error : null;
+  if (own && own.note !== item.name) return error;
+  const doc = await fyo.doc.getDoc(item.schemaName, item.name, {
+    skipDocumentCache: true,
+  });
+  if (!doc.get('returnAgainst')) return error;
+  const order = await inOneRead(fyo, () => cancelOrder(doc));
+  // A draft in the way: that is asked once the first of them is.
+  if ('draft' in order) return error;
+  const why =
+    own?.why ??
+    `Pacioli can't cancel debit note ${item.name} on its own. It used that note to calculate amounts on later documents.`;
+  if ('stop' in order)
+    return new SwapsSinceError(
+      item.name,
+      why,
+      `${why} Cancel nothing. Ask your accountant to check these documents first.`,
+      []
+    );
+  const first = order.steps.map(({ schemaName, name }) => ({
+    schemaName,
+    name,
+  }));
+  const namesOf = (docs: DocumentRef[]) => docs.map((d) => d.name).join(' ');
+  if (!first.length || namesOf(first) === namesOf(named)) return error;
+  if (own) {
+    const words = await undoWords(fyo, why, item.name, first);
+    return new SwapsSinceError(item.name, why, words, first);
+  }
+  // Entered again as they were posted, whatever their dates.
+  const refs = first.map((d) => ({
+    referenceType: d.schemaName,
+    referenceName: d.name,
+  }));
+  const times = await postedTimes(fyo, refs);
+  const at = (d: DocumentRef) =>
+    times.get(sourceOf(d.schemaName, d.name)) ?? '';
+  const again = [...first]
+    .reverse()
+    .sort((a, b) => (at(a) === at(b) ? 0 : at(a) < at(b) ? -1 : 1));
+  const words = [
+    await undoWords(fyo, `${why} ${YEAR_FILED}`, item.name, first),
+    again.length === 1
+      ? `Then re-enter only ${again[0].name}, with its original date, details and links.`
+      : `Then re-enter only ${again
+          .map((d) => d.name)
+          .join(
+            ', '
+          )}, in that order, each with its original date, details and links.`,
+    ...(order.keeps.length ? [keepWords(order.keeps)] : []),
+  ].join(' ');
+  return new SwapsSinceError(item.name, why, words, first);
+}

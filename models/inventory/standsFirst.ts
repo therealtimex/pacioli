@@ -20,7 +20,17 @@ export class StandsFirstError extends ValidationError {
 }
 
 /** Issue 485: it says itself what to do; with no steps, `first` is empty. */
-export class SwapsSinceError extends StandsFirstError {}
+export class SwapsSinceError extends StandsFirstError {
+  constructor(
+    /** The debit note, and why it can't go. */
+    readonly note: string,
+    readonly why: string,
+    message: string,
+    first: DocumentRef[]
+  ) {
+    super(message, first);
+  }
+}
 
 export const refsOf = (schemaName: string, names: string[]): DocumentRef[] =>
   names.map((name) => ({ schemaName, name }));
