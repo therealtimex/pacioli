@@ -573,14 +573,15 @@ test('issue 470: filed with what [37] has, and too low for another reason: both 
 });
 
 /** A sale and another one: what [37] has of each, and what August is without. */
-for (const [what, sales, without, twice] of [
+for (const [what, sales, without, twice, late] of [
   // By dollars of VAT and the new rate: 100,000 and 120,000 đồng.
-  ['the first', [60, 27000], 100000, [1]],
-  ['the second', [60, 27000], 120000, [0]],
-  ['both', [60, 27000], 220000, []],
-  ['neither', [60, 27000], 0, [0, 1]],
-  // Of two that are the same, nobody can tell which: only the amount is known.
-  ['one of two alike', [100, 26000], 100000, [0, 1]],
+  ['the first', [60, 27000], 100000, [1], undefined],
+  ['the second', [60, 27000], 120000, [0], undefined],
+  ['both', [60, 27000], 220000, [], undefined],
+  ['neither', [60, 27000], 0, [0, 1], undefined],
+  // Of two that are the same, nobody can tell which: both are named as twice,
+  // and what the return is too low by as well, so that the total is right.
+  ['one of two alike', [100, 26000], 100000, [0, 1], [100000, 0]],
 ] as const)
   test(`issue 470: two rates in [37], the supplementary return is without ${what}`, async (t) => {
     const its = await filed(t);
@@ -622,12 +623,20 @@ for (const [what, sales, without, twice] of [
       'named as twice'
     );
     const after = await its.says('2026-10', LATER);
-    t.deepEqual(
-      [own.late, after.late],
-      [undefined, undefined],
-      'nothing is too low'
-    );
+    t.deepEqual([own.late, after.late], [late, late], 'what is too low');
     t.deepEqual(after.periods, twice.length ? ['2026-08'] : [], 'later pages');
+    // What October's page offers comes to what was declared too much.
+    const { now: page } = (await at('2026-11-21T03:00:00.000Z', () =>
+      vatFiledPage(c.fyo, '2026-10')
+    )) as Any;
+    const offered = page.canBe
+      .filter((x: Any) => x.period === '2026-08')
+      .reduce(
+        (n: number, x: Any) =>
+          n + (x.way === 'favour' ? Number(x.left) : -Number(x.left)),
+        0
+      );
+    t.equal(offered, both - without, 'the two lines together');
     t.end();
   });
 
