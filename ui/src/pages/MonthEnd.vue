@@ -837,6 +837,12 @@ const owner = computed(hasOwnerMenu);
                 folds
                 data-test="used-stays"
               />
+              <!-- Issue 480: a value that a cancelled production left. -->
+              <RestStaysNotice
+                v-if="check.data.value.madeStays"
+                :rests="check.data.value.madeStays"
+                data-test="made-stays"
+              />
               <!-- Issue 443: a stock value outside the prices of the goods. -->
               <RestStaysNotice
                 v-if="check.data.value.worthOutside"

@@ -28,6 +28,7 @@ import { ValidationError } from 'fyo/utils/errors';
 import { assertAllocationSourcesLive } from 'models/allocations/allocations';
 import type { Transfer } from 'models/inventory/Transfer';
 import { assertCancelCosts, KeepsCost } from 'models/inventory/costsTaken';
+import { assertMadeCancel } from 'models/inventory/madeCancel';
 import {
   assertNoSwapStands,
   LaterGoodsError,
@@ -145,6 +146,7 @@ export async function assertCancelKeepsStockWorth(
   try {
     if (['PurchaseReceipt', 'PurchaseInvoice'].includes(doc.schemaName))
       await assertNoSwapStands(doc);
+    await assertMadeCancel(doc);
     await assertCancelCosts(doc);
   } catch (err) {
     if (!(err instanceof ValidationError)) throw err;
@@ -181,7 +183,8 @@ async function laterDetails(fyo: Fyo, err: ValidationError) {
   if (err instanceof LaterGoodsError)
     return {
       reason: 'LATER_GOODS_COUNTED_ON_IT',
-      cancelFirst: err.cancelFirst,
+      // None where the accountant has to look first (issue 480).
+      ...(err.cancelFirst.length ? { cancelFirst: err.cancelFirst } : {}),
     };
   if (err instanceof LaterDocumentsError)
     return {

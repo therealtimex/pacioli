@@ -8,6 +8,7 @@ import { createSSRApp, h } from 'vue';
 import type { DefineComponent } from 'vue';
 import { renderToString } from '@vue/server-renderer';
 import {
+  MADE_STAYS,
   OFF_AFTER_CANCEL,
   OTHERS_TITLE,
   REST_STAYS,
@@ -100,6 +101,8 @@ test('issue 440: Month end asks to read it first', (t) => {
     returnsWrongWay: { lines: [], words: wrongWayWords('exact', false) },
   };
   t.ok(readFirst(back as unknown as PeriodCloseCheck), 'issue 451');
+  const made = { madeStays: { lines: [], words: MADE_STAYS.stop } };
+  t.ok(readFirst(made as unknown as PeriodCloseCheck), 'issue 480');
   const off = { offAfterCancel: { lines: [], words: OFF_AFTER_CANCEL.known } };
   t.ok(readFirst(off as unknown as PeriodCloseCheck), 'issue 467');
   for (const key of ['vatCutShippedLater', 'fuelShippedLater'])

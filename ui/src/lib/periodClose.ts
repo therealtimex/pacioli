@@ -237,6 +237,8 @@ export interface PeriodCloseCheck {
   restStays?: RestStaysView;
   /** The same after goods were used, or made into others. */
   usedStays?: RestStaysView;
+  /** Issue 480: a value that a cancelled production left; the same. */
+  madeStays?: RestStaysView;
   /** Issue 443: goods returns that left a wrong stock value; the same. */
   worthOutside?: RestStaysView;
   /** Issue 451: customers' returns posted the wrong way round; the same. */
@@ -399,6 +401,7 @@ export function readFirst(c: PeriodCloseCheck): boolean {
     !!c.otherPrices?.count ||
     !!c.restStays ||
     !!c.usedStays ||
+    !!c.madeStays ||
     !!c.worthOutside ||
     !!c.returnsWrongWay ||
     !!c.offAfterCancel ||

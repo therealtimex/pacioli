@@ -1,5 +1,7 @@
 import { h } from 'vue';
 import {
+  MADE_STAYS,
+  MADE_STAYS_TITLE,
   OFF_AFTER_CANCEL,
   OFF_AFTER_CANCEL_LINE,
   OTHERS_TITLE,
@@ -10,6 +12,7 @@ import {
   WORTH_OUTSIDE,
   WORTH_OUTSIDE_LINE,
   WRONG_WAY_LINE,
+  madeStaysLine,
   wrongWayWords,
 } from '../../../agent-tools/restStaysWords';
 import {
@@ -58,6 +61,42 @@ const showOutside = () =>
     title: t('worthOutside.title'),
     'data-test': 'worth-outside',
   });
+/** Issue 480: a production was cancelled, a goods return has a value on it. */
+const showMade = (end: keyof typeof MADE_STAYS, items = ['Bàn gỗ mẫu']) => {
+  const of = (s: string, item: string, i = 0) =>
+    s
+      .replace('{movement}', 'SMOV-1001')
+      .replace('{documents}', i ? 'PREC-1004, PREC-1005' : 'PREC-1004')
+      .replace('{return}', 'PREC-1004')
+      .split('{finished}')
+      .join(item)
+      .split('{material}')
+      .join('Gỗ tấm mẫu')
+      .replace('{amount}', '600.000 đồng');
+  const words = MADE_STAYS[end];
+  return h(RestStaysNotice, {
+    rests: {
+      lines: items.map((item, i) => {
+        const { en, vi, pl } = madeStaysLine(
+          i ? 'transfer' : 'production',
+          i ? 'low' : 'high'
+        );
+        return {
+          en: of(en, item, i),
+          vi: of(vi, item, i),
+          pl: of(pl, item, i),
+        };
+      }),
+      words: {
+        en: of(words.en, ''),
+        vi: of(words.vi, ''),
+        pl: of(words.pl, ''),
+      },
+      title: MADE_STAYS_TITLE.production,
+    },
+    'data-test': 'made-stays',
+  });
+};
 const showWrongWay = (way: keyof typeof WRONG_WAY_LINE) => {
   const of = (s: string) =>
     s
@@ -202,7 +241,7 @@ export default defineEntry({
   group: 'Document',
   source: 'RestStaysNotice.vue',
   about:
-    'Issue 440. Goods went back to the supplier, and goods sold before that come back too. Beside the customer’s return, beside the cancel of a sale, and at Month end until the goods are sold again. Issues 443, 451, 467, 258 and 462 use it at Month end, each with a title of its own. It gives an amount where one is known, and stops nothing.',
+    'Issue 440. Goods went back to the supplier, and goods sold before that come back too. Beside the customer’s return, beside the cancel of a sale, and at Month end until the goods are sold again. Issues 443, 451, 467, 480, 258 and 462 use it at Month end, each with a title of its own. It gives an amount where one is known, and stops nothing.',
   states: [
     {
       id: 'default',
@@ -316,6 +355,34 @@ export default defineEntry({
           showUsed('cancelled'),
           showOutside(),
         ]),
+    },
+    {
+      id: 'made',
+      kind: 'other',
+      label: 'Issue 480, at Month end: a cancelled production, with steps',
+      render: () => showMade('route'),
+    },
+    {
+      id: 'made-vi',
+      kind: 'other',
+      label: 'The same, in Vietnamese',
+      render: () =>
+        as({ ...SIGNED_IN.vnOwner, lang: 'vi' }, () => showMade('route')),
+    },
+    {
+      id: 'made-stop-pl',
+      kind: 'other',
+      label: 'Two items, for the accountant, in Polish',
+      render: () =>
+        as({ ...SIGNED_IN.owner, lang: 'pl' }, () =>
+          showMade('stop', ['Bàn gỗ mẫu', 'Ghế gỗ mẫu'])
+        ),
+    },
+    {
+      id: 'made-stop',
+      kind: 'other',
+      label: 'The same, in English',
+      render: () => showMade('stop', ['Bàn gỗ mẫu', 'Ghế gỗ mẫu']),
     },
     {
       id: 'wrong-way',

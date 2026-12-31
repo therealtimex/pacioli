@@ -7,6 +7,9 @@
 import type { Fyo } from 'fyo';
 import { customerReturnsWrongWay } from 'models/inventory/customerReturnsWrongWay';
 import { fiscalYearOf } from 'models/fiscalYear';
+import { cancelOrder } from 'models/inventory/cancelOrder';
+import { madeThatStays, takenSince } from 'models/inventory/madeStays';
+import type { MadeStays } from 'models/inventory/madeStays';
 import { offAfterCancel } from 'models/inventory/offAfterCancel';
 import { restsThatStay } from 'models/inventory/restStays';
 import type { RestStays } from 'models/inventory/restStays';
@@ -15,6 +18,7 @@ import { worthsOutside } from 'models/inventory/worthOutside';
 import { usesThatStay } from 'models/inventory/usedStays';
 import type { UsedStays } from 'models/inventory/usedStays';
 import type { WorthOutside } from 'models/inventory/worthOutside';
+import { sourceOf } from 'models/inventory/valuation';
 import { ModelNameEnum } from 'models/types';
 import { fillReturnWords } from 'regional/vnHouseholdReturns';
 import { getCurrencyMinorUnit } from 'utils/currency';
@@ -22,6 +26,8 @@ import { companyCurrency } from './helpers';
 import { amountIn, dayWords } from './lateBills';
 import {
   AND_MORE,
+  MADE_STAYS,
+  MADE_STAYS_TITLE,
   OFF_AFTER_CANCEL,
   OFF_AFTER_CANCEL_LINE,
   OTHERS_TITLE,
@@ -32,6 +38,7 @@ import {
   WORTH_OUTSIDE,
   WORTH_OUTSIDE_LINE,
   WRONG_WAY_LINE,
+  madeStaysLine,
   wrongWayWords,
 } from './restStaysWords';
 import type { Shown } from './restStaysWords';
@@ -168,6 +175,67 @@ async function cancelView(
   const isKnown = all.some((o) => o.off);
   return { lines, words: OFF_AFTER_CANCEL[isKnown ? 'known' : 'unknown'] };
 }
+/**
+ * The only goods return that all of them name, where it can be cancelled as it
+ * stands, and nothing took the material or the goods made since; else none.
+ */
+async function onlyReturn(fyo: Fyo, all: MadeStays[]): Promise<string | null> {
+  const [{ schemaName, name }] = all[0].documents;
+  if (schemaName !== ModelNameEnum.PurchaseReceipt) return null;
+  if (
+    all.some(
+      (m) =>
+        m.isGone || m.documents.length !== 1 || m.documents[0].name !== name
+    )
+  )
+    return null;
+  const order = await cancelOrder(
+    await fyo.doc.getDoc(schemaName, name, { skipDocumentCache: true })
+  );
+  if (!('steps' in order) || order.steps.length || order.keeps.length)
+    return null;
+  const taken = await takenSince(
+    fyo,
+    all.flatMap((m) => [m.item, ...m.from]),
+    [{ name }],
+    new Set([
+      sourceOf(schemaName, name),
+      ...all.map((m) => sourceOf(ModelNameEnum.StockMovement, m.movement)),
+    ]),
+    all.map((m) => m.movement)
+  );
+  return taken.length ? null : name;
+}
+
+/** Issue 480: a value that a cancelled production left on what it had made. */
+async function madeView(
+  fyo: Fyo,
+  toDate: string
+): Promise<RestStaysView | null> {
+  const all = await madeThatStays(fyo, toDate);
+  if (!all.length) return null;
+  const lines = all.map((m) =>
+    fillReturnWords(
+      madeStaysLine(
+        m.isTransfer ? 'transfer' : 'production',
+        m.amount.isNegative() ? 'low' : 'high'
+      ),
+      {
+        ...{ movement: m.movement, finished: m.item },
+        material: m.from.join(', '),
+        amount: amountIn(fyo, m.amount.abs()),
+        documents: m.documents.map((d) => d.name).join(', '),
+      }
+    )
+  );
+  const name = await onlyReturn(fyo, all);
+  const words = name
+    ? fillReturnWords(MADE_STAYS.route, { return: name })
+    : MADE_STAYS.stop;
+  const head = all.every((m) => m.isTransfer) ? 'transfer' : 'production';
+  return { lines, words, title: MADE_STAYS_TITLE[head] };
+}
+
 /** At Month end, on `toDate`: each only where there is one. */
 export async function restsOn(
   fyo: Fyo,
@@ -175,6 +243,7 @@ export async function restsOn(
 ): Promise<{
   restStays?: RestStaysView;
   usedStays?: RestStaysView;
+  madeStays?: RestStaysView;
   worthOutside?: RestStaysView;
   returnsWrongWay?: RestStaysView;
   offAfterCancel?: RestStaysView;
@@ -191,12 +260,14 @@ export async function restsOn(
     await usesThatStay(fyo, { toDate, known: stays, swaps })
   ).filter((r) => isUnknown(r) || r.account !== cost);
   const usedStays = usedView(fyo, used, 'cancelled');
+  const madeStays = await madeView(fyo, toDate);
   const worthOutside = outsideView(fyo, outside);
   const returnsWrongWay = await wrongWayView(fyo, toDate);
   const afterCancel = await cancelView(fyo, toDate);
   return {
     ...(restStays ? { restStays } : {}),
     ...(usedStays ? { usedStays } : {}),
+    ...(madeStays ? { madeStays } : {}),
     ...(worthOutside ? { worthOutside } : {}),
     ...(returnsWrongWay ? { returnsWrongWay } : {}),
     ...(afterCancel ? { offAfterCancel: afterCancel } : {}),

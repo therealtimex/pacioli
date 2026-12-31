@@ -8,6 +8,7 @@ import { createSerialNumbers } from './helpers';
 import { writeAverageRests } from './averageRest';
 import { assertCancelCosts } from './costsTaken';
 import { assertNoLaterAverage } from './laterAverage';
+import { assertMadeCancel } from './madeCancel';
 import { assertNoSwapStands, writeSwaps } from './noteSwaps';
 import { needsOfLines } from './postNeeds';
 import { writeDiscountStock } from './receiptDiscount';
@@ -72,6 +73,7 @@ export abstract class Transfer extends Transactional {
       await assertNoSwapStands(this);
       await assertNoLaterAverage(this);
     }
+    await assertMadeCancel(this);
     await assertCancelCosts(this);
   }
 

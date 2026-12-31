@@ -64,6 +64,21 @@ export async function losesDiscount(doc: Doc): Promise<boolean> {
   );
 }
 
+/**
+ * Whether the agent can't enter the discount of this bill or debit note again
+ * as it is. A note has its bill's; one after tax isn't asked for on a bill.
+ */
+export async function hasLostDiscount(doc: Doc): Promise<boolean> {
+  const invoice = doc as Invoice;
+  if (invoice.getTotalDiscount().isZero()) return false;
+  const bill = doc.returnAgainst
+    ? await doc.fyo.doc.getDoc(doc.schemaName, String(doc.returnAgainst), {
+        skipDocumentCache: true,
+      })
+    : doc;
+  return !!(bill as Invoice).discountAfterTax || (await losesDiscount(bill));
+}
+
 /** Those of `bills` that lose one. */
 export async function withLostDiscount(
   fyo: Fyo,

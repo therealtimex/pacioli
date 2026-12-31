@@ -373,3 +373,82 @@ export const OFF_AFTER_CANCEL: Record<'known' | 'unknown', Words> = {
     pl: 'Pokaż to księgowemu przed zamknięciem roku.\nSam zapis w księdze głównej nie zmieni wyceny zapasów w ewidencji magazynowej Pacioli.',
   },
 };
+
+/** Issue 480: at Month end, after a production was cancelled. */
+export const MADE_STAYS_TITLE = {
+  production: {
+    en: 'Check the value of finished goods after a production was cancelled',
+    vi: 'Kiểm tra giá trị thành phẩm sau khi hủy phiếu sản xuất',
+    pl: 'Sprawdź wartość wyrobów gotowych po anulowaniu produkcji',
+  },
+  /** Where only transfers of them were. */
+  transfer: {
+    en: 'Check the value of finished goods after a transfer was cancelled',
+    vi: 'Kiểm tra giá trị thành phẩm sau khi hủy phiếu chuyển kho',
+    pl: 'Sprawdź wartość wyrobów gotowych po anulowaniu przesunięcia',
+  },
+};
+const MADE_HEAD = {
+  production: {
+    en: 'Cancelled production {movement}',
+    vi: 'Phiếu sản xuất đã hủy {movement}',
+    pl: 'Anulowana produkcja {movement}',
+  },
+  transfer: {
+    en: 'Cancelled transfer {movement}',
+    vi: 'Phiếu chuyển kho đã hủy {movement}',
+    pl: 'Anulowane przesunięcie {movement}',
+  },
+};
+const MADE_OFF = {
+  high: {
+    en: ' · Material {material} · {documents}: The cancellation may have left the value of {finished} too high by {amount}. Check the value of {material} too.',
+    vi: ' · Nguyên vật liệu {material} · {documents}: Sau khi hủy phiếu, giá trị tồn kho của {finished} có thể cao hơn thực tế {amount}. Hãy kiểm tra cả giá trị tồn kho của {material}.',
+    pl: ' · Materiał {material} · {documents}: Po anulowaniu wartość zapasu wyrobów gotowych ({finished}) mogła zostać zawyżona o {amount}. Sprawdź też wartość zapasu materiału ({material}).',
+  },
+  low: {
+    en: ' · Material {material} · {documents}: The cancellation may have left the value of {finished} too low by {amount}. Check the value of {material} too.',
+    vi: ' · Nguyên vật liệu {material} · {documents}: Sau khi hủy phiếu, giá trị tồn kho của {finished} có thể thấp hơn thực tế {amount}. Hãy kiểm tra cả giá trị tồn kho của {material}.',
+    pl: ' · Materiał {material} · {documents}: Po anulowaniu wartość zapasu wyrobów gotowych ({finished}) mogła zostać zaniżona o {amount}. Sprawdź też wartość zapasu materiału ({material}).',
+  },
+};
+export const madeStaysLine = (
+  head: keyof typeof MADE_HEAD,
+  way: keyof typeof MADE_OFF
+): Words => ({
+  en: MADE_HEAD[head].en + MADE_OFF[way].en,
+  vi: MADE_HEAD[head].vi + MADE_OFF[way].vi,
+  pl: MADE_HEAD[head].pl + MADE_OFF[way].pl,
+});
+const MADE_NOT_SO: Words = {
+  en: 'Don’t use a material receipt and a material issue to correct this difference.',
+  vi: 'Đừng lập phiếu nhập và phiếu xuất vật tư để điều chỉnh khoản chênh lệch này.',
+  pl: 'Nie koryguj tej różnicy za pomocą przyjęcia i wydania wewnętrznego.',
+};
+const MADE_ASK: Words = {
+  en: 'If any affected period is closed, a tax return for it has been filed or any of these finished goods have since been sold or used, ask your accountant before changing anything.',
+  vi: 'Nếu đã khóa sổ hoặc nộp tờ khai thuế cho bất kỳ kỳ nào có liên quan, hoặc nếu sau đó đã bán hay sử dụng một phần hoặc toàn bộ số thành phẩm này, hãy hỏi kế toán trước khi thay đổi bất cứ điều gì.',
+  pl: 'Jeśli którykolwiek z tych okresów jest zamknięty, złożono już za niego deklarację podatkową lub później sprzedano albo zużyto choć część tych wyrobów, przed wprowadzeniem zmian porozmawiaj z księgowym.',
+};
+const MADE_ALREADY: Words = {
+  en: 'Already made a correction? This warning can remain after a different correction. Don’t correct it twice. Show your accountant what was done first.',
+  vi: 'Đã điều chỉnh rồi? Cảnh báo này có thể vẫn còn nếu bạn đã điều chỉnh bằng cách khác. Đừng điều chỉnh lần nữa. Trước hết, hãy cho kế toán xem bạn đã điều chỉnh thế nào.',
+  pl: 'Korekta już wprowadzona? Jeśli różnicę skorygowano w inny sposób, ostrzeżenie może nadal się pojawiać. Nie koryguj jej ponownie. Najpierw pokaż księgowemu, co już zrobiono.',
+};
+const MADE_STOP: Words = {
+  en: 'Don’t cancel anything. Ask your accountant to check the documents listed and the cost of any goods sold or used.',
+  vi: 'Đừng hủy chứng từ nào. Hãy nhờ kế toán kiểm tra các chứng từ nêu trên, giá vốn hàng đã bán và chi phí của hàng đã sử dụng.',
+  pl: 'Niczego nie anuluj. Poproś księgowego o sprawdzenie wymienionych dokumentów oraz kosztu sprzedanych lub zużytych wyrobów.',
+};
+const MADE_ROUTE: Words = {
+  en: 'If none of these apply, have your agent cancel only goods return {return} and re-enter it once against the same receipt, using the original date, lines, quantities and prices. Leave any existing debit note in place. Then check both stock values again.',
+  vi: 'Nếu không thuộc trường hợp nào ở trên, hãy nhờ agent chỉ hủy phiếu trả hàng cho nhà cung cấp {return}, rồi lập lại phiếu đó đúng một lần từ cùng phiếu nhập kho, giữ nguyên ngày, các dòng hàng, số lượng và đơn giá. Giữ nguyên chứng từ điều chỉnh giảm của nhà cung cấp nếu có. Sau đó kiểm tra lại giá trị tồn kho của cả thành phẩm và nguyên vật liệu.',
+  pl: 'Jeśli żaden z tych przypadków nie zachodzi, poproś agenta, aby anulował tylko zwrot do dostawcy {return} i wprowadził go ponownie jeden raz na podstawie tego samego dokumentu przyjęcia, zachowując pierwotną datę, pozycje, ilości i ceny. Pozostaw ewentualną korektę faktury zakupu bez zmian. Następnie sprawdź ponownie wartość zapasów materiału i wyrobów gotowych.',
+};
+const madeWords = (end: Words) =>
+  paragraphs([MADE_NOT_SO], [MADE_ASK], [MADE_ALREADY], [end]);
+/** `route`: one goods return, which can go and come back. */
+export const MADE_STAYS = {
+  stop: madeWords(MADE_STOP),
+  route: madeWords(MADE_ROUTE),
+};

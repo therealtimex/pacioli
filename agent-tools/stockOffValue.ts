@@ -32,6 +32,7 @@ import type {
   StockBalanceRow,
   StockLedgerRow,
 } from 'models/inventory/stockReads';
+import { madeThatStays } from 'models/inventory/madeStays';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { fillReturnWords } from 'regional/vnHouseholdReturns';
@@ -155,7 +156,24 @@ async function offRows(
   rows: StockBalanceRow[],
   limit: number
 ): Promise<Partial<StockOffValue>> {
-  const odd = rows.filter((r) => r.quantity <= 0 || r.value.isNegative());
+  const all = rows.filter((r) => r.quantity <= 0 || r.value.isNegative());
+  if (!all.length) return {};
+  // Issue 480: what a cancelled production left has a notice of its own, and
+  // this one's way out would move it to the cost.
+  const made = (await madeThatStays(fyo, toDate)).flatMap((m) =>
+    m.places.map((p) => ({ ...p, item: m.item }))
+  );
+  const isMade = (r: StockBalanceRow) => {
+    const its = made.filter(
+      (m) =>
+        m.item === r.item &&
+        m.location === r.location &&
+        m.batch === (r.batch ?? '')
+    );
+    const rest = its.reduce((n, m) => n.sub(m.amount), r.value);
+    return !r.quantity && !!its.length && rest.abs().lte(smallestUnit(fyo));
+  };
+  const odd = all.filter((r) => !isMade(r));
   if (!odd.length) return {};
   // The last goods out of a place take all that is left there, rounded
   // (Valuer.cost), so rounding leaves no more than one smallest unit.

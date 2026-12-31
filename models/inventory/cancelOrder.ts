@@ -20,6 +20,7 @@ import { calendarDateString } from 'models/posting/postingContent';
 import type { KeepsCost } from './costsTaken';
 import { stepsBefore } from './costsTaken';
 import { assertNoLaterAverage } from './laterAverage';
+import { assertNoMadeStands } from './madeStays';
 import { assertNoSwapStands, LaterGoodsError } from './noteSwaps';
 import { ReceiptDiscountCorrectionError } from './receiptDiscountCorrection';
 import { DocumentRef, refsOf, StandsFirstError } from './standsFirst';
@@ -103,7 +104,11 @@ function namedBy(error: unknown): DocumentRef[] | null {
 }
 
 /** What `doc` names first, with `gone` cancelled; none: it can be cancelled. */
-async function firstFor(doc: Doc, gone: Set<string>): Promise<DocumentRef[]> {
+async function firstFor(
+  doc: Doc,
+  gone: Set<string>,
+  asking?: Set<string>
+): Promise<DocumentRef[]> {
   const { fyo, schemaName } = doc;
   const isTransfer = [PurchaseReceipt, Shipment].includes(
     schemaName as ModelNameEnum
@@ -126,8 +131,11 @@ async function firstFor(doc: Doc, gone: Set<string>): Promise<DocumentRef[]> {
       await assertNoSwapStands(doc, gone);
       await assertNoLaterAverage(doc, gone);
     }
+    // Issue 480: a value that a goods return has on the goods it made.
+    if (schemaName === (StockMovement as string))
+      await assertNoMadeStands(doc, gone);
     if (!hasCosts) return [];
-    return (await stepsBefore(doc, gone)).first
+    return (await stepsBefore(doc, gone, asking)).first
       .map((d) => ({ schemaName: d.referenceType, name: d.referenceName }))
       .filter((d) => !gone.has(idOf(d)));
   } catch (error) {
@@ -155,6 +163,29 @@ async function assertCanGo(fyo: Fyo, doc: Doc): Promise<void> {
   } catch (error) {
     if (!(error instanceof ValidationError)) throw error;
     throw stop(doc, 'bank');
+  }
+}
+
+/**
+ * Whether `d` can be cancelled as it is, with `gone` cancelled. `asking`: who
+ * is being asked already; one of those waits for this answer, so it can't.
+ */
+export async function canGoNow(
+  fyo: Fyo,
+  d: DocumentRef,
+  gone: Set<string>,
+  asking: Set<string>
+): Promise<boolean> {
+  if (asking.has(idOf(d))) return false;
+  const doc = await fyo.doc.getDoc(d.schemaName, d.name, {
+    skipDocumentCache: true,
+  });
+  try {
+    await assertCanGo(fyo, doc);
+    return !(await firstFor(doc, gone, new Set([...asking, idOf(d)]))).length;
+  } catch (error) {
+    if (error instanceof Ended) return false;
+    throw error;
   }
 }
 
