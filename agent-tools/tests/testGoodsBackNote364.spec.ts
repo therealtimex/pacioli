@@ -187,7 +187,7 @@ for (const kind of ['household', 'tt133'])
     t.deepEqual(numbers(has.goods, 'back', 'included'), [[2, 0]]);
     t.deepEqual(has.returns, [{ name: back.name, date: '2026-12-05' }]);
     t.ok(has.above!.en.startsWith(`2 of ${a} went back`), has.above!.en);
-    t.ok(has.words!.en.includes('a credit note will follow'), has.words!.en);
+    t.ok(has.words!.en.includes('with a credit to follow?'), has.words!.en);
     const asked = await g.write('request_approval', {
       schemaName: 'PurchaseInvoice',
       name: none.name,
