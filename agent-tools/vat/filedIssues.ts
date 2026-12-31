@@ -4,7 +4,12 @@
  * languages, `message` is the English for the agent.
  */
 import { least } from '../contractorTaxPaid';
-import { formatUnits, Units, ZERO } from '../decimal';
+import { formatUnits, parseUnits, Units, ZERO } from '../decimal';
+import type {
+  BoughtBeforeDeduction,
+  SalesAcross,
+  SalesAcrossPeriods,
+} from '../viewTypes';
 import { HeldPlace, lineOf } from './filedAnswers';
 import {
   Cause,
@@ -752,6 +757,17 @@ const W: Record<string, Words> = {
     en: 'So {rest} more VAT was filed than Pacioli shows, and nothing recorded here says why. If a figure was mistyped, the record needs correcting.',
     vi: 'Như vậy số thuế đã khai nhiều hơn {rest} so với Pacioli, và không có ghi nhận nào ở đây giải thích. Nếu nhập nhầm số thì cần sửa lại bản ghi.',
     pl: 'Złożono więc o {rest} więcej VAT, niż pokazuje Pacioli, i nic tu zapisanego nie mówi dlaczego. Jeśli wpisano błędną kwotę, zapis trzeba poprawić.',
+  },
+  // Issues 450, 336: the page names its VAT, and the filed return fits that.
+  lessTreated: {
+    en: 'So {rest} less VAT was filed than Pacioli shows. Your accountant may have treated {documents} differently. Compare the figures recorded here with the return you filed and check how that document was treated. Correct the record only if it differs from the filed return.',
+    vi: 'Như vậy số thuế đã khai ít hơn {rest} so với Pacioli. Có thể kế toán đã xử lý {documents} theo cách khác. Hãy đối chiếu số liệu ghi nhận ở đây với tờ khai đã nộp và xem chứng từ đó đã được xử lý thế nào. Chỉ sửa bản ghi nếu nó khác với tờ khai đã nộp.',
+    pl: 'Złożono więc o {rest} mniej VAT, niż pokazuje Pacioli. Księgowy mógł inaczej potraktować {documents}. Porównaj zapisane tu kwoty ze złożoną deklaracją i sprawdź, jak potraktowano ten dokument. Popraw zapis tylko wtedy, gdy różni się od złożonej deklaracji.',
+  },
+  moreTreated: {
+    en: 'So {rest} more VAT was filed than Pacioli shows. Your accountant may have treated {documents} differently. Compare the figures recorded here with the return you filed and check how that document was treated. Correct the record only if it differs from the filed return.',
+    vi: 'Như vậy số thuế đã khai nhiều hơn {rest} so với Pacioli. Có thể kế toán đã xử lý {documents} theo cách khác. Hãy đối chiếu số liệu ghi nhận ở đây với tờ khai đã nộp và xem chứng từ đó đã được xử lý thế nào. Chỉ sửa bản ghi nếu nó khác với tờ khai đã nộp.',
+    pl: 'Złożono więc o {rest} więcej VAT, niż pokazuje Pacioli. Księgowy mógł inaczej potraktować {documents}. Porównaj zapisane tu kwoty ze złożoną deklaracją i sprawdź, jak potraktowano ten dokument. Popraw zapis tylko wtedy, gdy różni się od złożonej deklaracji.',
   },
   inCredit: {
     en: 'For {amount} of this, no tax is missing and none was paid too much: it is in the credit only. The return for {later} took [22] from the books, not from this return’s [43]. So don’t put it into [37] or [38]. This return still has another credit than the books: ask your accountant whether to correct it.',
@@ -2300,13 +2316,48 @@ export const countedSinceIssue = (
     { period, vat: money(vat) }
   );
 
+/**
+ * Documents whose VAT an accountant can have treated otherwise than Pacioli
+ * does (issues 450, 336), so that less or more VAT was filed, up to `vat`.
+ */
+export type Treated = Record<
+  'less' | 'more',
+  { documents: string[]; vat: Units }
+>;
+
+/** From what the return's page names. */
+export function treatedOf(
+  sales: SalesAcrossPeriods | null,
+  bills: BoughtBeforeDeduction | null
+): Treated {
+  const of = (
+    its: ({ vat: string; documents: string[] } | null | undefined)[]
+  ) => ({
+    documents: its.flatMap((x) => x?.documents ?? []),
+    vat: its.reduce((n, x) => n + (parseUnits(x?.vat ?? '0') ?? ZERO), ZERO),
+  });
+  const names = (x?: SalesAcross) =>
+    x && { vat: x.vat, documents: x.sales.map((s) => s.name) };
+  const { maybe } = bills ?? {};
+  return {
+    less: of([names(sales?.beforeDeduction)]),
+    more: of([
+      names(sales?.beforeDirect),
+      names(sales?.maybeBeforeDirect),
+      names(bills?.here),
+      maybe && { vat: maybe.vat, documents: maybe.bills.map((b) => b.name) },
+    ]),
+  };
+}
+
 /** What the rest of a difference is, as far as it is known. */
 function differenceSaid(
   rest: Units,
   isAll: boolean,
   named: NamedVat[],
   below: FiledBelow | null,
-  by?: LaterHas & { period: string }
+  by?: LaterHas & { period: string },
+  treated?: Treated
 ): Said[] {
   const size = (n: Units) => (n < ZERO ? -n : n);
   /** Issue 444: what later returns have of it, or may have. */
@@ -2344,10 +2395,28 @@ function differenceSaid(
           ]),
     ];
   };
+  /** Issues 450, 336: VAT that the page names can be the reason. */
+  const byTreated = (rest: Units): Said[] | null => {
+    const its = isAll ? treated?.[rest < ZERO ? 'less' : 'more'] : undefined;
+    if (!its?.documents.length || size(rest) > its.vat) return null;
+    const { documents } = its;
+    const more = documents.length - 5;
+    return [
+      said(
+        rest < ZERO ? W.lessTreated : W.moreTreated,
+        {
+          documents:
+            documents.slice(0, 5).join(', ') + (more > 0 ? ` (+${more})` : ''),
+        },
+        { rest: size(rest) }
+      ),
+    ];
+  };
   const unknown = (rest: Units) =>
     rest === ZERO
       ? []
-      : withLater(rest) ?? [
+      : withLater(rest) ??
+        byTreated(rest) ?? [
           said(
             rest < ZERO
               ? isAll
@@ -2401,7 +2470,9 @@ export function differsIssue(
   /** What later returns have of it (issue 444). */
   later?: LaterHas,
   /** What of it is in the credit only (issue 454). */
-  inCredit?: InCredit | null
+  inCredit?: InCredit | null,
+  /** What the page names and leaves to the accountant. */
+  treated?: Treated
 ): FiledIssue[] {
   // All of it is this return's own: FILED_LATER says it, with what to do.
   if (below?.isCounted && below.rule === 'without' && !below.unexplained)
@@ -2474,7 +2545,8 @@ export function differsIssue(
             ]),
         ...differenceSaid(
           ...([rest, imports === ZERO, named, below] as const),
-          later && { ...later, period }
+          later && { ...later, period },
+          treated
         ),
         ...(inCredit ? [creditSaid(record, inCredit)] : []),
       ],

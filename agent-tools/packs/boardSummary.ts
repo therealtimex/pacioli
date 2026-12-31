@@ -789,7 +789,7 @@ export async function boardSummary(ctx: ToolContext, args: BoardSummaryArgs) {
   ];
 
   /* 9. Ahead ----------------------------------------------------------- */
-  const { taxIds } = await taxLines(b, toDate, country, quoted);
+  const { taxIds, reviewIds } = await taxLines(b, toDate, country, quoted);
   const forecastIn = { asOf: toDate, horizon: '13weeks', timing: 'dueDate' };
   const forecast = await b.read(getCashForecastTool, forecastIn);
   weekLines(b, forecast, forecastIn);
@@ -804,7 +804,7 @@ export async function boardSummary(ctx: ToolContext, args: BoardSummaryArgs) {
   const aheadIds = [
     ...(has('tax.obligations')
       ? ['tax.obligations']
-      : [...taxIds, 'tax.laterCount']),
+      : [...taxIds, ...reviewIds, 'tax.laterCount']),
     'cash.lowestWeek',
   ];
 

@@ -194,6 +194,15 @@ import {
 } from './dong';
 import { DONG, importVatAsk, ImportVatMonths } from './importVatMonths';
 import {
+  Carried,
+  carriedOn,
+  changeNear,
+  deductionChanges,
+  returnNotices,
+  ReturnRead,
+  reviewOf,
+} from './returnNotices';
+import {
   PayrollBooks,
   PayrollQueue,
   payrollQueue as payrollQueueOf,
@@ -1653,6 +1662,44 @@ export async function vietnam(
           })
         );
       }
+      /** Issue 482: when the return's documents can be of the other method. */
+      const changes = await deductionChanges(fyo);
+      /** What the notices of a return can change in the credit after it. */
+      let flagged: (Carried & { to: string }) | null = null;
+      const flaggedBefore = (p: Span) =>
+        flagged?.to === dayBefore(p.from) ? flagged : null;
+      /** Of a period that still runs: its amount is from the books. */
+      const noticesSoFar = async (p: Span) => {
+        const isOut = async (day: string) =>
+          !!(await whoCannotDeductOn(fyo, day));
+        if ((await isOut(p.from)) && (await isOut(p.to))) return null;
+        let ret: ReturnRead = {};
+        const isStatedElsewhere = [...(await statedIn(ctx)).keys()].some(
+          (key) => {
+            const its = key.includes('Q')
+              ? quarterSpan(key)
+              : { from: `${key}-01`, to: monthEnd(key) };
+            return key !== p.key && its.from <= p.to && its.to >= p.from;
+          }
+        );
+        if (changeNear(p, changes) || isStatedElsewhere)
+          try {
+            ret = (await pageNow(reading, p.key)) as ReturnRead;
+          } catch (e) {
+            if (!refusalCode(e)) throw e;
+          }
+        return returnNotices(
+          p,
+          {
+            ...ret,
+            // The books have the VAT of a sale that the return leaves out.
+            issues: ret.issues?.filter(
+              (i) => i.code === 'STATED_FOR_OTHER_PERIOD'
+            ),
+          },
+          { currency, changes, carried: flaggedBefore(p) }
+        );
+      };
       /** The last days of those without an amount, and without an item. */
       const unknown427: string[] = [];
       for (const p of periods) {
@@ -1901,7 +1948,10 @@ export async function vietnam(
                   taken.imported,
                   byChain ? ZERO : into.lowered + taken.lowered
                 );
-          if (amount === ZERO && !(month && toSay(month))) continue;
+          const notices = ended ? null : await noticesSoFar(p);
+          // With nothing so far, what a return can miss is said once it is over.
+          if (amount === ZERO && !notices?.flags && !(month && toSay(month)))
+            continue;
           items.push(
             obligation({
               ...base,
@@ -1924,12 +1974,15 @@ export async function vietnam(
                   : ''
               }${cars.why(p.from, p.to)}`,
               date,
+              ...(notices ? { toReview: reviewOf(p.key, notices) } : {}),
               extra: {
                 ...(ended ? {} : { soFar: true, to }),
-                ...withAsks(
-                  asked.with(amount, dayAfter(to)),
-                  byChain || foreign ? [] : await statedBeforeOn(reading, p.key)
-                ),
+                ...withAsks(asked.with(amount, dayAfter(to)), [
+                  ...(notices?.sentences ?? []).map((x) => x.en),
+                  ...(byChain || foreign
+                    ? []
+                    : await statedBeforeOn(reading, p.key)),
+                ]),
               },
             })
           );
@@ -2198,8 +2251,17 @@ export async function vietnam(
         if (month?.figure != null) prevNet = month.figure;
         straight = false;
         if (chain !== null) chain = above(-(prevNet ?? ZERO));
+        // Issue 482: beside the amount, and in no figure here.
+        const notices = returnNotices(p, ret as ReturnRead, {
+          currency: String(ret.currency ?? currency),
+          changes,
+          carried: flaggedBefore(p),
+        });
+        const goesOn = notices && carriedOn(p.key, amount, notices, byReturns);
+        flagged = goesOn && { ...goesOn, to: p.to };
         if (
           amount === ZERO &&
+          !notices &&
           !inDollars &&
           !lost.length &&
           !added.length &&
@@ -2221,6 +2283,7 @@ export async function vietnam(
             label: `VAT ${p.key}`,
             amount,
             ...(unfiled > ZERO ? { unfiled } : {}),
+            ...(notices ? { toReview: reviewOf(p.key, notices) } : {}),
             ...(openLines.length
               ? {
                   toCheck: {
@@ -2261,12 +2324,14 @@ export async function vietnam(
             extra: foreign
               ? {
                   ...(inDollars ||
+                  notices ||
                   lost.length ||
                   added.length ||
                   named.length ||
                   besides.length
                     ? {
                         ask: [
+                          ...(notices?.sentences ?? []).map((x) => x.en),
                           ...(inDollars ? [inDollars] : []),
                           ...(added.length
                             ? [
@@ -2284,7 +2349,11 @@ export async function vietnam(
                       }
                     : {}),
                 }
-              : withAsks(asked.with(amount, p.from), [...named, ...besides]),
+              : withAsks(asked.with(amount, p.from), [
+                  ...(notices?.sentences ?? []).map((x) => x.en),
+                  ...named,
+                  ...besides,
+                ]),
           })
         );
         itemOf.set(p.key, items[items.length - 1]);

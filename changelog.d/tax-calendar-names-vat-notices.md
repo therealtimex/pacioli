@@ -1,0 +1,3 @@
+### Fixed
+
+- **Vietnam: the tax calendar names what the VAT return's page names** (Refs #482). When the return flags a document, the calendar showed the same amount with nothing beside it. Now it names the document and the VAT, and says that the amount can be too low or too high: goods or sales from before a change of VAT method, sales that the return leaves out because of their tax template, and an amount for [37] or [38] stated for a period you no longer file. The cash forecast with tax, the weekly brief and the board summary say it too. Around a change of method it also reminds you to check till sales and sales without VAT yourself. No amount changes: review the documents with your accountant before you file or pay.

@@ -170,6 +170,7 @@ import {
   carriedIssues,
   countedIssues,
   differsIssue,
+  treatedOf,
   goneSaid,
   higherIssues,
   laterIssues,
@@ -4015,7 +4016,8 @@ export const getVatReturnTool: ReadTool & {
                   : await inCreditOf(fyo, filed, ownRecord, {
                       ...vatBooks,
                       below33311,
-                    })
+                    }),
+                foreignBooks ? undefined : treatedOf(across, boughtBefore)
               )
           : [
               // Issue 419: there [22] isn't from the books; notFilled says it.

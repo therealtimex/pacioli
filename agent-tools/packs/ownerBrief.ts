@@ -288,7 +288,7 @@ export async function ownerBrief(ctx: ToolContext, args: OwnerBriefArgs) {
   }
 
   /* 3. Tax ----------------------------------------------------------- */
-  const { taxIds } = await taxLines(b, asOf, country, quoted);
+  const { taxIds, reviewIds } = await taxLines(b, asOf, country, quoted);
 
   /* 4. Findings ------------------------------------------------------ */
   // The open findings of the 365 days ending asOf, as #236 reads payment
@@ -781,7 +781,7 @@ export async function ownerBrief(ctx: ToolContext, args: OwnerBriefArgs) {
       title: w('Tax', 'Thuế'),
       lines: has('tax.obligations')
         ? ['tax.obligations']
-        : [...taxIds, 'tax.laterCount'],
+        : [...taxIds, ...reviewIds, 'tax.laterCount'],
     },
     {
       id: 'findings',
@@ -977,12 +977,14 @@ export async function taxLines(
   );
   const taxIds: string[] = [];
   const laterIds: string[] = [];
+  const reviewIds: string[] = [];
   const in30 = addDays(asOf, 30);
   if (TAX_CALENDAR_BUILT.has(country)) {
     const taxIn = { asOf, horizon: '13weeks' };
     const tax = await b.read(getTaxCalendarTool, taxIn);
     if (tax.ok) {
       const books = atPath(tax.answer, 'currency');
+      const saidAtLine = new Set<string>();
       const obligations =
         (atPath(tax.answer, 'obligations') as Record<string, unknown>[]) ?? [];
       obligations.forEach((o, k) => {
@@ -995,6 +997,7 @@ export async function taxLines(
           ? `tax.due[${taxIds.length}]`
           : `tax.later[${laterIds.length}]`;
         (soon ? taxIds : laterIds).push(id);
+        if (soon) saidAtLine.add(String(o.id));
         b.source(
           id,
           obligationName(o),
@@ -1014,10 +1017,37 @@ export async function taxLines(
               'status',
               ...(o.currency === books ? [] : ['currency']),
               ...(o.filed ? ['filed'] : []),
+              ...((o.toReview as { flags: boolean } | undefined)?.flags
+                ? ['toReview']
+                : []),
             ],
           }
         );
       });
+      // Issue 482: a VAT return to check that has no line of its own above, as
+      // it is a credit, due later or with nothing to pay.
+      for (const list of ['obligations', 'credits'])
+        ((atPath(tax.answer, list) as Record<string, unknown>[]) ?? []).forEach(
+          (o, k) => {
+            const its = o.toReview as { flags: boolean } | undefined;
+            if (!its?.flags || saidAtLine.has(String(o.id))) return;
+            const id = `tax.review[${reviewIds.length}]`;
+            reviewIds.push(id);
+            b.source(
+              id,
+              obligationName(o),
+              getTaxCalendarTool,
+              taxIn,
+              tax,
+              `${list}[${k}].toReview.period`,
+              (_v, d) => reviewWords(d ?? {}),
+              {
+                path: `${list}[${k}]`,
+                fields: ['id', 'kind', 'label', 'period', 'status', 'toReview'],
+              }
+            );
+          }
+        );
       b.derived(
         'tax.laterCount',
         w('Tax due later', 'Thuế đến hạn sau'),
@@ -1037,18 +1067,24 @@ export async function taxLines(
       for (const list of ['obligations', 'credits'])
         ((atPath(tax.answer, list) as Record<string, unknown>[]) ?? []).forEach(
           (o, k) => {
-            const words = (o.toCheck as { words?: Words } | undefined)?.words;
-            if (!words) return;
-            const name = obligationName(o);
-            quoted.push({
-              from: 'source',
-              source: {
-                tool: getTaxCalendarTool.name,
-                input: taxIn,
-                path: `${list}[${k}].toCheck.words`,
-              },
-              sentence: w(`${name.en}: ${words.en}`, `${name.vi}: ${words.vi}`),
-            });
+            // Issue 482: and what the VAT return's page names beside it.
+            for (const from of ['toReview', 'toCheck']) {
+              const words = (o[from] as { words?: Words } | undefined)?.words;
+              if (!words) continue;
+              const name = obligationName(o);
+              quoted.push({
+                from: 'source',
+                source: {
+                  tool: getTaxCalendarTool.name,
+                  input: taxIn,
+                  path: `${list}[${k}].${from}.words`,
+                },
+                sentence: w(
+                  `${name.en}: ${words.en}`,
+                  `${name.vi}: ${words.vi}`
+                ),
+              });
+            }
           }
         );
       const unknownItems =
@@ -1084,7 +1120,7 @@ export async function taxLines(
     });
   }
 
-  return { taxIds, laterIds };
+  return { taxIds, laterIds, reviewIds };
 }
 
 function chaseWords(v: string, d: Record<string, unknown>): Words {
@@ -1189,6 +1225,30 @@ function obligationName(o: Record<string, unknown>): Words {
   );
 }
 
+/** Points to the notice that stands at the end of the pack. */
+function reviewWords(d: Record<string, unknown>): Words {
+  const { documents, onlyBefore } = d.toReview as {
+    documents: string[];
+    onlyBefore?: string;
+  };
+  const name = obligationName(d);
+  if (onlyBefore)
+    return w(
+      `${name.en}: check the VAT return for ${onlyBefore} first. It can change the credit brought into this one: see “What we don’t know”`,
+      `${name.vi}: hãy kiểm tra tờ khai GTGT kỳ ${onlyBefore} trước. Tờ khai đó có thể làm thay đổi số thuế được khấu trừ chuyển sang kỳ này: xem “Những điều chưa biết”`
+    );
+  const some = documents.slice(0, 3).join(', ');
+  const more = documents.length - 3;
+  const which = {
+    en: some ? ` (${some}${more > 0 ? ` and ${more} more` : ''})` : '',
+    vi: some ? ` (${some}${more > 0 ? ` và ${more} chứng từ khác` : ''})` : '',
+  };
+  return w(
+    `${name.en}: check the VAT return before filing or paying. It flags items${which.en}: see “What we don’t know”`,
+    `${name.vi}: hãy kiểm tra tờ khai trước khi nộp. Tờ khai nêu những khoản cần xem lại${which.vi}: xem “Những điều chưa biết”`
+  );
+}
+
 function taxWords(v: string, d: Record<string, unknown>): Words {
   const due = (d.date as { used?: string | null } | undefined)?.used;
   const overdue = d.status === 'overdue';
@@ -1213,14 +1273,14 @@ function taxWords(v: string, d: Record<string, unknown>): Words {
             weekday: true,
           })}`
         : ', no due date'
-    }${by('en')}`,
+    }${by('en')}${d.toReview ? '. Check it before paying' : ''}`,
     `${name.vi}: ${vi(v)}${dong}${
       due
         ? `, ${overdue ? 'quá hạn từ' : 'hạn'} ${dateWords(due, 'vi', {
             weekday: true,
           })}`
         : ', chưa có hạn'
-    }${by('vi')}`
+    }${by('vi')}${d.toReview ? '. Hãy kiểm tra trước khi nộp' : ''}`
   );
 }
 

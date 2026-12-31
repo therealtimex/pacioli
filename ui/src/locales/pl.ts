@@ -1769,9 +1769,9 @@ export default language({
     'vatReturn.boughtHere':
       'Towary, które przyszły przed {since}, czyli przed początkiem odliczania VAT, na fakturach z datą po tym dniu: {list}. W tej deklaracji jest {vat} ich VAT. Tak jak rozumiemy przepisy, nie można go odliczyć. Zapytaj księgowego przed złożeniem.',
     'vatReturn.boughtHereWhy':
-      'Przepisy pozwalają na to przy zakupach powstałych po zmianie metody. Rozumiemy to jako dzień dostawy; przepisy tego nie mówią. Jeśli księgowy się zgadza, poprawia się dwie rzeczy: tę deklarację i konto 1331. Jeśli VAT zostanie na 1331, późniejsza deklaracja i tak go odliczy. Nie zmieniaj daty faktury i nie usuwaj z niej VAT. Nie wpisuj go w [37]: ta pozycja dotyczy VAT z wcześniejszych okresów. Nie księguj go na konto zapasów zapisem w dzienniku.',
+      'Przepisy pozwalają na to przy zakupach powstałych po zmianie metody. Rozumiemy to jako dzień dostawy; przepisy tego nie mówią. Jeśli księgowy się zgadza, poprawia się dwie rzeczy: tę deklarację i konto 1331. Zapis na 1331 nie zmienia tu [25]: księgowy poprawia [25] w składanej deklaracji i pozycje z niego wyliczone. Jeśli VAT zostanie na 1331, późniejsza deklaracja i tak go odliczy. Nie zmieniaj daty faktury i nie usuwaj z niej VAT. Nie wpisuj go w [37]: ta pozycja dotyczy VAT z wcześniejszych okresów. Nie księguj go na konto zapasów zapisem w dzienniku.',
     'vatReturn.boughtStill':
-      'W [22] może być {vat} VAT od towarów, które przyszły przed {since}, czyli przed początkiem odliczania VAT: {list}. Tak jak rozumiemy przepisy, nie można go odliczyć. Czy księgowy już się tym zajął? Wtedy nie trzeba nic robić. Jeśli nie, zapytaj go przed złożeniem.',
+      'W [22] może być {vat} VAT od towarów, które przyszły przed {since}, czyli przed początkiem odliczania VAT: {list}. Tak jak rozumiemy przepisy, nie można go odliczyć. Nawet jeśli księgowy dokonał już zapisu, przed złożeniem deklaracji sprawdź z nim konto 1331 oraz pole [25] w deklaracji za okres, na który przypada data faktury. Zapis na koncie 1331 nie zmienia pola [25] w Pacioli.',
     'vatReturn.boughtStillOff':
       '{off} zdjęto już z konta 1331 za część tych faktur, a księgi nie mówią, za które.',
     'vatReturn.boughtShow':
