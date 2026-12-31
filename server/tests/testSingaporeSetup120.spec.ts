@@ -12,7 +12,7 @@
  *
  * All names and figures are made up (shared rule 9).
  */
-import { DateTime } from 'luxon';
+import { setupToday } from 'models/companyTimeZone';
 import { ModelNameEnum } from 'models/types';
 import { offeredCountries } from 'server/companySetup';
 import { resolveSetupWizardOptions } from 'server/core';
@@ -70,9 +70,12 @@ test('the setup page offers Singapore with its own defaults', (t) => {
   t.end();
 });
 
+/** Singapore's year: on 31 December it can be the next one there already. */
+const thisYear = () => Number(setupToday('Singapore').slice(0, 4));
+
 test('a Singapore company created with no financial year', async (t) => {
   const company = await singapore();
-  const year = DateTime.local().year;
+  const year = thisYear();
   t.deepEqual(
     [
       toCalendarDate(company.options.fiscalYearStart as unknown as Date),
@@ -117,7 +120,7 @@ test('a Singapore company on the standard chart has the same setup facts', async
   const sg = offeredCountries().find((c) => c.name === 'Singapore');
   const standard = sg?.charts.find((c) => c !== SG_CHART) as string;
   const company = await singapore({ chartOfAccounts: standard });
-  const year = DateTime.local().year;
+  const year = thisYear();
   t.equal(company.chart, standard, 'on the standard chart');
   t.deepEqual(company.year, [`${year}-01-01`, `${year}-12-31`]);
   t.equal(company.dateFormat, 'dd/MM/yyyy', 'date format dd/MM/yyyy');

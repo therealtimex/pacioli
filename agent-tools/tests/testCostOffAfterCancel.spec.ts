@@ -5,6 +5,7 @@
  * them is off, and in which direction. Where that can't be known they say so.
  * Amounts worked out by hand. Synthetic (shared rule 9).
  */
+import { setupToday } from 'models/companyTimeZone';
 import test from 'tape';
 import type { Doc } from 'fyo/model/doc';
 import { decideApproval, getApproval } from '../approvals';
@@ -307,7 +308,8 @@ test('less than the smallest amount for each unit: about the same', async (t) =>
 });
 
 test('a sale of a year that is over', async (t) => {
-  const year = String(new Date().getFullYear() - 1);
+  // Over by the company's day, not the machine's.
+  const year = String(Number(setupToday('Vietnam').slice(0, 4)) - 1);
   for (const isKnown of [true, false]) {
     const s = await mistake(undefined, year);
     const sale = await s.ship(3, `${year}-12-20`);

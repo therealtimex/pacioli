@@ -5,9 +5,9 @@
  * note is to come, earlier years, and drafts that never post. Synthetic
  * (shared rule 9).
  */
+import { companyToday } from 'models/companyTimeZone';
 import { wrongAmounts } from 'models/inventory/wrongAmounts';
 import test from 'tape';
-import { testToday } from 'tests/helpers';
 import type { Doc } from 'fyo/model/doc';
 import { withReturnReason } from 'tests/helpers';
 import { goodsBackNote, returnedField } from '../goodsBackNote';
@@ -211,8 +211,9 @@ test('average cost: two late returns, one before a sale and one after', async (t
 test('a return of an earlier year, for the accountant', async (t) => {
   const { g, came, back } = await company('FIFO');
   const a = await g.item();
-  // By today, so that the test holds in any year.
-  const today = testToday();
+  // By the company's today, so that the test holds in any year, also in the
+  // hours in which Vietnam has the new year already.
+  const today = await companyToday(g.fyo);
   const last = String(Number(today.slice(0, 4)) - 1);
   const receipt = await came([[a, 10, 100]], `${last}-12-20`);
   const sale = await came([[a, 4, 200]], `${last}-12-22`, S);
