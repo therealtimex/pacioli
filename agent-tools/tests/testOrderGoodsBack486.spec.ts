@@ -201,10 +201,16 @@ test('issue 486: the bill from the order asks whether they are on it', async (t)
     'above the decision'
   );
   t.ok(
-    said?.words.en.includes(`Went back from ${receipt}: 2 × ${o.item}`) &&
-      said.words.en.includes('enter two bills instead'),
-    'what went back, and what to do'
+    said?.words.en.includes(`Went back from ${receipt}: 2 × ${o.item}`),
+    'what went back'
   );
+  for (const [of, wanted] of [
+    ['only what was kept', 'Have your agent change the draft to match'],
+    ['all, with a credit', 'record only the missing part once as a debit note'],
+    ['new ones', "Don't enter a debit note for those units."],
+  ])
+    t.ok(said?.words.en.includes(wanted), `the invoice has ${of}`);
+  t.notOk(said?.words.en.includes('two bills'), 'and never a second bill');
   t.deepEqual(
     said?.returns.map((r: Any) => r.name),
     [back],
@@ -215,8 +221,8 @@ test('issue 486: the bill from the order asks whether they are on it', async (t)
   const posted = String((await o.noteOn(bill))?.words?.en);
   t.ok(
     posted.includes(`before ${bill}`) &&
-      posted.includes('ask for the credit note'),
-    'posted, it says what is missing'
+      posted.includes('just to clear the warning'),
+    'posted, it says what to check'
   );
   t.ok(posted.includes('220,000'), 'and how much that is');
   await o.note(bill, '2026-08-25', 1);

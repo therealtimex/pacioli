@@ -44,6 +44,7 @@ import {
   billWords,
   noteWords,
   onBillBefore,
+  orderBillWords,
   restWords,
 } from './backBeforeBill';
 import type { OnBill } from './backBeforeBill';
@@ -458,7 +459,7 @@ async function orderNote(bill: Invoice): Promise<GoodsBackView | null> {
   const its = await orderBack(bill);
   if (!its) return null;
   const { asked, receipts, returns } = its;
-  const { words, above } = billWords(bill, asked);
+  const { words, above } = orderBillWords(bill, asked);
   const goods = asked.map((x) => ({
     ...{ key: x.key, item: x.item, batch: x.batch, back: x.back },
     included: x.untold,

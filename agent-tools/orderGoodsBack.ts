@@ -1,9 +1,9 @@
 /**
  * Issue 486: goods that went back to the supplier before a bill made from their
  * order. Such a bill names no goods receipt, and its draft has all that is left
- * to bill, those too. So it asks what one made from the receipt asks (issue
- * 425), read by the order's lines, over all their receipts and bills. Read
- * live, for display only: nothing is refused.
+ * to bill, those too. So it asks whether they are on the supplier's invoice, as
+ * one made from the receipt does (issue 425). Read by the order's lines, over
+ * all their receipts and bills. Read live, for display only: nothing is refused.
  */
 import type { Fyo } from 'fyo';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
