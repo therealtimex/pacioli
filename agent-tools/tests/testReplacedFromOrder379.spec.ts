@@ -6,6 +6,7 @@
  * aren't here, at the bill's price with its VAT, 110,000 each. Made up.
  */
 import test from 'tape';
+import { exemptBooksRule } from 'tests/booksSound';
 import { knexOf } from './dbFailures';
 import { Any, closeAll } from './vatCompany287';
 import { day, goods, VAT } from './vatGoods287';
@@ -431,6 +432,7 @@ test('issue 475: more typed bills of the item than one question to the database 
   const bill = await h.typed(x.item, 1);
   const own = await h.fromBill(bill, 1);
   const knex = await knexOf(h.fyo);
+  exemptBooksRule(h.fyo, 'R4', 'copied bills have no entries in the ledger');
   const MANY = 33_000;
   for (const [schemaName, name] of [
     [PI, bill],
@@ -462,14 +464,6 @@ test('issue 475: more typed bills of the item than one question to the database 
     .where({ name: `${own}-${MANY - 1}` })
     .update({ cancelled: 1 });
   t.deepEqual(await h.owed(), [[back, 1, 110_000, 100_000]], 'but one');
-  // The copies have no entries in the ledger: they go before the books close.
-  for (const [schemaName, name] of [
-    [PI, bill],
-    [PR, own],
-  ]) {
-    await knex(`${schemaName}Item`).where('parent', 'like', `${name}-%`).del();
-    await knex(schemaName).where('name', 'like', `${name}-%`).del();
-  }
   await closeAll();
   t.end();
 });
