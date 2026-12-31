@@ -98,6 +98,14 @@ test('from the draft to the posting, a sale and a bill', async (t) => {
       ['pl', 'powiedz agentowi, żeby tego nie księgował, tylko'],
     ])
       t.ok(now.question[lang].includes(stop), `approved, ${lang}: ${stop}`);
+    // The price agreed can have the tax in it: a sale says so, a bill doesn't.
+    for (const [lang, dearer] of [
+      ['en', 'Adding tax here increases the total. Check the agreed price'],
+      ['vi', 'Hãy kiểm tra giá đã thỏa thuận trước khi duyệt.'],
+      ['pl', 'Przed zatwierdzeniem sprawdź uzgodnioną cenę.'],
+    ])
+      for (const { question } of [words, now])
+        t.equal(question[lang].includes(dearer), schemaName === SI, dearer);
 
     const posted = await c.write('submit_document', its);
     t.deepEqual(posted.postedWithoutTax?.lines, words.lines, 'and the posting');
@@ -296,9 +304,9 @@ test('a sale paid at the till, whose item gets a tax before the close', async (t
     const [note, ...more] = (await atTill.batchOf(batch)).itemTaxesNow;
     t.deepEqual([note.name, more.length], [paid, 0], 'the first one only');
     for (const [lang, says, never] of [
-      ['en', 'no tax can be added to it now', /approve this|your agent|on top/],
-      ['vi', 'không thể thêm thuế nữa', /đừng duyệt|agent|trả thêm/],
-      ['pl', 'podatku nie można już dodać', /nie zatwierdzaj|agent|dodatkowo/],
+      ['en', 'cannot add tax to this paid', /approve this|your agent|the total/],
+      ['vi', 'không thể thêm thuế vào đơn', /đừng duyệt|agent|làm tăng/],
+      ['pl', 'nie może doliczyć podatku', /nie zatwierdzaj|agent|zwiększy/],
     ] as [string, string, RegExp][]) {
       t.ok(note.question[lang].includes(says), `${lang}: ${says}`);
       t.notOk(never.test(note.question[lang]), 'no advice nobody can follow');

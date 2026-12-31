@@ -95,9 +95,9 @@ function factOf(lines: Line[], isBill: boolean): Words {
 
 /** The customer has paid and gone, and the agent can't change such a sale. */
 const AT_TILL: Words = {
-  en: 'This was sold and paid at the till, so no tax can be added to it now. Declining it doesn’t change that. If tax was due on it, ask your accountant what to do. The next sale has the item’s tax.',
-  vi: 'Đơn này đã bán và thu tiền tại quầy, nên giờ không thể thêm thuế nữa. Từ chối duyệt cũng không thay đổi được điều đó. Nếu lần bán này phải tính thuế, hãy hỏi kế toán cần làm gì. Lần bán sau sẽ có thuế của mặt hàng.',
-  pl: 'To sprzedano i opłacono przy kasie, więc podatku nie można już dodać. Odmowa tego nie zmieni. Jeśli od tej sprzedaży należał się podatek, zapytaj księgowego, co zrobić. Następna sprzedaż będzie miała podatek tej pozycji.',
+  en: 'Pacioli cannot add tax to this paid till sale at closing. Declining won’t change the sale. If tax was due on it, ask your accountant what to do. Check the tax on the next sale.',
+  vi: 'Khi đóng ca, Pacioli không thể thêm thuế vào đơn đã thanh toán tại quầy này. Từ chối duyệt không làm thay đổi đơn hàng. Nếu lần bán này phải tính thuế, hãy hỏi kế toán cần làm gì. Hãy kiểm tra thuế ở lần bán tiếp theo.',
+  pl: 'Przy zamknięciu zmiany Pacioli nie może doliczyć podatku do tej opłaconej sprzedaży. Odmowa zatwierdzenia jej nie zmieni. Jeśli od tej sprzedaży należał się podatek, zapytaj księgowego, co zrobić. Sprawdź podatek przy następnej sprzedaży.',
 };
 
 function questionOf(doc: Doc, many: boolean, isApproved: boolean): Words {
@@ -165,9 +165,9 @@ function questionOf(doc: Doc, many: boolean, isApproved: boolean): Words {
         }`,
       }
     : ((w: Words): Words => ({
-        en: `${w.en} The customer pays it on top.`,
-        vi: `${w.vi} Khách sẽ trả thêm phần thuế đó.`,
-        pl: `${w.pl} Klient zapłaci go dodatkowo.`,
+        en: `${w.en} Adding tax here increases the total. Check the agreed price before approving.`,
+        vi: `${w.vi} Thêm thuế ở đây sẽ làm tăng tổng số tiền. Hãy kiểm tra giá đã thỏa thuận trước khi duyệt.`,
+        pl: `${w.pl} Doliczenie tu podatku zwiększy kwotę do zapłaty. Przed zatwierdzeniem sprawdź uzgodnioną cenę.`,
       }))(
         then(
           { en: 'add it', vi: 'thêm vào', pl: 'go dodał' },
