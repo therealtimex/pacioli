@@ -16,7 +16,7 @@ import type { Doc } from 'fyo/model/doc';
 import { ModelNameEnum } from 'models/types';
 import { getCurrencyMinorUnit } from 'utils/currency';
 import type { QueryFilter } from 'utils/db/types';
-import { SCALE, ZERO, formatUnits, parseUnits } from './decimal';
+import { SCALE, ZERO, abs, formatUnits, parseUnits } from './decimal';
 import type { Units } from './decimal';
 import { fieldError } from './errors';
 import { areParts, restOf } from './imports/vatInvoices';
@@ -90,16 +90,23 @@ async function notesNotCounted(
   parts: KeyedInvoice[]
 ): Promise<string> {
   const notes = (await fyo.db.getAllRaw(PI, {
-    fields: ['name', 'returnAgainst'],
+    fields: ['name', 'returnAgainst', 'grandTotal'],
     filters: {
       returnAgainst: ['in', parts.map((p) => p.name)],
       ...{ submitted: true, cancelled: false },
     },
     ...{ orderBy: 'name', order: 'asc' },
-  })) as { name: string; returnAgainst: string }[];
+  })) as { name: string; returnAgainst: string; grandTotal: string }[];
   if (!notes.length) return '';
-  const each = notes.map((n) => `${n.name} on ${n.returnAgainst}`).join(', ');
-  return ` Debit notes aren't counted here (${each}), as goods that went back stay on the invoice. Did one take off something that was never on this invoice? Then this bill can be right: tell the Human so and ask how the accountant wants it entered. Don't cancel a bill or a debit note for it by yourself.`;
+  const each = notes
+    .map(
+      (n) =>
+        `${n.name} on ${n.returnAgainst}, ${formatUnits(
+          abs(parseUnits(n.grandTotal) ?? ZERO)
+        )}`
+    )
+    .join('; ');
+  return ` Pacioli adds the bills without subtracting debit notes (${each}). Goods returned after invoicing still count towards the original invoice total. Did a debit note correct an earlier bill that included goods the supplier never invoiced on this invoice? This new bill may be right even though Pacioli refuses it. Show the Human both totals and the note. Ask how the accountant wants the difference handled. Don't cancel a bill or debit note, or lower this bill's units, to make it fit.`;
 }
 
 /** The live bills with the bill's VAT invoice, itself among them. */
@@ -304,10 +311,10 @@ export async function againstPaper(
         together - whole
       )} more, and rounding on these bills can make only ${formatUnits(
         spare - (spare % unit)
-      )} of it. Compare the goods, the prices and the discount with the supplier's invoice, and never change its total to get past this. Goods that aren't on it get no bill with its number. Does this bill have more units than the invoice has left, or is the invoice's discount not on it yet? Then give update_draft_invoice the right units and the discount together with the series, the number, partOfInvoice and partOfInvoiceTotal, in one call. A bill that isn't saved yet: draft it first without the series and the number.${await notesNotCounted(
+      )} of it. Compare the goods, the prices and the discount with the supplier's invoice, and never change its total to get past this. Goods that aren't on it get no bill with its number.${await notesNotCounted(
         doc.fyo,
         parts
-      )} Are the goods, units, prices, VAT rates and discount all as on the invoice, and the totals still differ? Then change nothing to make it fit: tell the Human both totals and ask how the accountant wants this bill entered. ${kept}`,
+      )} Does this bill have more units than the invoice has left, or is the invoice's discount not on it yet? Then give update_draft_invoice the right units and the discount together with the series, the number, partOfInvoice and partOfInvoiceTotal, in one call. A bill that isn't saved yet: draft it first without the series and the number. Are the goods, units, prices, VAT rates and discount all as on the invoice, and the totals still differ? Then change nothing to make it fit: tell the Human both totals and ask how the accountant wants this bill entered. ${kept}`,
       'BUSINESS_RULE_VIOLATION'
     );
   if (whole <= together + spare) return {};

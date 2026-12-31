@@ -147,14 +147,25 @@ test('issue 425: a debit note on one of the bills is named', async (t) => {
   });
   const before = await second();
   t.match(before, /That is 110000\.00 more/, 'refused');
-  t.notOk(before.includes('Debit notes'), 'a draft note is not named');
+  t.notOk(
+    before.includes('subtracting debit notes'),
+    'a draft note is not named'
+  );
   await c.post(PI, note.name);
   const why = await second();
   t.match(why, /That is 110000\.00 more/, 'still refused');
-  t.ok(why.includes(`(${String(note.name)} on ${String(first.name)})`), why);
-  t.match(why, /ask how the accountant wants it entered\. Don't cancel/);
+  t.ok(
+    why.includes(`(${String(note.name)} on ${String(first.name)}, 110000.00)`),
+    why
+  );
+  t.match(why, /Ask how the accountant wants .* Don't cancel/, 'who decides');
+  // Else the agent lowers this right bill to 1 unit, and that is accepted.
+  t.match(why, /lower this bill's units, to make it fit\. Does this bill have/);
   await c.post(PI, note.name, 'cancel');
-  t.notOk((await second()).includes('Debit notes'), 'nor a cancelled one');
+  t.notOk(
+    (await second()).includes('subtracting debit notes'),
+    'nor a cancelled one'
+  );
   await closeAll();
   t.end();
 });
