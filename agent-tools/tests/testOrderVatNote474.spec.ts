@@ -134,7 +134,10 @@ test('the bill first: the goods are received from it', async (t) => {
     /Don’t approve this\. .* Reject it\. Then have your agent/
   );
   t.notOk(/no bill has yet/.test(made.orderVat.words.en), 'the bill has all');
-  t.match(made.orderVat.next, /discard_draft .* draft_receipt_from_invoice\./);
+  t.match(
+    made.orderVat.next,
+    /discard_draft .* draft_receipt_from_invoice, with the same date and location\./
+  );
   isWhole(t, made.orderVat);
   const { approval } = await h.write('request_approval', {
     ...{ schemaName: PR, name },
@@ -175,6 +178,16 @@ test('part of the goods came before: one bill from each', async (t) => {
   t.deepEqual(told(made.orderVat), [[3, 30000, 'rebill']]);
   t.match(made.orderVat.words.en, /could bring them in twice/);
   t.notOk(/Don’t approve/.test(made.orderVat.words.en));
+  t.match(
+    made.orderVat.words.en,
+    /Cancel nothing, .* or the bill has a discount\. Otherwise approve .* have your agent cancel the bill, .* same date, invoice number and VAT, .* Do not pay again\./,
+    'the exception first; the bill keeps its date'
+  );
+  t.match(
+    made.orderVat.next,
+    /Wait for confirmation .* If any answer is no or unknown, stop .* Request each cancellation separately, .* Preserve the bill's date .* Never send money again\./,
+    'the agent asks before the first act'
+  );
   isWhole(t, made.orderVat);
   const second = made.draft.name;
   await h.post(PR, second);
@@ -357,7 +370,7 @@ test('stock movements put the VAT into the goods: silent', async (t) => {
     (await h.words())!.receipts[0].words.en,
     /^PREC.* 20,000 .* is left .* after SMOV/
   );
-  t.match((await h.words())!.receipts[0].words.en, /don’t have the bill canc/);
+  t.match((await h.words())!.receipts[0].words.en, /Leave the bill in place/);
   isWhole(t, (await h.words())!.receipts[0]);
   await h.move(item, 20000);
   t.equal(await h.open(), 0, 'nothing stays');
@@ -386,7 +399,10 @@ test('stock movements that can be for either of two: no amount', async (t) => {
     isWhole(t, x);
   }
   isWhole(t, { words: left.summary });
-  t.match(left.todo.en, /nothing of this VAT put right yet\? Then have your/);
+  t.match(
+    left.todo.en,
+    /Cancel nothing, .* some of this VAT has been put right already, .* Otherwise have your agent cancel the bill, .* same date, .* Do not pay again\./
+  );
   isWhole(t, { words: left.todo });
   await closeAll();
   t.end();
@@ -417,7 +433,10 @@ test('a part put right by an entry: don’t cancel the bill', async (t) => {
   await h.entry(40000, `VAT ${receipt}`);
   t.deepEqual(await h.vat(), { [receipt]: -20000 });
   const [left] = (await h.words())!.receipts;
-  t.match(left.words.en, /after JV.* A part .* don’t have the bill cancelled/);
+  t.match(
+    left.words.en,
+    /after JV.* A part .* Leave the bill in place\. Ask your accountant/
+  );
   isWhole(t, left);
   await closeAll();
   t.end();

@@ -189,8 +189,15 @@ test('the goods receipt is wrong: the advice, followed to its end', async (t) =>
   const receipt = await post(RECEIPT, await came(party, 8));
   const { name, answer } = await billAt(receipt, party, '90000');
   const { approval } = await ask(PI, name);
-  t.match(answer.otherPrice.words.en, /open, reject the request if one is/);
+  t.match(
+    answer.otherPrice.words.en,
+    /Then reject the request if one is .* cancel the original goods receipt in Pacioli before replacing it, .* If Pacioli refuses the cancel, stop/
+  );
   t.match(answer.otherPrice.next, /the approver rejects a waiting one first/);
+  t.match(
+    answer.otherPrice.next,
+    /cancel of the original goods receipt by itself/
+  );
   const discard = () =>
     write('discard_draft', { schemaName: PI, name }).then(
       () => 'done',
