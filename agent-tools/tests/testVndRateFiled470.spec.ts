@@ -585,6 +585,7 @@ for (const [what, dong, isOnBoth, inSeptember, offered, periods] of [
   // It takes the adjustment out again: then August's is too low by it.
   ['up, not in August, and taken out', 26000, false, 0, -100000, []],
   ['up, in August, and taken out', 26000, true, 0, 0, []],
+  ['up, not in August, and part taken out', 26000, false, 60000, -40000, []],
 ] as const)
   test(`issue 470: a supplementary return for September after August's: the rate went ${what}`, async (t) => {
     const { c, sale, rate, ok, says } = await filed(t);
@@ -641,6 +642,52 @@ for (const [what, dong, isOnBoth, inSeptember, offered, periods] of [
     t.deepEqual(later.periods, periods, 'later pages');
     t.end();
   });
+
+test('issue 470: twice, also after a further return for each of the two months', async (t) => {
+  const { c, sale, ok, says } = await onBoth(t, { '40': 1.6, '43': 0 });
+  const of = `rate/SalesInvoice/${sale}`;
+  const part = { of, period: '2026-08', way: 'against', vat: '100000' };
+  for (const [period, filedOn, figures, answers] of [
+    ['2026-09', '2026-11-05', { '37': 0.1, '40': 0.1, '43': 0 }, [part]],
+    ['2026-08', '2026-11-06', { '40': 1.6, '43': 0 }, null],
+  ] as const)
+    await at(`${filedOn}T03:00:00.000Z`, async () => {
+      const { record } = (await vatFiledPage(c.fyo, period)) as Any;
+      ok(
+        await file(c, period, figures, {
+          ...{ kind: 'supplementary', record: record.record, filedOn },
+          ...(answers ? { answers: { '37': answers } } : {}),
+        })
+      );
+    });
+  const { message } = await says('2026-08');
+  t.match(message, /of 100000\.00 VND appears twice/, message);
+  t.end();
+});
+
+test('issue 470: filed too low before the rate changed: [37] of later is no reason for that', async (t) => {
+  const { c, sale, rate, ok } = await filed(t);
+  await at(THEN, async () => {
+    const { record } = (await vatFiledPage(c.fyo, '2026-08')) as Any;
+    ok(
+      await fileSaid(
+        c,
+        '2026-08',
+        { '40': 1.4, '43': 0 },
+        { kind: 'corrected', record: record.record }
+      )
+    );
+  });
+  await at(TODAY, () => rate(true, sale, '26000'));
+  await at(OCTOBER, async () => {
+    const of = `rate/SalesInvoice/${sale}`;
+    const part = { of, period: '2026-08', way: 'against', vat: '100000' };
+    const figures = { '37': 0.1, '40': 0.1, '43': 0 };
+    ok(await file(c, '2026-09', figures, { answers: { '37': [part] } }));
+  });
+  t.match(await differsOn(c, '2026-08'), /nothing recorded here says why/);
+  t.end();
+});
 
 /** A sale and another one: what [37] has of each, and what August is without. */
 for (const [what, sales, without, twice, late] of [
