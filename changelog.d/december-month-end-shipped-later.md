@@ -1,3 +1,0 @@
-### Added
-
-- **Vietnam, Month end for December 2026 lists sales dated by 31 December whose goods left later:** those at 8% VAT, and those without VAT, which may be fuel. 10% may apply to what the customer got from 1 January on, unless the relief is extended. Do you pay VAT on your revenue? Then it speaks of the reduction in your percentage instead. The list also has goods that were shipped before you updated. Open Month end for December again before you file the VAT return, and show the list to your accountant before you change anything. No figure changes, and nothing is refused. No accountant has confirmed our reading of the rule yet. (Refs #258, #462)
