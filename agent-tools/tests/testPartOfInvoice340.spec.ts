@@ -21,7 +21,8 @@ const PI = 'PurchaseInvoice';
 const TAX = '0109990009';
 const DATE = '2026-08-05';
 const VAT = { invoiceSeries: '1C26TAA', invoiceNumber: '123' };
-const PART = { ...VAT, partOfInvoice: true };
+// The paper: 11 units at 110 000 with VAT, in up to three deliveries.
+const PART = { ...VAT, partOfInvoice: true, partOfInvoiceTotal: '1210000' };
 const refused = async (f: () => Promise<Any>) => {
   try {
     await f();
@@ -84,6 +85,10 @@ test('two deliveries, one invoice: asked for, named, added up', async (t) => {
   t.equal(a.partOfInvoice, undefined, 'one bill: no part of anything');
   const no = await refused(() => billOf(c, r2, VAT));
   t.ok(/call again with partOfInvoice: true/.test(no.message), no.message);
+  t.ok(
+    /and partOfInvoiceTotal, .* enter no bill for them/.test(no.message),
+    'issue 425: with the total on the invoice, or not at all'
+  );
   const wrongDay = await refused(() =>
     billOf(c, r2, { ...PART, invoiceDate: '2026-08-06' })
   );

@@ -10,6 +10,7 @@
 import { ANSWERED, ENDED, SALE } from '../gallery/recurringOpenSample';
 import path from 'path';
 import test from 'tape';
+import { pinClock } from 'tests/pinClock';
 import { ApiError } from '../src/lib/api';
 import * as build from '../src/lib/build';
 import * as focusHeading from '../src/lib/focusHeading';
@@ -63,6 +64,9 @@ const dayBefore = (iso: string) =>
     .slice(0, 10);
 
 const TODAY = today();
+// The page asks for today again: at midnight into a new month it had another
+// month to close than the locks below. The run's day, but its midday.
+pinClock(`${TODAY}T12:00:00Z`);
 const plusDays = (iso: string, n: number) =>
   new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000)
     .toISOString()

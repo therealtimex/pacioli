@@ -33,6 +33,12 @@ const ON_RETURN: Record<keyof HouseholdWords, [string, string]> = {
     'Zapytaj księgowego o datę faktury i o to, w której deklaracji ma być jej VAT, a potem zleć agentowi wystawienie faktury z wydania.',
   ],
 };
+/** At the year's end what to check comes last, after this. */
+const ON_LIST: Record<keyof HouseholdWords, string> = {
+  en: 'Then follow the advice below before your agent invoices it from the shipment.',
+  vi: 'Nếu khách hàng còn phải trả tiền cho số hàng này, hãy làm theo hướng dẫn ở dưới trước khi bảo trợ lý lập hóa đơn từ phiếu xuất kho.',
+  pl: 'Zanim zlecisz agentowi wystawienie faktury z wydania, postępuj zgodnie z zaleceniami poniżej.',
+};
 const FILED: HouseholdWords = {
   en: 'Is this return filed already? Then don’t change it yourself: ask your accountant whether it has to be corrected.',
   vi: 'Nếu tờ khai này đã nộp, đừng tự sửa: hãy hỏi kế toán có phải khai bổ sung hay không.',
@@ -74,7 +80,11 @@ export function withGifts(fyo: Fyo, words: HouseholdWords): HouseholdWords {
   };
 }
 
-export const partlyWords = (fyo: Fyo) => [withGifts(fyo, PARTLY)];
+export function partlyWords(fyo: Fyo): HouseholdWords[] {
+  const its = (l: keyof HouseholdWords) =>
+    PARTLY[l].replace(ON_RETURN[l][0], ON_LIST[l]);
+  return [withGifts(fyo, { en: its('en'), vi: its('vi'), pl: its('pl') })];
+}
 export function partlyOnReturn(fyo: Fyo): HouseholdWords[] {
   const its = (l: keyof HouseholdWords) => PARTLY[l].replace(...ON_RETURN[l]);
   const words = withGifts(fyo, { en: its('en'), vi: its('vi'), pl: its('pl') });

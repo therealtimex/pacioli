@@ -7,27 +7,107 @@
  * not in contentHash, the snapshot or the signature.
  *
  * Issue 465: one of them can be a bill without a goods receipt, the `rest`
- * (restOf): a service, or units that never came. The agent gives the paper's
- * total then; more than that is refused, and nothing keeps it.
+ * (restOf): a service, or units that never came. Issue 425: the agent gives the
+ * paper's total for each further bill, and for a draft that becomes more beside
+ * another; more than that is refused, and nothing keeps it.
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { ModelNameEnum } from 'models/types';
+import { getCurrencyMinorUnit } from 'utils/currency';
 import type { QueryFilter } from 'utils/db/types';
-import { ZERO, formatUnits, parseUnits } from './decimal';
+import { SCALE, ZERO, abs, formatUnits, parseUnits } from './decimal';
 import type { Units } from './decimal';
 import { fieldError } from './errors';
 import { areParts, restOf } from './imports/vatInvoices';
+import { roundingRoom } from './roundingRoom';
+import type { RoundedBill } from './roundingRoom';
 import { vatInvoicesInBooks } from './vatInvoicesInBooks';
 import type { KeyedInvoice } from './vatInvoicesInBooks';
 import type { PartOfInvoiceView } from './viewTypes';
 
 const PI = ModelNameEnum.PurchaseInvoice;
-/** Each part rounds its VAT: so much more than the paper is no more. */
+/**
+ * So much more than the paper is no more, however few the bills: a supplier may
+ * round in another way. More bills round more: roundingRoom.ts.
+ */
 const ROUNDING: Record<string, string> = { VND: '5' };
 const totalOf = (p: KeyedInvoice) => parseUnits(p.grandTotal ?? '') ?? ZERO;
 const sumOf = (parts: KeyedInvoice[]) =>
   parts.reduce((a, p) => a + totalOf(p), ZERO);
+
+/** What each bill rounds: its lines, their tax and its discounts. */
+async function roundedOf(
+  fyo: Fyo,
+  parts: KeyedInvoice[]
+): Promise<RoundedBill[]> {
+  const parent = ['in', parts.map((p) => p.name)] as [string, string[]];
+  const lines = (await fyo.db.getAllRaw('PurchaseInvoiceItem', {
+    fields: [
+      ...['parent', 'item', 'quantity', 'rate', 'tax'],
+      ...['itemDiscountAmount', 'itemDiscountPercent'],
+    ],
+    filters: { parent },
+  })) as Record<string, string | number | null>[];
+  const bills = (await fyo.db.getAllRaw(PI, {
+    fields: ['name', 'discountAmount', 'discountPercent'],
+    filters: { name: parent },
+  })) as Record<string, string | number | null>[];
+  const taxes = [...new Set(lines.flatMap((l) => (l.tax ? [l.tax] : [])))];
+  const details = taxes.length
+    ? ((await fyo.db.getAllRaw('TaxDetail', {
+        fields: ['parent', 'rate'],
+        filters: { parent: ['in', taxes as string[]] },
+      })) as { parent: string; rate: number }[])
+    : [];
+  const units = (x: unknown) => parseUnits(x) ?? ZERO;
+  return bills.map((b) => ({
+    isDiscounted:
+      units(b.discountAmount) !== ZERO || units(b.discountPercent) !== ZERO,
+    lines: lines
+      .filter((l) => l.parent === b.name)
+      .map((l) => ({
+        item: String(l.item),
+        quantity: units(l.quantity),
+        rate: units(l.rate),
+        taxRates: details
+          .filter((d) => d.parent === l.tax && Number(d.rate))
+          .map((d) => String(d.rate)),
+        isDiscounted:
+          units(l.itemDiscountAmount) !== ZERO ||
+          units(l.itemDiscountPercent) !== ZERO,
+      })),
+  }));
+}
+
+/**
+ * Why a right bill can be refused: the sum has no debit notes in it, as goods
+ * that went back stay on the invoice. One for goods that never were on it looks
+ * the same, so a person decides. Bills entered again can go wrong (issue 483).
+ */
+async function notesNotCounted(
+  fyo: Fyo,
+  parts: KeyedInvoice[]
+): Promise<string> {
+  const notes = (await fyo.db.getAllRaw(PI, {
+    fields: ['name', 'returnAgainst', 'grandTotal'],
+    filters: {
+      returnAgainst: ['in', parts.map((p) => p.name)],
+      ...{ submitted: true, cancelled: false },
+    },
+    ...{ orderBy: 'name', order: 'asc' },
+  })) as { name: string; returnAgainst: string; grandTotal: string }[];
+  if (!notes.length) return '';
+  const each = notes
+    .map(
+      (n) =>
+        `${n.name} on ${n.returnAgainst}, ${formatUnits(
+          abs(parseUnits(n.grandTotal) ?? ZERO)
+        )}`
+    )
+    .join('; ');
+  return ` Pacioli adds the bills without subtracting debit notes (${each}). Goods returned after invoicing still count towards the original invoice total. Did a debit note correct an earlier bill that included goods the supplier never invoiced on this invoice? This new bill may be right even though Pacioli refuses it. Show the Human both totals and the note. Ask how the accountant wants the difference handled. Don't cancel a bill or debit note, or lower this bill's units, to make it fit.`;
+}
 
 /** The live bills with the bill's VAT invoice, itself among them. */
 async function withItsNumber(doc: Doc): Promise<KeyedInvoice[]> {
@@ -185,12 +265,7 @@ export async function againstPaper(
   if (parts.length < 2) return {};
   if (!paper) {
     const now = parts.find((p) => p.name === doc.name);
-    if (
-      was !== undefined &&
-      now &&
-      restOf(parts) &&
-      totalOf(now) > (parseUnits(was) ?? ZERO)
-    )
+    if (was !== undefined && now && totalOf(now) > (parseUnits(was) ?? ZERO))
       throw fieldError(
         field,
         `is required, as ${String(
@@ -199,7 +274,7 @@ export async function againstPaper(
           doc.invoiceSeries
         )} ${String(
           doc.invoiceNumber
-        )}: the total to pay printed on it, VAT included. ${kept}`
+        )}: the total to pay printed on it, VAT included. Read it there or ask the Human for it, never add it up from the bills. ${kept}`
       );
     return {};
   }
@@ -214,7 +289,16 @@ export async function againstPaper(
     );
   const whole = parseUnits(paper) ?? ZERO;
   const together: Units = sumOf(parts);
-  const spare = parseUnits(ROUNDING[currency] ?? '0.05') ?? ZERO;
+  const decimals = getCurrencyMinorUnit(currency)?.decimals ?? 2;
+  const least = parseUnits(ROUNDING[currency] ?? '0.05') ?? ZERO;
+  const rounds = roundingRoom(
+    await roundedOf(doc.fyo, parts),
+    decimals,
+    together > whole ? 'more' : 'less'
+  );
+  const spare = rounds > least ? rounds : least;
+  // Shown rounded down: never as much as what is refused.
+  const unit = 10n ** BigInt(SCALE - decimals);
   const names = parts.map((p) => p.name).join(', ');
   if (together > whole + spare)
     throw fieldError(
@@ -223,7 +307,14 @@ export async function againstPaper(
         together
       )} ${currency} with VAT, more than the ${formatUnits(
         whole
-      )} on the invoice. Give this bill only what the others don't have. ${kept}`,
+      )} on the invoice. That is ${formatUnits(
+        together - whole
+      )} more, and rounding on these bills can make only ${formatUnits(
+        spare - (spare % unit)
+      )} of it. Compare the goods, the prices and the discount with the supplier's invoice, and never change its total to get past this. Goods that aren't on it get no bill with its number.${await notesNotCounted(
+        doc.fyo,
+        parts
+      )} Does this bill have more units than the invoice has left, or is the invoice's discount not on it yet? Then give update_draft_invoice the right units and the discount together with the series, the number, partOfInvoice and partOfInvoiceTotal, in one call. A bill that isn't saved yet: draft it first without the series and the number. Are the goods, units, prices, VAT rates and discount all as on the invoice, and the totals still differ? Then change nothing to make it fit: tell the Human both totals and ask how the accountant wants this bill entered. ${kept}`,
       'BUSINESS_RULE_VIOLATION'
     );
   if (whole <= together + spare) return {};

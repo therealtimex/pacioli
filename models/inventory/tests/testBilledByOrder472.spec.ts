@@ -100,12 +100,14 @@ test('issue 472: silent where no goods are to go back', async (t) => {
   const bill = await gone.invoiceOrder(o);
   await gone.lone(r, 4, 5);
   t.deepEqual(await gone.named(), []);
-  t.deepEqual(
-    (await waitingNotes(gone.c.fyo, END)).backs,
-    [],
-    'goods back without a note: as before'
-  );
+  const backs = async () =>
+    (await waitingNotes(gone.c.fyo, END)).backs.map((b) => [
+      b.receipt,
+      ...b.goods.map((g) => g.units),
+    ]);
+  t.deepEqual(await backs(), [[r, 4]], 'issue 486: goods back without a note');
   await gone.note(bill, 4);
+  t.deepEqual(await backs(), [], 'and not once it is in');
   t.deepEqual(await gone.named(), [], 'they went back before the note');
   t.end();
 });

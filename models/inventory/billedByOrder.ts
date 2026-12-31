@@ -1,7 +1,8 @@
 /**
  * Issue 472: a bill and a goods receipt that were both drafted from one order
  * name the order's lines and not each other. A debit note of such a bill waits
- * for its goods as any other does, so Month end reads the two as linked.
+ * for its goods as any other does, and goods that went back wait for theirs, so
+ * Month end reads the two as linked.
  *
  * Only where the order's lines leave no doubt: no other bill has them, the
  * receipts have nothing else, and more came than is billed after the notes.
@@ -23,6 +24,11 @@ export interface OrderPapers<T extends Named> {
   backs: T[];
   /** By bill and item: units here that no bill is for, on that day. */
   over: (bill: string, item: string) => number;
+  /**
+   * Whether the bill has as many of the item as came, on that day: in all, or
+   * on the receipts that some went back of, as new ones can have come for those.
+   */
+  isForAll: (bill: string, item: string) => boolean;
 }
 
 interface Line {
@@ -57,6 +63,7 @@ export async function papersByOrder<T extends Named>(
     await live(PurchaseInvoice, { returnAgainst: ['!=', ''] })
   ).filter((n) => n.returnAgainst);
   const noted = notes.filter(isDue).map((n) => str(n.returnAgainst));
+  noted.push(...(await billsOfReturned()));
   if (!noted.length) return null;
   const named = await live(PurchaseInvoice, { name: of(noted) });
   const linked = new Set(
@@ -64,7 +71,9 @@ export async function papersByOrder<T extends Named>(
       str(r.backReference)
     )
   );
-  const alone = named.filter((b) => !b.backReference && !linked.has(b.name));
+  const alone = named.filter(
+    (b) => !b.returnAgainst && !b.backReference && !linked.has(b.name)
+  );
   if (!alone.length) return null;
 
   const billed = await linesOf(PurchaseInvoice, {
@@ -72,6 +81,20 @@ export async function papersByOrder<T extends Named>(
   });
   const orderItems = billed.map((l) => l.orderItem).filter(Boolean);
   if (!orderItems.length) return null;
+  /** The bills with an order's lines of which goods went back. */
+  async function billsOfReturned(): Promise<string[]> {
+    const from = (await live(PurchaseReceipt, { returnAgainst: ['!=', ''] }))
+      .filter((r) => r.returnAgainst && isDue(r))
+      .map((r) => str(r.returnAgainst));
+    if (!from.length) return [];
+    const lines = (await linesOf(PurchaseReceipt, { parent: of(from) }))
+      .map((l) => l.orderItem)
+      .filter(Boolean);
+    if (!lines.length) return [];
+    return (await linesOf(PurchaseInvoice, { orderItem: of(lines) })).map(
+      (l) => l.parent
+    );
+  }
   /** All papers with those order lines, and every line of theirs. */
   const having = async (schemaName: string) => {
     const parents = (
@@ -92,6 +115,19 @@ export async function papersByOrder<T extends Named>(
     await having(PurchaseReceipt),
   ];
 
+  // A receipt with a bill of its own has that one for its goods.
+  const billedAlone = new Set(
+    came.docs.length
+      ? (
+          await live(PurchaseInvoice, {
+            backReference: of(came.docs.map((r) => r.name)),
+          })
+        )
+          .filter((b) => !b.returnAgainst)
+          .map((b) => str(b.backReference))
+      : []
+  );
+
   const receipts: T[] = [];
   const bills: T[] = [];
   for (const bill of alone) {
@@ -106,6 +142,7 @@ export async function papersByOrder<T extends Named>(
     const isOnly = from.every(
       (r) =>
         !r.backReference &&
+        !billedAlone.has(r.name) &&
         came.lines.every((l) => l.parent !== r.name || lines.has(l.orderItem))
     );
     if (isShared || !from.length || !isOnly) continue;
@@ -129,14 +166,26 @@ export async function papersByOrder<T extends Named>(
   const lessCame = gone.length
     ? await linesOf(PurchaseReceipt, { parent: of(gone) })
     : [];
+  const sumOf = (item: string) => (lines: Line[], docs: { name: string }[]) => {
+    const at = new Set(docs.map((d) => d.name));
+    return lines.reduce(
+      (n, l) => n + (l.item === item && at.has(l.parent) ? l.units : 0),
+      0
+    );
+  };
+  const isForAll = (bill: string, item: string) => {
+    const sum = sumOf(item);
+    const from = receipts.filter((r) => r.backReference === bill && isDue(r));
+    const isBack = new Set(
+      backs.filter(isDue).map((b) => str(b.returnAgainst))
+    );
+    const units = q(sum(billed, [{ name: bill }]));
+    return [from, from.filter((r) => isBack.has(r.name))].some(
+      (its) => q(sum(came.lines, its)) === units
+    );
+  };
   const over = (bill: string, item: string) => {
-    const sum = (lines: Line[], docs: { name: string }[]) => {
-      const at = new Set(docs.map((d) => d.name));
-      return lines.reduce(
-        (n, l) => n + (l.item === item && at.has(l.parent) ? l.units : 0),
-        0
-      );
-    };
+    const sum = sumOf(item);
     const from = receipts.filter((r) => r.backReference === bill);
     const isFrom = new Set(from.map((r) => r.name));
     return q(
@@ -152,5 +201,5 @@ export async function papersByOrder<T extends Named>(
         )
     );
   };
-  return { receipts, bills, notes: mine, backs, over };
+  return { receipts, bills, notes: mine, backs, over, isForAll };
 }

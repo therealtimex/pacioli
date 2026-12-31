@@ -300,6 +300,7 @@ test('what went back before, is billed already, or both and more', async (t) => 
     ...OFF,
     ...number,
     partOfInvoice: true,
+    partOfInvoiceTotal: '990000',
   });
   await c.post(PI, two);
   const end = await c.books();
@@ -440,6 +441,7 @@ for (const m of METHODS)
       ...OFF,
       ...number,
       partOfInvoice: true,
+      partOfInvoiceTotal: '376200',
     });
     await c.post(PI, two);
     const all = 260000 + 120000;

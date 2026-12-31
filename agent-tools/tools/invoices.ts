@@ -415,13 +415,13 @@ export const vatInvoiceInput = {
 export const partOfInvoiceInput = {
   partOfInvoice: s.optional(
     s.boolean(
-      "Issue 340: true when this bill is another part of a supplier's VAT invoice that the books already have a bill for: the invoice shows several deliveries, each with a goods receipt, and this bill is made from one of them; or (issue 465) this bill is the rest of the invoice, what has no goods receipt: a service, or units that never came. One such rest an invoice, with partOfInvoiceTotal. Only when you see that on the invoice or the Human says so, never to get past a CONFLICT. Needed once, when the bill first gets the invoice's number. The answer's `partOfInvoice` names all the parts and what they come to together: repeat it to the Human, who compares it with the paper."
+      "Issue 340: true when this bill is another part of a supplier's VAT invoice that the books already have a bill for: the invoice shows several deliveries, each with a goods receipt, and this bill is made from one of them; or (issue 465) this bill is the rest of the invoice, what has no goods receipt: a service, or units that never came. One such rest an invoice, with partOfInvoiceTotal. Give partOfInvoiceTotal with it every time. Only when you see that on the invoice or the Human has read it there, never to get past a CONFLICT. Needed once, when the bill first gets the invoice's number. The answer's `partOfInvoice` names all the parts and what they come to together: repeat it to the Human, who compares it with the paper."
     )
   ),
   partOfInvoiceTotal: s.optional(
     s.money({
       description:
-        "Issue 465: with partOfInvoice, the total to pay printed on that VAT invoice, VAT included, for all its parts: read it on the invoice, never add it up from the bills. Required when one of the parts has no goods receipt. Refused when the bills with this number come to more; `invoiceStillMisses` says when they come to less. Not stored: give it again when you change such a draft's lines.",
+        "Issue 465: with partOfInvoice, the total to pay printed on that VAT invoice, VAT included, for all its parts: read it on the invoice, never add it up from the bills. Required for every further bill of the invoice, so that a second one for goods that aren't on it is noticed. Refused when the bills with this number come to more; `invoiceStillMisses` says when they come to less. Not stored: give it again when you change such a draft's lines.",
     })
   ),
 };
@@ -693,7 +693,7 @@ function onceWayOut(
               ? `If ${loose.name} is for the goods of ${receipt} too, they may be in the books twice: don't draft a second bill, and tell the Human, whose accountant decides how to put it right.`
               : `If ${loose.name} is for the goods of ${receipt} too, discard_draft it, then call this again: a bill made from the receipt settles the goods received.`
           } If it has only what no goods receipt has, a service or units that never came, call again with partOfInvoice: true and partOfInvoiceTotal, the invoice's own total with VAT.`
-        : `If that one invoice shows both deliveries, or the Human says so, call again with partOfInvoice: true.`
+        : `If the supplier's invoice itself covers the goods of ${receipt} as well, call again with partOfInvoice: true and partOfInvoiceTotal, the total to pay printed on the invoice, VAT included: read it there or ask the Human for it, never add it up from the bills. If it doesn't cover them, enter no bill for them with this number, and ask the Human whether the supplier sent another invoice for them. If they came in place of goods that went back, without a new charge, the accountant decides how to record them.`
     }`;
   const other = loose ?? found[0];
   const on = both.length ? ` It has ${both.join(', ')} too.` : '';
@@ -701,7 +701,7 @@ function onceWayOut(
   const order = both.length
     ? ` If it is only the rest of this invoice, units that never came: have ${
         Number(other.submitted) ? 'it cancelled' : 'it discarded'
-      } first, then draft the bill for ${receipt} with this number, then the rest again with partOfInvoice: true.${
+      } first, then draft the bill for ${receipt} with this number, then the rest again with partOfInvoice: true and partOfInvoiceTotal.${
         Number(other.submitted)
           ? " If it can't be cancelled, as it is paid or on a filed return, the accountant decides."
           : ''
@@ -717,7 +717,7 @@ function onceWayOut(
  * (as the imports, #240); `except`, a draft moving to the party. Issue 340:
  * except as another part of it, `part`: a bill from a receipt of its own,
  * beside bills that all are; or (issue 465) with one of them that has no
- * receipt, the rest, where the invoice's `total` is given. Returns the date
+ * receipt, the rest. Issue 425: always with the invoice's `total`. Returns the date
  * printed on the invoice as its other parts have it: one invoice has one date.
  */
 export async function assertVatInvoiceOnce(
@@ -778,10 +778,18 @@ export async function assertVatInvoiceOnce(
         invoiceNumber,
       }
     );
-  if (rest && !total)
+  // Issue 425: without it, a bill for goods that aren't on the invoice (new
+  // ones for those that went back) got its number, and it was owed twice.
+  if (!total)
     throw fieldError(
       'partOfInvoiceTotal',
-      `is required, as one part of the invoice has no goods receipt: the total to pay printed on ${invoiceSeries} ${invoiceNumber}, VAT included. Nothing was saved`
+      `is required for a further bill of an invoice${
+        rest ? ', here with one part that has no goods receipt' : ''
+      }: the total to pay printed at the foot of ${invoiceSeries} ${invoiceNumber}, VAT included, in the invoice's currency. Read it there or ask the Human for it, never add it up from the bills. In the books with this number: ${found
+        .map((f) => `${f.name} (${f.grandTotal ?? '0'} ${f.currency ?? ''})`)
+        .join(
+          ', '
+        )}. Compare the goods and the total with the supplier's invoice: what isn't on it gets no bill with its number. Nothing was saved`
     );
   const dated = found.find((f) => f.invoiceDate);
   const printed = dated ? dateToISO(dated.invoiceDate) ?? undefined : undefined;

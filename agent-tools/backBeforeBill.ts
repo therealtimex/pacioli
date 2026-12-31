@@ -54,18 +54,52 @@ const CANT_TELL: HouseholdWords = {
   pl: '{item}: {units} szt. wróciło do dostawcy przed tą fakturą. Pacioli nie może ustalić, czy faktura je obejmuje.',
 };
 const ASK: HouseholdWords = {
-  en: `The supplier's invoice has them, and a credit note will follow? Approve the bill, and have the credit note entered when it comes.
-It doesn't have them, or the supplier sends new ones for them? Don't approve it. Have your agent enter two bills instead, one for each goods receipt, both with the supplier's invoice number: one now, for the goods you kept, and one when the rest has come in. Until then, Pacioli has only a part of the invoice: it shows less than you owe the supplier and, if you deduct VAT, less VAT to deduct. Don't add that VAT to a return yourself: it comes with the second bill.`,
-  vi: `Hóa đơn của nhà cung cấp có số hàng đó, và sẽ có hóa đơn điều chỉnh giảm? Hãy duyệt hóa đơn này, và cho nhập hóa đơn điều chỉnh giảm khi nhận được.
-Hóa đơn không có số hàng đó, hoặc nhà cung cấp gửi hàng mới thay thế? Đừng duyệt. Thay vào đó, hãy yêu cầu trợ lý AI nhập hai hóa đơn, mỗi phiếu nhập kho một hóa đơn, cả hai đều ghi số hóa đơn của nhà cung cấp: một hóa đơn ngay bây giờ, cho số hàng bạn giữ lại, và một hóa đơn khi số hàng còn lại đã về. Cho đến lúc đó, Pacioli chỉ có một phần của hóa đơn: số tiền bạn nợ nhà cung cấp thấp hơn thực tế và, nếu bạn khấu trừ thuế GTGT, số thuế được khấu trừ cũng thấp hơn. Đừng tự cộng số thuế đó vào tờ khai: hóa đơn thứ hai sẽ đưa vào.`,
-  pl: `Faktura dostawcy je obejmuje i przyjdzie korekta? Zatwierdź tę fakturę i poproś o wprowadzenie korekty, gdy przyjdzie.
-Nie obejmuje ich albo dostawca przysyła za nie nowy towar? Nie zatwierdzaj jej. Poproś zamiast tego agenta o wprowadzenie dwóch faktur, po jednej do każdego przyjęcia, obu z numerem faktury dostawcy: jednej teraz, na towar, który został, i drugiej, gdy przyjdzie reszta. Do tego czasu Pacioli ma tylko część faktury: pokazuje mniej, niż jesteś winien dostawcy, a jeśli odliczasz VAT, także mniej VAT do odliczenia. Nie dodawaj tego VAT do deklaracji samodzielnie: przyjdzie z drugą fakturą.`,
+  en: `Compare the draft with the supplier's invoice before approving it.
+Does the invoice cover only the goods you kept? Have your agent change the draft to match the invoice. One bill is enough: don't enter a second one with this invoice's number, or a debit note for the returned units.
+Does the invoice include the returned units, with a credit to follow? Approve only if the bill matches the invoice. When the supplier gives you credit, record only the missing part once as a debit note against that bill.
+Does this invoice cover both the goods kept and a delivery still to come? Don't approve the full draft now. Have your agent enter only the part for the goods kept from this receipt. Enter the remaining part from the next receipt when the goods arrive. Use the same invoice series and number for both parts and give your agent the total printed on the invoice. Check that both parts together match the invoice. Until then, Pacioli shows only part of the amount payable and any deductible VAT. If you need to pay or file sooner, ask your accountant first. Don't add VAT a second time. A replacement without a new charge or credit is no reason on its own to enter another bill.`,
+  vi: `Hãy đối chiếu bản nháp với hóa đơn của nhà cung cấp trước khi duyệt.
+Hóa đơn chỉ có số hàng bạn giữ lại? Hãy yêu cầu trợ lý AI sửa bản nháp cho khớp với hóa đơn. Một hóa đơn là đủ: đừng nhập hóa đơn thứ hai với cùng số hóa đơn này, hay chứng từ trả lại hàng mua cho số hàng đã trả lại.
+Hóa đơn có cả số hàng đã trả lại, và nhà cung cấp sẽ điều chỉnh giảm? Chỉ duyệt nếu bản nháp khớp với hóa đơn. Khi nhà cung cấp đã điều chỉnh giảm, chỉ nhập phần còn thiếu, một lần, bằng chứng từ trả lại hàng mua cho hóa đơn này.
+Hóa đơn này bao gồm cả số hàng bạn giữ lại và số hàng sẽ giao đợt sau? Đừng duyệt bản nháp cho toàn bộ hóa đơn lúc này. Hãy nhờ trợ lý AI nhập phần hóa đơn cho số hàng giữ lại từ phiếu nhập kho này. Khi hàng về, nhập phần còn lại từ phiếu nhập kho tiếp theo. Dùng cùng ký hiệu và số hóa đơn cho cả hai phần và cho trợ lý AI biết tổng số tiền ghi trên hóa đơn. Kiểm tra để hai phần cộng lại khớp với hóa đơn. Trong thời gian chờ hàng, Pacioli chỉ hiển thị một phần số tiền phải trả và thuế GTGT được khấu trừ (nếu có). Nếu cần thanh toán hoặc nộp tờ khai trước khi hàng về, hãy hỏi kế toán trước. Đừng tính thuế GTGT hai lần. Việc nhận hàng thay thế mà không phải trả thêm tiền và không có điều chỉnh giảm không phải là lý do để nhập thêm hóa đơn.`,
+  pl: `Przed zatwierdzeniem porównaj wersję roboczą z fakturą dostawcy.
+Faktura obejmuje tylko towar, który został? Poproś agenta o poprawienie wersji roboczej, aby zgadzała się z fakturą. Jedna faktura wystarczy: nie wprowadzaj drugiej z tym samym numerem ani korekty zakupu za zwrócone sztuki.
+Faktura obejmuje też zwrócone sztuki, a korekta dopiero przyjdzie? Zatwierdź tylko wtedy, gdy wersja robocza zgadza się z fakturą. Gdy dostawca wystawi korektę, wprowadź tylko brakującą część, jeden raz, jako korektę zakupu do tej faktury.
+Ta faktura obejmuje i towar, który został, i dostawę, która dopiero przyjdzie? Nie zatwierdzaj teraz wersji roboczej na całość. Poproś agenta o wprowadzenie z tego przyjęcia tylko części za towar, który został. Pozostałą część wprowadź z następnego przyjęcia, gdy towar przyjdzie. W obu częściach użyj tej samej serii i numeru faktury i podaj agentowi sumę wydrukowaną na fakturze. Sprawdź, czy obie części razem zgadzają się z fakturą. Do tego czasu Pacioli pokazuje tylko część kwoty do zapłaty i VAT do odliczenia. Jeśli musisz wcześniej zapłacić albo złożyć deklarację, najpierw zapytaj księgowego. Nie dodawaj VAT drugi raz. Wymiana towaru bez nowej opłaty i bez korekty nie jest sama w sobie powodem, by wprowadzać kolejną fakturę.`,
 };
 /** A posted bill of which it can't be told: on its page and at Month end. */
 const POSTED: HouseholdWords = {
-  en: "{units} of {item} went back to the supplier before {bill}. If the supplier's invoice has them, ask for the credit note. If it doesn't, or you got new ones for them, don't enter a debit note, and count the goods: {missing} can be missing in Pacioli. Have you entered a goods receipt for them already? Then nothing is left to do.",
-  vi: '{units} {item} đã được trả lại cho nhà cung cấp trước {bill}. Nếu hóa đơn của nhà cung cấp có số hàng đó, hãy yêu cầu hóa đơn điều chỉnh giảm. Nếu không có, hoặc bạn đã nhận hàng mới thay thế, đừng nhập chứng từ trả lại hàng mua, và hãy kiểm đếm hàng: Pacioli có thể thiếu {missing}. Bạn đã lập phiếu nhập kho cho số hàng đó rồi? Vậy thì không cần làm gì thêm.',
-  pl: '{item}: {units} szt. wróciło do dostawcy przed {bill}. Jeśli faktura dostawcy je obejmuje, poproś o korektę. Jeśli nie albo przyszedł za nie nowy towar, nie wprowadzaj faktury korygującej i policz towar: w Pacioli może brakować {missing} szt. Masz już przyjęcie na te sztuki? Wtedy nic więcej nie trzeba robić.',
+  en: "{units} of {item} went back to the supplier before {bill}. Compare the supplier's invoice with all bills recorded for it. If the invoice excludes the returned units but the bill includes them, or the combined bills exceed the invoice, ask your accountant before paying, filing or changing anything. Check which units were credited or replaced and whether any of the {missing} units actually arrived but haven't been recorded. If the supplier gave you credit, record only the missing part once as a debit note. Don't enter the same receipt or credit twice.",
+  vi: '{units} {item} đã được trả lại cho nhà cung cấp trước {bill}. Hãy đối chiếu hóa đơn của nhà cung cấp với tất cả các phần đã nhập cho hóa đơn đó. Nếu hóa đơn của nhà cung cấp không bao gồm số hàng đã trả lại nhưng hóa đơn trong Pacioli lại có, hoặc tổng số tiền đã nhập vượt quá số tiền trên hóa đơn, hãy hỏi kế toán trước khi thanh toán, nộp tờ khai hoặc thay đổi bất cứ điều gì. Hãy kiểm tra xem số hàng nào đã được điều chỉnh giảm hoặc thay thế và trong số {missing} đơn vị hàng có bao nhiêu đã về nhưng chưa được ghi nhận. Khi nhà cung cấp đã điều chỉnh giảm, chỉ nhập phần còn thiếu, một lần, bằng chứng từ trả lại hàng mua. Đừng ghi nhận cùng một lần nhập kho hoặc cùng một khoản điều chỉnh giảm hai lần.',
+  pl: '{item}: {units} szt. wróciło do dostawcy przed {bill}. Porównaj fakturę dostawcy ze wszystkimi częściami, które do niej wprowadzono. Jeśli faktura dostawcy nie obejmuje zwróconych sztuk, a faktura w Pacioli je obejmuje, albo suma części przekracza fakturę, zapytaj księgowego, zanim zapłacisz, złożysz deklarację lub cokolwiek zmienisz. Sprawdź, które sztuki skorygowano lub wymieniono i czy z tych {missing} szt. jakieś już przyszły, a nie są wprowadzone. Jeśli dostawca wystawił korektę, wprowadź tylko brakującą część, jeden raz, jako korektę zakupu. Nie wprowadzaj tego samego przyjęcia ani tej samej korekty dwa razy.',
+};
+/**
+ * Issue 486: the draft of a bill made from the order. Its quantity says nothing
+ * of the supplier's invoice, nor of a second delivery.
+ */
+const ASK_ORDER: HouseholdWords = {
+  en: `Compare the draft with the supplier's invoice before approving it.
+Does the invoice cover only the goods you kept? Have your agent change the draft to match the invoice. Don't enter a second bill or a debit note for the returned units.
+Does the invoice include the returned units, with a credit to follow? Approve only if the bill matches the invoice. When the supplier gives you credit, record only the missing part once as a debit note against that bill.
+Will the supplier replace the goods on the same invoice without a credit or new charge? Don't enter a debit note for those units. Before approval, ask your accountant how to record the invoice and the replacements. Record each delivery only once, when it arrives.`,
+  vi: `Hãy đối chiếu bản nháp với hóa đơn của nhà cung cấp trước khi duyệt.
+Hóa đơn chỉ có số hàng bạn giữ lại? Hãy yêu cầu trợ lý AI sửa bản nháp cho khớp với hóa đơn. Đừng nhập hóa đơn thứ hai hay chứng từ trả lại hàng mua cho số hàng đã trả lại.
+Hóa đơn có cả số hàng đã trả lại, và nhà cung cấp sẽ điều chỉnh giảm? Chỉ duyệt nếu bản nháp khớp với hóa đơn. Khi nhà cung cấp đã điều chỉnh giảm, chỉ nhập phần còn thiếu, một lần, bằng chứng từ trả lại hàng mua cho hóa đơn này.
+Nhà cung cấp sẽ gửi hàng thay thế theo cùng hóa đơn, không điều chỉnh giảm và không tính thêm tiền? Đừng nhập chứng từ trả lại hàng mua cho số hàng đó. Trước khi duyệt, hãy hỏi kế toán cách ghi nhận hóa đơn và hàng thay thế. Mỗi lần giao hàng chỉ nhập kho một lần, khi hàng về.`,
+  pl: `Przed zatwierdzeniem porównaj wersję roboczą z fakturą dostawcy.
+Faktura obejmuje tylko towar, który został? Poproś agenta o poprawienie wersji roboczej, aby zgadzała się z fakturą. Nie wprowadzaj drugiej faktury ani korekty zakupu za zwrócone sztuki.
+Faktura obejmuje też zwrócone sztuki, a korekta dopiero przyjdzie? Zatwierdź tylko wtedy, gdy wersja robocza zgadza się z fakturą. Gdy dostawca wystawi korektę, wprowadź tylko brakującą część, jeden raz, jako korektę zakupu do tej faktury.
+Dostawca wymieni towar w ramach tej samej faktury, bez korekty i bez nowej opłaty? Nie wprowadzaj korekty zakupu za te sztuki. Przed zatwierdzeniem zapytaj księgowego, jak ująć fakturę i nowy towar. Każdą dostawę wprowadź tylko raz, gdy przyjdzie.`,
+};
+const WENT_BEFORE: HouseholdWords = {
+  en: '{units} of {item} went back to the supplier before {bill}.',
+  vi: '{units} {item} đã được trả lại cho nhà cung cấp trước {bill}.',
+  pl: '{item}: {units} szt. wróciło do dostawcy przed {bill}.',
+};
+const CHECK_ORDER: HouseholdWords = {
+  en: "Check the supplier's invoice, credits and replacements against the bill, receipts and return. If the invoice excludes the returned units but the bill includes them, ask your accountant to check the bill before paying or changing anything. Don't enter a credit or a receipt just to clear the warning.",
+  vi: 'Hãy đối chiếu hóa đơn, các khoản điều chỉnh giảm và hàng thay thế của nhà cung cấp với hóa đơn trong Pacioli, các phiếu nhập kho và phiếu trả hàng. Nếu hóa đơn của nhà cung cấp không có số hàng đã trả lại nhưng hóa đơn trong Pacioli có, hãy nhờ kế toán kiểm tra trước khi trả tiền hoặc thay đổi bất cứ điều gì. Đừng nhập chứng từ trả lại hàng mua hay phiếu nhập kho chỉ để cảnh báo này biến mất.',
+  pl: 'Porównaj fakturę dostawcy, korekty i wymieniony towar z fakturą w Pacioli, przyjęciami i zwrotem. Jeśli faktura dostawcy nie obejmuje zwróconych sztuk, a faktura w Pacioli je obejmuje, poproś księgowego o jej sprawdzenie, zanim zapłacisz lub cokolwiek zmienisz. Nie wprowadzaj korekty ani przyjęcia tylko po to, by ostrzeżenie zniknęło.',
 };
 /** The goods receipt for the rest of such a bill. */
 const REST: HouseholdWords = {
@@ -169,6 +203,17 @@ export function billWords(bill: Invoice, its: OnBill[]) {
     if (!bill.submitted) words.push(ASK);
   }
   return { words, above };
+}
+
+/** The same on a bill made from the order: what to do once, for all of them. */
+export function orderBillWords(bill: Invoice, its: OnBill[]) {
+  const above = its.map((x) =>
+    fillReturnWords(
+      bill.submitted ? WENT_BEFORE : CANT_TELL,
+      varsOf(x, x.untold, bill.name ?? '')
+    )
+  );
+  return { words: [...above, bill.submitted ? CHECK_ORDER : ASK_ORDER], above };
 }
 
 /** On the draft of the goods receipt for the rest of a bill, by item. */

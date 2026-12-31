@@ -9,7 +9,9 @@
  * - a debit note, or a goods return, when the other one of the two is there for
  *   goods at another price (issue 379, otherGoodsBack.ts);
  * - a goods return entered after others of the goods were sold, and the cancel
- *   of one (issue 380, worthAlone.ts and enteredAgain.ts).
+ *   of one (issue 380, worthAlone.ts and enteredAgain.ts);
+ * - a bill made from an order whose goods went back before it (issue 486,
+ *   orderGoodsBack.ts).
  * `returned` on a receipt or shipment says what went back, by line. Read live,
  * for display only: not in contentHash, the snapshot or the signature.
  */
@@ -42,10 +44,12 @@ import {
   billWords,
   noteWords,
   onBillBefore,
+  orderBillWords,
   restWords,
 } from './backBeforeBill';
 import type { OnBill } from './backBeforeBill';
 import { goodsBackAsks } from './goodsBackAsks';
+import { orderBack } from './orderGoodsBack';
 import { otherGoodsBack } from './otherGoodsBack';
 import type { NamedBack } from './otherGoodsBack';
 import { UNSURE, worthAloneNote } from './worthAlone';
@@ -347,9 +351,10 @@ export async function goodsBackNote(doc: Doc): Promise<GoodsBackView | null> {
       above: joinWords(all.flatMap((x) => x.above ?? [])),
     };
   }
-  if (!schemaName || !doc.backReference) return null;
+  if (!schemaName) return null;
   const { fyo } = doc;
   const invoice = doc as Invoice;
+  if (!doc.backReference) return orderNote(invoice);
   const head = await headOf(fyo, schemaName, String(doc.backReference));
   if (!head || head.invoice) return null;
   const now = await goodsBackOf(fyo, schemaName, head);
@@ -368,25 +373,7 @@ export async function goodsBackNote(doc: Doc): Promise<GoodsBackView | null> {
   const what = unitWords(
     byItem(goods.map((g) => ({ item: g.item, units: g.back })))
   );
-  const words = [
-    fillReturnWords(WENT[schemaName], {
-      source: head.name,
-      units: what,
-      returns: list(
-        returns.map((r) =>
-          fillReturnWords(
-            {
-              en: `${r.name}, {day}`,
-              vi: `${r.name}, {day}`,
-              pl: `${r.name}, {day}`,
-            },
-            { day: day(r.date) }
-          )
-        ),
-        '; '
-      ),
-    }),
-  ];
+  const words = [wentBack(schemaName, head.name, what, returns)];
   let notOwed: string | null = null;
   let above: HouseholdWords | null = null;
   const said = billWords(invoice, before);
@@ -440,6 +427,66 @@ export async function goodsBackNote(doc: Doc): Promise<GoodsBackView | null> {
     ...(notOwed ? { notOwed } : {}),
     words: said.words.length ? linesOfWords(words) : joinWords(words),
     ...(above ? { above } : {}),
+  };
+}
+
+const wentBack = (
+  schemaName: TransferType,
+  source: string,
+  units: string,
+  returns: { name: string; date: string }[]
+) =>
+  fillReturnWords(WENT[schemaName], {
+    source,
+    units,
+    returns: list(
+      returns.map((r) =>
+        fillReturnWords(
+          {
+            en: `${r.name}, {day}`,
+            vi: `${r.name}, {day}`,
+            pl: `${r.name}, {day}`,
+          },
+          { day: day(r.date) }
+        )
+      ),
+      '; '
+    ),
+  });
+
+/** Issue 486: on a supplier's bill made from the order. */
+async function orderNote(bill: Invoice): Promise<GoodsBackView | null> {
+  const its = await orderBack(bill);
+  if (!its) return null;
+  const { asked, receipts, returns } = its;
+  const { words, above } = orderBillWords(bill, asked);
+  const goods = asked.map((x) => ({
+    ...{ key: x.key, item: x.item, batch: x.batch, back: x.back },
+    included: x.untold,
+    parts: [{ included: x.untold, rates: [] }],
+  }));
+  // Its amount is known only where all of the item is in one batch.
+  const isOne = goods.every((g) =>
+    (bill.items ?? []).every((l) => l.item !== g.item || goodsKey(l) === g.key)
+  );
+  const what = unitWords(
+    byItem(goods.map((g) => ({ item: g.item, units: g.back })))
+  );
+  words.push(wentBack('PurchaseReceipt', receipts.join(', '), what, returns));
+  if (bill.submitted && isOne)
+    words.push(...(await ifOnBill(bill, goods, asked)));
+  return {
+    kind: 'bill',
+    source: { schemaName: 'PurchaseReceipt', name: receipts[0] },
+    goods: goods.map((g) => ({
+      item: g.item,
+      ...(g.batch ? { batch: g.batch } : {}),
+      back: g.back,
+      included: 0,
+    })),
+    returns,
+    words: linesOfWords(words),
+    above: linesOfWords(above),
   };
 }
 

@@ -72,7 +72,7 @@ const MAYBE_SAME = {
   notInvoiced: maybeSame(
     some(1, 'SHPM', null, { en: '', vi: '', pl: '' }),
     ['SINV-2008'],
-    `Shipped by 31 Dec 2026, and Pacioli finds no invoice for some or all of it: 1. The cost is in this year.\nFor 1 of these, there is an invoice without a shipment that ${SAME}\nFirst look whether these goods are invoiced already, on an invoice that isn’t linked to the shipment. If it has all of them and is dated in this year, there is nothing to do, though they stay on this list: don’t make a second invoice. If it was a sale and there is no invoice, make it by 31 Dec 2026, from the shipment: then the revenue and the cost are in the same year.`
+    `Shipped by 31 Dec 2026, and Pacioli finds no invoice for some or all of it: 1. The cost is in this year.\nFor 1 of these, there is an invoice without a shipment that ${SAME}\nFirst look whether these goods are invoiced already, on an invoice that isn’t linked to the shipment. If it has all of them and is dated in this year, there is nothing to do, though they stay on this list: don’t make a second invoice. If any part of a sale still needs an invoice, check when it’s due. If you’ve already filed the VAT return for that period or changed VAT methods, ask your accountant before invoicing. When due, invoice only the missing part from the shipment. If overdue, do it promptly with the actual issue date.`
   ),
   notShipped: maybeSame(
     notShipped(1),
@@ -81,7 +81,7 @@ const MAYBE_SAME = {
   ),
 };
 const partly = some(1, 'SHPM', null, {
-  en: 'Shipped by 31 Dec 2026, and Pacioli finds no invoice for some or all of it: 1. The cost is in this year.\nSome shipments are invoiced only in part; the list says how much isn’t. Does the customer still have to pay for it? Then have your agent invoice it from the shipment. Did you give it away, or agree on one price for all? Then don’t invoice it as a sale, and ask your accountant what the invoice needs. In Vietnam, goods given away and samples need an invoice too.',
+  en: 'Shipped by 31 Dec 2026, and Pacioli finds no invoice for some or all of it: 1. The cost is in this year.\nSome shipments are invoiced only in part; the list says how much isn’t. Does the customer still have to pay for it? Then follow the advice below before your agent invoices it from the shipment. Did you give it away, or agree on one price for all? Then don’t invoice it as a sale, and ask your accountant what the invoice needs. In Vietnam, goods given away and samples need an invoice too.\nFirst look whether these goods are invoiced already, on an invoice that isn’t linked to the shipment. If it has all of them and is dated in this year, there is nothing to do, though they stay on this list: don’t make a second invoice. If any part of a sale still needs an invoice, check when it’s due. If you’ve already filed the VAT return for that period or changed VAT methods, ask your accountant before invoicing. When due, invoice only the missing part from the shipment. If overdue, do it promptly with the actual issue date.',
   vi: '',
   pl: '',
 });

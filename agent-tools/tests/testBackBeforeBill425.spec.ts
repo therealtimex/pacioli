@@ -643,7 +643,15 @@ test('issue 425: what they say when the prices do not', async (t) => {
   const bill = await c.draft(receipt, [[15, 80000]]);
   const note = await goodsBackNote(bill);
   t.ok(note!.above!.en.includes("can't tell whether they are on it"), 'asks');
-  t.ok(note!.words!.en.includes('enter two bills'), 'and gives the way on');
+  for (const [of, wanted] of [
+    [
+      'only what was kept',
+      "don't enter a second one with this invoice's number",
+    ],
+    ['all, with a credit', 'record only the missing part once as a debit note'],
+    ['a delivery still to come', 'enter only the part for the goods kept'],
+  ])
+    t.ok(note!.words!.en.includes(wanted), `the invoice has ${of}`);
   await bill.submit();
   const { its } = await c.rest(bill);
   t.ok((await said(its)).includes('2 can be missing'), 'the rest: 2 fewer');
@@ -677,7 +685,10 @@ test('issue 425: the bill has only what stayed, or all that came', async (t) => 
       'what the supplier owes'
     );
     t.equal(left.amounts[0]?.[2], kinds.length ? bill.name : undefined);
-    t.equal((await said(bill)).includes('count the goods'), !!amounts.length);
+    t.equal(
+      (await said(bill)).includes('with all bills recorded for it'),
+      !!amounts.length
+    );
     await closeAll();
   }
   t.end();
@@ -816,7 +827,10 @@ test('issue 425: a bill for goods that are gone still needs its note', async (t)
     'fewer than stayed: nothing to ask, so Month end names the missing note'
   );
   t.equal(await c.open(), -220000, 'which is open on 3389');
-  t.notOk((await said(bill)).includes('count the goods'), 'nor asks its page');
+  t.notOk(
+    (await said(bill)).includes('with all bills recorded for it'),
+    'nor asks its page'
+  );
   await closeAll();
   t.end();
 });
@@ -851,16 +865,37 @@ test('issue 425: a bill for each goods receipt, as the question says', async (t)
     date: '2026-08-02',
   });
   await c.post(P, back.name);
+  // The invoice is for 15: the draft for all of it asks, the part doesn't.
+  const draft = await c.write('draft_invoice_from_receipt', {
+    ...{ receipt: first, ...number, invoiceDate: '2026-08-05' },
+    lineTaxes: [{ line: 1, tax: 'VAT-10-IN' }],
+  });
+  const asks = async (quantity: number) => {
+    const { goodsBack } = await c.write('update_draft_invoice', {
+      ...{ schemaName: PI, name: draft.name, party: 'NCC' },
+      date: '2026-08-05',
+      items: [{ item: 'Hàng', quantity, rate: '80000', tax: 'VAT-10-IN' }],
+    });
+    return !!goodsBack?.words.en.includes('cover only the goods you kept?');
+  };
   t.deepEqual(
-    await billOf(first, { ...number, invoiceDate: '2026-08-05' }),
-    [6],
+    [await asks(15), await asks(6)],
+    [true, false],
     'one now, for the goods that were kept'
   );
+  await c.post(PI, draft.name);
   const second = await receive(9, '2026-09-09');
+  const rest = { ...number, partOfInvoice: true, date: '2026-09-10' };
+  // An invoice for the kept ones alone is billed: 6 at 80,000, with VAT.
+  const more = await billOf(second, {
+    ...{ ...rest, partOfInvoiceTotal: '528000' },
+  }).catch((e: Any) => String(e.message));
+  t.ok(
+    String(more).includes('more than the 528000.00 on the invoice'),
+    'by its total, no second bill for goods that are not on it'
+  );
   t.deepEqual(
-    await billOf(second, {
-      ...{ ...number, partOfInvoice: true, date: '2026-09-10' },
-    }),
+    await billOf(second, { ...rest, partOfInvoiceTotal: '1320000' }),
     [9],
     'and one with the same number for the rest'
   );
@@ -981,7 +1016,7 @@ test('issue 425: with its credit note in, the question ends', async (t) => {
           const left = await listed(c);
           t.deepEqual([left.kinds, left.backs], [[], 0], `${what}, ${when}`);
           t.notOk(
-            (await said(bill)).includes('count the goods'),
+            (await said(bill)).includes('with all bills recorded for it'),
             `${what}, ${when}: nor does its page ask`
           );
         };
