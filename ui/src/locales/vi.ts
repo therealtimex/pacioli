@@ -9812,7 +9812,7 @@ export default language({
     'close.waiting.never':
       'Có thể có đến {units} {item} chưa bao giờ về kho: nhà cung cấp đã ghi hóa đơn nhiều hơn số đã nhập kho. Nếu số còn lại vẫn về sau đó, số tiền sẽ được nêu ở đây.',
     'close.waiting.neverCame':
-      'Toàn bộ hàng trên chứng từ chưa bao giờ về kho, và không có số tiền nào nêu bên cạnh? Vậy không có gì sai và không có gì để trả lại: đừng nhập phiếu trả lại hàng. Bạn có thể để nguyên thông báo này.',
+      'Không có mặt hàng nào trên hóa đơn điều chỉnh giảm này về kho, chưa có mặt hàng nào trong số đó được ghi nhận nhập kho và bên cạnh hóa đơn không hiện số tiền nào? Nếu đúng cả ba điều kiện thì không có hàng để trả. Đừng lập phiếu trả hàng. Hãy kiểm tra riêng hóa đơn mua hàng và hóa đơn điều chỉnh giảm. Bạn có thể để nguyên thông báo này.',
     'close.waiting.someCame':
       'Chỉ một phần hàng chưa bao giờ về kho, và phần kia đã trả lại? Đừng nhập phiếu trả lại cho tất cả. Hãy yêu cầu agent thay chứng từ trả lại này bằng hai chứng từ: một cho hàng chưa bao giờ về, một cho hàng đã trả lại. Chỉ chứng từ thứ hai mới có phiếu trả lại hàng. Nếu chứng từ thuộc tháng đã khóa sổ hoặc đã nằm trong tờ khai thuế đã nộp, hãy hỏi kế toán trước.',
     'close.waiting.goods':
@@ -11575,7 +11575,7 @@ export default language({
     'stock.tie.kept':
       'Giá vốn cần kiểm tra',
     'stock.tie.keptHelp':
-      'Các chứng từ này đã tính giá vốn theo hàng của chứng từ bị hủy sau đó. Có thể là do chủ ý. Các lần bán sau của mặt hàng sẽ tự bù lại phần chênh lệch, nên đừng sửa bằng bút toán. Nếu không còn hàng tồn, số tiền đó nằm lại trên tài khoản hàng tồn kho cho đến khi nhập thêm hàng. Hãy hỏi kế toán của bạn trước khi hết năm. Danh sách có thể thiếu: khi tính giá bình quân, hoặc sau khi hủy phiếu nhập kho hàng bán trả lại.',
+      'Các chứng từ này đã tính giá vốn theo hàng của chứng từ bị hủy sau đó. Có thể là do chủ ý. Chênh lệch có thể được tính vào giá vốn hàng bán ở những lần bán sau, nhưng số liệu của các kỳ trước vẫn không thay đổi. Bút toán trên sổ cái không tự làm thay đổi giá trị hàng tồn kho trên sổ kho của Pacioli. Nếu không còn hàng tồn, số tiền đó nằm lại trên tài khoản hàng tồn kho cho đến khi nhập thêm hàng. Hãy hỏi kế toán của bạn trước khi hết năm. Danh sách có thể thiếu: khi tính giá bình quân, hoặc sau khi hủy phiếu nhập kho hàng bán trả lại.',
     'stock.tie.keptRow':
       '{doc}, {date}: {item}, giá vốn {cost}. Đã hủy: {cancelled}.',
     'stock.tie.accounts': 'Các tài khoản hàng tồn kho',
@@ -12129,9 +12129,9 @@ export default language({
     'keepsCost.stock.high':
       'Giá trị hàng còn tồn cũng đang thiếu đúng số đó.',
     'keepsCost.later.sold':
-      'Các lần bán sau sẽ tự bù lại.',
+      'Chênh lệch có thể được tính vào giá vốn hàng bán ở những lần bán sau, nhưng số liệu của các kỳ trước vẫn không thay đổi.',
     'keepsCost.later.used':
-      'Các lần bán hoặc xuất dùng sau sẽ tự bù lại.',
+      'Chênh lệch có thể được tính vào giá vốn hàng bán hoặc giá trị hàng xuất dùng sau này, nhưng số liệu của các kỳ trước vẫn không thay đổi.',
     'keepsCost.earlier.sold':
       'Trong giá vốn hàng bán, khoảng {sum} thuộc năm {year} đã qua: các lần bán sau không bù lại cho năm đó.',
     'keepsCost.earlier.used':
@@ -12145,11 +12145,11 @@ export default language({
     'keepsCost.more':
       'Có tất cả {total} chứng từ; {count} chứng từ không liệt kê ở đây.',
     'keepsCost.evensOut':
-      'Nếu giá vốn bị sai, giá trị hàng còn tồn cũng sai đúng số tiền đó theo chiều ngược lại, và các lần bán sau sẽ tự bù lại.',
+      'Hãy đối chiếu giá trị hàng tồn kho còn lại với tổng giá vốn hàng bán và giá trị hàng đã xuất dùng. Các khoản chênh lệch có thể bù trừ cho nhau. Chênh lệch có thể được tính vào giá vốn hàng bán hoặc giá trị hàng xuất dùng sau này, nhưng số liệu của các kỳ trước vẫn không thay đổi.',
     'keepsCost.noneLeft':
       'Nếu không còn hàng tồn, số tiền đó nằm lại trên tài khoản hàng tồn kho cho đến khi nhập thêm hàng. Hãy hỏi kế toán của bạn trước khi hết năm.',
     'keepsCost.noJournal':
-      'Đừng sửa bằng bút toán: tài khoản hàng tồn kho sẽ không còn khớp với hàng trong kho.',
+      'Bút toán trên sổ cái không tự làm thay đổi giá trị hàng tồn kho trên sổ kho của Pacioli.',
     'keepsCost.yearEnd':
       'Nếu cuối năm vẫn còn hàng tồn, hãy hỏi kế toán của bạn xem có nên xuất hết hàng rồi nhập lại theo đúng giá không.',
     'paidInAdvance.bill':

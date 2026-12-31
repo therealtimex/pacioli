@@ -10540,7 +10540,7 @@ export default language({
     'close.waiting.never':
       '{item}, najwyżej {units}: ten towar mógł nigdy nie dotrzeć, bo dostawca zafakturował więcej, niż przyjęto. Jeśli reszta jeszcze dotrze, kwota pojawi się tutaj.',
     'close.waiting.neverCame':
-      'Cały towar z faktury korygującej nigdy nie dotarł, a obok nie ma kwoty? Wtedy wszystko jest w porządku i nic nie wraca: nie wprowadzaj zwrotu towaru. To powiadomienie możesz zostawić.',
+      'Czy żadna z pozycji faktury korygującej nie dotarła, żadnej nie ujęto w ewidencji zapasów i obok korekty nie widnieje kwota? Jeśli wszystkie trzy warunki są spełnione, nie ma czego odsyłać. Nie rejestruj zwrotu. Sprawdź osobno fakturę zakupu i fakturę korygującą. Możesz zostawić to powiadomienie bez zmian.',
     'close.waiting.someCame':
       'Tylko część towaru nigdy nie dotarła, a reszta już wróciła? Nie wprowadzaj zwrotu dla całości. Poproś agenta o zastąpienie faktury korygującej dwiema: jedną na towar, który nie dotarł, i drugą na towar, który wrócił. Zwrot towaru wprowadza się tylko do tej drugiej. Jeśli faktura korygująca jest w zamkniętym miesiącu lub w złożonej deklaracji podatkowej, najpierw zapytaj księgowego.',
     'close.waiting.goods':
@@ -12396,7 +12396,7 @@ export default language({
     'stock.tie.kept':
       'Koszty do sprawdzenia',
     'stock.tie.keptHelp':
-      'Te dokumenty uwzględniały towar z dokumentu, który później anulowano. Może to być celowe. Późniejsza sprzedaż towaru wyrówna różnicę, więc nie poprawiaj jej zapisem księgowym. Jeśli towaru już nie ma, ta kwota pozostaje na koncie zapasów do następnego przyjęcia. Zapytaj o nią księgowego przed końcem roku. Lista może być niepełna: przy koszcie średnim albo po anulowaniu zwrotu od klienta.',
+      'Te dokumenty uwzględniały towar z dokumentu, który później anulowano. Może to być celowe. Różnica może wejść do kosztu towarów sprzedanych później, ale nie zmieni to danych za wcześniejsze okresy. Sam zapis w księdze głównej nie zmieni wyceny zapasów w ewidencji magazynowej Pacioli. Jeśli towaru już nie ma, ta kwota pozostaje na koncie zapasów do następnego przyjęcia. Zapytaj o nią księgowego przed końcem roku. Lista może być niepełna: przy koszcie średnim albo po anulowaniu zwrotu od klienta.',
     'stock.tie.keptRow':
       '{doc}, {date}: {item}, koszt {cost}. Anulowano: {cancelled}.',
     'stock.tie.accounts': 'Konta zapasów',
@@ -12956,9 +12956,9 @@ export default language({
     'keepsCost.stock.high':
       'Wartość pozostałych zapasów jest o tę samą kwotę za niska.',
     'keepsCost.later.sold':
-      'Późniejsza sprzedaż to wyrówna.',
+      'Różnica może wejść do kosztu towarów sprzedanych później, ale nie zmieni to danych za wcześniejsze okresy.',
     'keepsCost.later.used':
-      'Późniejsza sprzedaż lub późniejsze zużycie to wyrówna.',
+      'Różnica może wejść do kosztu towarów sprzedanych lub zużytych później, ale nie zmieni to danych za wcześniejsze okresy.',
     'keepsCost.earlier.sold':
       'Z kosztu własnego sprzedaży około {sum} przypada na zakończony rok {year}: późniejsza sprzedaż go nie poprawi.',
     'keepsCost.earlier.used':
@@ -12972,11 +12972,11 @@ export default language({
     'keepsCost.more':
       'Liczba wszystkich: {total}; niewymienione tutaj: {count}.',
     'keepsCost.evensOut':
-      'Jeśli koszt jest błędny, wartość pozostałych zapasów jest błędna o tę samą kwotę w drugą stronę, a późniejsza sprzedaż to wyrówna.',
+      'Porównaj wartość pozostałych zapasów z łącznym kosztem towarów sprzedanych i zużytych. Różnice mogą się wzajemnie kompensować. Różnica może wejść do kosztu towarów sprzedanych lub zużytych później, ale nie zmieni to danych za wcześniejsze okresy.',
     'keepsCost.noneLeft':
       'Jeśli towaru już nie ma, ta kwota pozostaje na koncie zapasów do następnego przyjęcia. Zapytaj o nią księgowego przed końcem roku.',
     'keepsCost.noJournal':
-      'Nie poprawiaj tego zapisem księgowym: konto zapasów przestałoby się zgadzać z zapasami.',
+      'Sam zapis w księdze głównej nie zmieni wyceny zapasów w ewidencji magazynowej Pacioli.',
     'keepsCost.yearEnd':
       'Jeśli na koniec roku towar zostanie w magazynie, zapytaj księgowego, czy wydać cały zapas i przyjąć go z powrotem po właściwych cenach.',
     'paidInAdvance.bill':

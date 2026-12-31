@@ -10,6 +10,7 @@ import { Doc } from 'fyo/model/doc';
 import { parseCalendarDate } from 'utils/dates';
 import { invokeAgentTool } from '../invoke';
 import { OFF_AFTER_CANCEL_LINE } from '../restStaysWords';
+import { atOnce } from './atOnce';
 import { company } from './linePrices358';
 import { closeAll } from './vatCompany287';
 import { day, goods } from './vatGoods287';
@@ -292,15 +293,15 @@ test('467: no amount where it can’t be known', async (t) => {
   const later = / A bill, a credit note or a goods return has changed/;
   t.match((await billed.said()) ?? '', later, 'a bill after it');
 
-  // All of a receipt went back, so its bill found none in stock to take the
-  // discount; and a bill for it after the cancel.
+  // All of a receipt went back before its bill; and a bill for it after the
+  // cancel. With a discount, the first cancel is refused (testAllBackBill467).
   for (const isBefore of [true, false]) {
     const c = await shop();
     const first = await c.receive(12, 100000, '2026-11-01');
     const lot = await c.receive(3, 80000, '2026-11-02');
     const gone = await c.sendBack(lot, 3, 80000, '2026-11-03');
     await c.ship(4, '2026-11-04');
-    if (isBefore) await c.discounted(lot, '2026-11-05');
+    if (isBefore) await c.billOf(lot, '2026-11-05', { [c.item]: {} });
     await c.cancel(gone);
     // 4 at 100,000 in place of 4 of 15 worth 1,440,000.
     t.equal(
@@ -369,28 +370,6 @@ const timeOf = async (c: Shop, of: string, name: string) =>
 /** As if it had been cancelled at that time. */
 const cancelledAt = (c: Shop, { schemaName, name }: Doc, at: string) =>
   c.fyo.db.update(schemaName, { name, modified: new Date(at) } as Any);
-/** With the clock stopped: all of it falls in one millisecond. */
-async function atOnce<T>(act: () => Promise<T>): Promise<T> {
-  const Real = Date;
-  const now = Real.now();
-  class Stopped extends Real {
-    constructor(...a: Any[]) {
-      super(...((a.length ? a : [now]) as [number]));
-    }
-    static now() {
-      return now;
-    }
-    static [Symbol.hasInstance](x: unknown) {
-      return x instanceof Real;
-    }
-  }
-  globalThis.Date = Stopped as DateConstructor;
-  try {
-    return await act();
-  } finally {
-    globalThis.Date = Real;
-  }
-}
 const SLE = 'StockLedgerEntry';
 const ALE = 'AccountingLedgerEntry';
 
@@ -407,7 +386,7 @@ test('467: goods that went out in the moment of the cancel', async (t) => {
     t.ok(said.includes(c.back.name!), `${lang}: named`);
     t.notOk(/250|\{/.test(said), `${lang}: with no amount`);
   }
-  t.match(lines[0].en, /in the same moment as such goods went out/);
+  t.match(lines[0].en, / have the same recorded time\. Pacioli can't tell/);
   t.notOk(/right prices/.test(words.en), 'and no advice that needs one');
 
   // Another one that was cancelled after them: then the amount is known.
@@ -439,7 +418,8 @@ test('467: goods that went out in the moment of the cancel', async (t) => {
 
 test('467: goes by when a document posted, not when it was drafted', async (t) => {
   // The bill was drafted before the goods went back, and posted before their
-  // return was cancelled: it found none in stock to take its discount.
+  // return was cancelled. With a discount, the return's cancel is refused
+  // then (testAllBackBill467), but not in a tie.
   for (const when of ['between', 'at the entry', 'at the cancel']) {
     const c = await shop();
     await c.receive(12, 100000, '2026-11-01');
@@ -448,10 +428,12 @@ test('467: goes by when a document posted, not when it was drafted', async (t) =
       ...{ receipt: lot.name, date: '2026-11-05' },
     });
     const bill = await c.fyo.doc.getDoc('PurchaseInvoice', name);
-    await bill.items[0].set({
-      ...{ setItemDiscountAmount: true },
-      itemDiscountAmount: c.fyo.pesa(30000),
-    });
+    const isTie = when === 'at the entry';
+    if (isTie)
+      await bill.items[0].set({
+        ...{ setItemDiscountAmount: true },
+        itemDiscountAmount: c.fyo.pesa(30000),
+      });
     await bill.sync();
     const back = () => c.sendBack(lot, 3, 80000, '2026-11-03');
     const together = async () => {
@@ -459,7 +441,6 @@ test('467: goes by when a document posted, not when it was drafted', async (t) =
       await bill.submit();
       return its;
     };
-    const isTie = when === 'at the entry';
     const gone = isTie ? await atOnce(together) : await back();
     await c.ship(4, '2026-11-04');
     if (!isTie) await bill.submit();

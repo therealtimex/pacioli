@@ -56,11 +56,7 @@ import type { Money } from 'pesa';
 import { householdAmountWords } from 'regional/vnHouseholdTax';
 import { getCurrencyMinorUnit } from 'utils/currency';
 import { storedCalendarDate } from 'utils/dates';
-import {
-  discountGoes,
-  losesDiscount,
-  withLostDiscount,
-} from './billDiscount';
+import { discountGoes, losesDiscount, withLostDiscount } from './billDiscount';
 import { isNothing, isShort, quantityText, SHORT } from './quantities';
 import type { DocumentRef } from './standsFirst';
 import { StandsFirstError } from './standsFirst';
@@ -834,7 +830,8 @@ async function search(
         await (doc as Doc & Partial<StockTransfer>).assertNoReturnDocs?.(base);
       const fixed = bills.filter((b) => b.stays);
       const under = ofDoc.filter((b) => b.stays);
-      if (under.length) throw billStandsError(doc, under);
+      if (under.length)
+        throw billStandsError(doc, under, await askFirst(doc, first));
       if (fixed.length) {
         for (const b of fixed)
           for (const d of first)
@@ -928,11 +925,15 @@ const standWords = (name: string, bills: VatReader[]) => {
 const puts = (bills: VatReader[]) =>
   [...new Set(bills.flatMap((b) => b.puts))].sort().join(' and ');
 
-/** Issue 287: `bills` read `doc`, and can't be cancelled as they are. */
-const billStandsError = (doc: Doc, bills: VatReader[]) =>
+/**
+ * Issue 287: `bills` read `doc`, and can't be cancelled as they are. `warning`
+ * goes before what they say to cancel first, such as a payment.
+ */
+const billStandsError = (doc: Doc, bills: VatReader[], warning: string[]) =>
   new StandsFirstError(
     [
       standWords(String(doc.name), bills),
+      ...warning,
       ...new Set(bills.map((b) => b.stays!)),
       'Nothing was cancelled.',
       ...(bills.every((b) => b.told) ? [] : [NO_STEPS]),
@@ -953,6 +954,39 @@ const billsWords = (bills: VatReader[]) =>
         )}.`,
       ]
     : [];
+
+/**
+ * Issue 467: what to know first, if items of the goods return `doc` also went
+ * out while it stood, in documents that stay: their cost stays as it is when
+ * the bill is made again, and the stock is off by it.
+ */
+async function askFirst(doc: Doc, first: LaterDocument[]): Promise<string[]> {
+  if (doc.schemaName !== ModelNameEnum.PurchaseReceipt || !doc.returnAgainst)
+    return [];
+  const own = sourceOf(ModelNameEnum.PurchaseReceipt, String(doc.name));
+  const steps = new Set(first.map(idOf));
+  const items = ((doc.items ?? []) as Doc[]).map((i) => String(i.item ?? ''));
+  const rows = (await rawEntries(doc.fyo, [...new Set(items)])).map((r) => ({
+    id: sourceOf(String(r.referenceType), String(r.referenceName)),
+    item: String(r.item),
+    isOut: Number(r.quantity) < 0,
+    at: enteredAt(r) ?? -Infinity,
+  }));
+  const since = Math.min(...rows.map((r) => (r.id === own ? r.at : Infinity)));
+  const out = rows.filter(
+    (r) => r.isOut && r.id !== own && !steps.has(r.id) && r.at >= since
+  );
+  if (!out.length) return [];
+  const names = list([...new Set(out.map((r) => r.item))].sort());
+  return [
+    out.some((r) => r.at > since)
+      ? `Some of ${names} went out while ${String(doc.name)} was in effect.`
+      : `Some of ${names} went out at the same recorded time as ${String(
+          doc.name
+        )}, so Pacioli can't tell whether it was in effect then.`,
+    'Stop and tell the owner to ask their accountant before cancelling anything. Entering the bill again can clear the account for goods received, not yet invoiced, while leaving the stock and the cost of goods sold or used wrong.',
+  ];
+}
 
 /** The draft returns of `doc`: while there is one, it can't be cancelled. */
 async function draftReturns(doc: Doc): Promise<string[]> {
@@ -1010,12 +1044,15 @@ export async function assertCancelCosts(doc: Doc): Promise<KeepsCost[]> {
     )),
   ];
   const discountWords = discounts.length ? [discountGoes(discounts)] : [];
+  const reads = bills.some((b) => b.reads.includes(String(doc.name)));
+  const warning = reads ? await askFirst(doc, cancelFirst) : [];
   if (below) {
     const all = cancelFirst.map(labelOf);
     throw new LaterDocumentsError(
       'STOCK_WORTH_BELOW_ZERO',
       [
         `${below.what} The goods went out later at a cost that counted on it.`,
+        ...warning,
         ...before,
         `${first} ${list(all)}${
           all.length > 1 ? ', in that order' : ''
@@ -1063,6 +1100,7 @@ export async function assertCancelCosts(doc: Doc): Promise<KeepsCost[]> {
           } ${
             goods ? 'short of goods, or ' : ''
           }with a cost that counted it. Nothing was cancelled.`,
+      ...warning,
       ...before,
       n > 1
         ? `${first} these, in this order: ${list(costs)}.`
