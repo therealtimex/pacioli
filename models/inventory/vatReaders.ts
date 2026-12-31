@@ -29,6 +29,7 @@ import {
   receiptLineDiscounts,
   ReceiptLineDiscount,
   receivedNotBilledAccount,
+  wentBackBefore,
 } from './receiptDiscount';
 import { unitsGone } from './receiptUnits';
 import { MovementTypeEnum } from './types';
@@ -50,7 +51,11 @@ type Puts = 'VAT' | 'discount' | typeof CORRECTION;
 /** Issue 330: what a bill without VAT of its own put there. */
 export const CORRECTION = "correction of a cancelled bill's VAT";
 /** `corrects`: nothing of its own, only that. */
-type PutLine = ReceiptLineDiscount & { corrects?: boolean };
+type PutLine = ReceiptLineDiscount & {
+  corrects?: boolean;
+  /** Issue 467: its batch or '', if none of its goods were left for it. */
+  goneOf?: string;
+};
 
 /** What one question reads more than once. */
 export interface VatReadersMemo {
@@ -179,11 +184,33 @@ export async function vatReaders(
     // Those that moved none of its units change nothing when they go.
     if ([...gone].some((name) => read.has(name)))
       for (const name of await trace(gone)) read.add(name);
+    // Of a bill that found no goods, only the goods returns they went with: it
+    // put nothing where a sale, an issue or a transfer had taken them.
+    const lots = put.flatMap((l) =>
+      l.goneOf === undefined ? [] : [lotOf({ item: l.item, batch: l.goneOf })]
+    );
+    const backs = new Set(
+      lots.length
+        ? (
+            (await fyo.db.getAllRaw(ModelNameEnum.PurchaseReceipt, {
+              fields: ['name'],
+              filters: { returnAgainst: receipt },
+            })) as { name: string }[]
+          ).map((r) => r.name)
+        : []
+    );
+    const isIts = (name: string) =>
+      !lots.length ||
+      (backs.has(name) &&
+        entries.some(
+          (e) => e.referenceName === name && lots.includes(lotOf(e))
+        ));
     const readBy = (i: InvoiceRead) =>
       asked.filter(
         (name) =>
           name !== receipt &&
           read.has(name) &&
+          isIts(name) &&
           timeOf(i.name!) > (at.get(name) ?? '')
       );
     const without = new Set([
@@ -273,6 +300,9 @@ async function withMaterials(
   return out;
 }
 
+const lotOf = (l: { item: string; batch: string }) =>
+  `${l.item}\u0000${l.batch || ''}`;
+
 const dayOf = (d: string | null) =>
   storedCalendarDate(d ?? undefined) ?? String(d ?? '').slice(0, 10);
 
@@ -305,8 +335,18 @@ async function linesOf(
   );
   if (!doc.isReturn) {
     const parts = await receiptDiscountParts(doc);
-    // One posted before issue 221 left its discount on 3389.
-    if (!parts.length) lines = [];
+    // One posted before issue 221 left its discount on 3389. So does one of
+    // which no goods were left as it posted (issue 467): they went back.
+    if (!parts.length) {
+      const back = lines.length ? await wentBackBefore(doc) : [];
+      const none = new Set(back.filter((b) => b.stayed <= 0).map(lotOf));
+      lines = lines
+        .map((l) => ({
+          ...l,
+          goneOf: String((doc.items ?? [])[l.index]?.batch ?? ''),
+        }))
+        .filter((l) => none.has(lotOf({ item: l.item, batch: l.goneOf })));
+    }
     const zero = fyo.pesa(0);
     for (const p of parts)
       if (p.outs?.length && !lines.some((l) => l.index === p.index))

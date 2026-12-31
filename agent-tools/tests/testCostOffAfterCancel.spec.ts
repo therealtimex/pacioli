@@ -276,7 +276,9 @@ test('all of a receipt sent back by mistake, and billed since', async (t) => {
     const s = await shop('MovingAverage', 'household');
     await s.receive(10, 100000, '2026-11-01');
     const dear = await s.receive(3, 230000, '2026-11-02');
-    const bill = () => s.billOf(dear, '2026-11-03', { [s.item]: {} });
+    // With its VAT, a bill after it holds the cancel (testAllBackBill467).
+    const bill = () =>
+      s.billOf(dear, '2026-11-03', { [s.item]: isAfter ? { tax: null } : {} });
     if (!isAfter) await bill();
     const back = await s.sendBack(dear, s.item, '2026-11-04', 3, 230000);
     if (isAfter) await bill();
