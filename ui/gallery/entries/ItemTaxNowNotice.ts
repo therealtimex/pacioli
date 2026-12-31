@@ -30,9 +30,9 @@ const lines = (item: string, tax: string, ...at: number[]) => ({
 const SALE: ItemTaxNow = {
   ...lines('Service', 'VAT-10-OUT', 1),
   question: {
-    en: 'Was the tax forgotten here? Then don’t approve this: ask your agent to add it. The customer pays it on top. If no tax is due on this sale, it is right as it is.',
-    vi: 'Có phải đã quên thuế ở đây không? Nếu vậy, đừng duyệt: hãy bảo agent của bạn thêm vào. Khách sẽ trả thêm phần thuế đó. Nếu lần bán này không phải tính thuế thì giữ nguyên là đúng.',
-    pl: 'Czy podatek został tu pominięty? Wtedy nie zatwierdzaj: poproś agenta, żeby go dodał. Klient zapłaci go dodatkowo. Jeśli od tej sprzedaży podatek się nie należy, tak jest poprawnie.',
+    en: 'Was the tax forgotten here? Then don’t approve this: ask your agent to add it. Adding tax here increases the total. Check the agreed price before approving. If no tax is due on this sale, it is right as it is.',
+    vi: 'Có phải đã quên thuế ở đây không? Nếu vậy, đừng duyệt: hãy bảo agent của bạn thêm vào. Thêm thuế ở đây sẽ làm tăng tổng số tiền. Hãy kiểm tra giá đã thỏa thuận trước khi duyệt. Nếu lần bán này không phải tính thuế thì giữ nguyên là đúng.',
+    pl: 'Czy podatek został tu pominięty? Wtedy nie zatwierdzaj: poproś agenta, żeby go dodał. Doliczenie tu podatku zwiększy kwotę do zapłaty. Przed zatwierdzeniem sprawdź uzgodnioną cenę. Jeśli od tej sprzedaży podatek się nie należy, tak jest poprawnie.',
   },
 };
 const BILL: ItemTaxNow = {
@@ -54,9 +54,9 @@ const BILL: ItemTaxNow = {
 const TILL: ItemTaxNow = {
   ...lines('Service', 'VAT-10-OUT', 1),
   question: {
-    en: 'This was sold and paid at the till, so no tax can be added to it now. Declining it doesn’t change that. If tax was due on it, ask your accountant what to do. The next sale has the item’s tax.',
-    vi: 'Đơn này đã bán và thu tiền tại quầy, nên giờ không thể thêm thuế nữa. Từ chối duyệt cũng không thay đổi được điều đó. Nếu lần bán này phải tính thuế, hãy hỏi kế toán cần làm gì. Lần bán sau sẽ có thuế của mặt hàng.',
-    pl: 'To sprzedano i opłacono przy kasie, więc podatku nie można już dodać. Odmowa tego nie zmieni. Jeśli od tej sprzedaży należał się podatek, zapytaj księgowego, co zrobić. Następna sprzedaż będzie miała podatek tej pozycji.',
+    en: 'Pacioli cannot add tax to this paid till sale at closing. Declining won’t change the sale. If tax was due on it, ask your accountant what to do. Check the tax on the next sale.',
+    vi: 'Khi chốt ca, Pacioli không thể thêm thuế vào đơn đã thanh toán tại quầy này. Từ chối duyệt không làm thay đổi đơn hàng. Nếu lần bán này phải tính thuế, hãy hỏi kế toán cần làm gì. Hãy kiểm tra thuế ở lần bán tiếp theo.',
+    pl: 'Przy zamknięciu kasy Pacioli nie może doliczyć podatku do tej opłaconej sprzedaży. Odmowa zatwierdzenia jej nie zmieni. Jeśli od tej sprzedaży należał się podatek, zapytaj księgowego, co zrobić. Sprawdź podatek przy następnej sprzedaży.',
   },
 };
 const shown = (notes: ItemTaxNow[], lang?: 'vi' | 'pl') => (): VNodeChild =>
