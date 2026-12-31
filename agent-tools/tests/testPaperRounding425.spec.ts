@@ -117,6 +117,23 @@ test('issue 425: a small part that is not on the invoice', async (t) => {
   t.end();
 });
 
+test('issue 425: a line that is rounded up has more VAT too', (t) => {
+  // By hand: 1 each of four goods is 40 010 and 4 001 of VAT, 44 011 a bill.
+  // 40 such bills are 1 760 440; their invoice is 1 600 320 and 160 032.
+  const line = (rate: string) => ({
+    ...{ item: rate, quantity: ONE, rate: U(rate) },
+    ...{ taxRates: ['10'], isDiscounted: false },
+  });
+  const lines = ['10000.5', '10001.5', '10002.5', '10003.5'].map(line);
+  const bills = Array.from({ length: 40 }, () => ({
+    ...{ lines, isDiscounted: false },
+  }));
+  const room = roundingRoom(bills, 0);
+  t.ok(room >= U(1760440 - 1760352), `88 by rounding, ${formatUnits(room)}`);
+  t.equal(formatUnits(room), '93.40', '160 × 0.55, and 5.40 for the invoice');
+  t.end();
+});
+
 test('issue 425: random invoices over 2 to 40 bills', (t) => {
   let seed = 425;
   const rnd = () => {
