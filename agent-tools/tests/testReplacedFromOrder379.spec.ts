@@ -105,19 +105,16 @@ async function company(kind: Any, method: Method) {
   const alone = (item: string, quantity: number) =>
     c.receive([{ item, quantity, rate: 100000 }], date());
   /** A bill typed by hand: it names no order and no goods receipt. */
-  const typed = async (item: string, quantity: number, on = date()) => {
-    const line = { item, quantity, rate: c.fyo.pesa(100000), tax: VAT };
-    return c
-      .add(
-        PI,
-        {
-          ...{ party: 'NCC', account: c.acc('331'), date: day(on) },
-          items: [{ ...line, account: c.acc('3389') }],
-        },
-        true
-      )
-      .then((x: Any) => String(x?.name ?? x));
-  };
+  const typed = async (item: string, quantity: number, on = date()) =>
+    post(
+      PI,
+      (
+        await c.write('create_draft_purchase_invoice', {
+          ...{ party: 'NCC', date: on },
+          items: [{ item, quantity, rate: '100000', tax: VAT }],
+        })
+      ).name
+    );
   return {
     ...c,
     order,
@@ -388,15 +385,16 @@ test('issue 475: new ones of the month after went back again, or were billed', a
   const back = await h.back(x.first, 2);
   const again = await x.receive(2, '2026-09-03');
   t.deepEqual(await h.owed(), [], 'they are here');
-  const second = await h.sentBack(again, 2, '2026-09-04');
-  const its = (name: string) => [name, 2, 220_000, 200_000];
-  t.deepEqual(await h.owed(), [its(back)], 'in August: none came to stay');
-  t.deepEqual(await h.owed('09', '30'), [its(second)], 'in September');
+  await h.sentBack(again, 2, '2026-09-04');
+  // The first one: the second was of goods with no bill.
+  const its = [[back, 2, 220_000, 200_000]];
+  t.deepEqual(await h.owed(), its, 'in August: none came to stay');
+  t.deepEqual(await h.owed('09', '30'), its, 'in September');
   await x.receive(2, '2026-09-05');
   t.deepEqual(await h.owed(), [], 'and new ones for those');
   await h.typed(x.item, 2, '2026-09-06');
   t.deepEqual(await h.owed(), [], "the bill for them isn't in August");
-  t.equal((await h.owed('09', '30')).length, 1, 'but in September');
+  t.deepEqual(await h.owed('09', '30'), its, 'but in September');
   await closeAll();
   t.end();
 });
