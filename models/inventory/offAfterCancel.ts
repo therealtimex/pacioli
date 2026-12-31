@@ -53,22 +53,42 @@ interface Cancelled {
   isBilled?: boolean;
 }
 
+/** `ask` for some of `names` at a time: a query takes at most 32,766. */
+async function inParts<T>(
+  names: string[],
+  ask: (some: string[]) => Promise<T[]>
+): Promise<T[]> {
+  const out: T[] = [];
+  for (let i = 0; i < names.length; i += 5000)
+    for (const x of await ask(names.slice(i, i + 5000))) out.push(x);
+  return out;
+}
+
+const postedIn = (fyo: Fyo, names: string[]) =>
+  inParts(names, async (some) => [...(await postedAt(fyo, some))]);
+
 /**
  * A bill counts the goods that had gone back by then, so without the return it
  * would have put its VAT or discount elsewhere.
  */
 async function markBilled(fyo: Fyo, returns: Cancelled[]): Promise<void> {
-  const bills = (await fyo.db.getAllRaw(PurchaseInvoice, {
-    fields: ['name', 'backReference'],
-    filters: {
-      submitted: true,
-      cancelled: false,
-      backReference: ['in', [...new Set(returns.map((r) => r.of!))]],
-    },
-  })) as { name: string; backReference: string }[];
-  const posted = await postedAt(
-    fyo,
-    bills.map((b) => b.name)
+  const bills = await inParts(
+    [...new Set(returns.map((r) => r.of!))],
+    async (some) =>
+      (await fyo.db.getAllRaw(PurchaseInvoice, {
+        fields: ['name', 'backReference'],
+        filters: {
+          submitted: true,
+          cancelled: false,
+          backReference: ['in', some],
+        },
+      })) as { name: string; backReference: string }[]
+  );
+  const posted = new Map(
+    await postedIn(
+      fyo,
+      bills.map((b) => b.name)
+    )
   );
   for (const r of returns)
     r.isBilled = bills.some((b) => {
@@ -98,10 +118,6 @@ async function cancelledSince(
       order: 'asc',
     })) as Record<string, string | null>[];
     const its = new Map<string, Cancelled>();
-    const posted = await postedAt(
-      fyo,
-      docs.map((d) => String(d.name))
-    );
     for (const d of docs) {
       const date = storedCalendarDate(d.date) ?? '9999';
       if (date > to) continue;
@@ -114,17 +130,26 @@ async function cancelledSince(
       const of = d.returnAgainst ?? undefined;
       its.set(name, {
         ...{ name, date, cancelled, of },
-        entered: enteredAt({ created: posted.get(name) }) ?? enteredAt(d),
+        entered: enteredAt(d),
         isReceipt: isReceipt && !of,
       });
+    }
+    const names = [...its.keys()];
+    for (const [name, created] of await postedIn(fyo, names)) {
+      const one = its.get(name)!;
+      one.entered = enteredAt({ created }) ?? one.entered;
     }
     if (!its.size) continue;
     const returns = [...its.values()].filter((c) => c.of);
     if (isReceipt && returns.length) await markBilled(fyo, returns);
-    const lines = (await fyo.db.getAllRaw(`${type}Item`, {
-      fields: ['parent', 'item'],
-      filters: { parent: ['in', [...its.keys()]] },
-    })) as { parent: string; item: string }[];
+    const lines = await inParts(
+      names,
+      async (some) =>
+        (await fyo.db.getAllRaw(`${type}Item`, {
+          fields: ['parent', 'item'],
+          filters: { parent: ['in', some] },
+        })) as { parent: string; item: string }[]
+    );
     for (const { parent, item } of lines) {
       const all = out.get(item) ?? [];
       const one = its.get(parent)!;
