@@ -14,21 +14,76 @@
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { ModelNameEnum } from 'models/types';
+import { getCurrencyMinorUnit } from 'utils/currency';
 import type { QueryFilter } from 'utils/db/types';
-import { ZERO, formatUnits, parseUnits } from './decimal';
+import {
+  ZERO,
+  formatUnits,
+  parseUnits,
+  roundHalfAwayFromZero,
+} from './decimal';
 import type { Units } from './decimal';
 import { fieldError } from './errors';
 import { areParts, restOf } from './imports/vatInvoices';
+import { roundingRoom } from './roundingRoom';
+import type { RoundedBill } from './roundingRoom';
 import { vatInvoicesInBooks } from './vatInvoicesInBooks';
 import type { KeyedInvoice } from './vatInvoicesInBooks';
 import type { PartOfInvoiceView } from './viewTypes';
 
 const PI = ModelNameEnum.PurchaseInvoice;
-/** Each part rounds its VAT: so much more than the paper is no more. */
+/**
+ * So much more than the paper is no more, however few the bills: a supplier may
+ * round in another way. More bills round more: roundingRoom.ts.
+ */
 const ROUNDING: Record<string, string> = { VND: '5' };
 const totalOf = (p: KeyedInvoice) => parseUnits(p.grandTotal ?? '') ?? ZERO;
 const sumOf = (parts: KeyedInvoice[]) =>
   parts.reduce((a, p) => a + totalOf(p), ZERO);
+
+/** What each bill rounds: its lines, their tax and its discounts. */
+async function roundedOf(
+  fyo: Fyo,
+  parts: KeyedInvoice[]
+): Promise<RoundedBill[]> {
+  const parent = ['in', parts.map((p) => p.name)] as [string, string[]];
+  const lines = (await fyo.db.getAllRaw('PurchaseInvoiceItem', {
+    fields: [
+      ...['parent', 'item', 'quantity', 'rate', 'tax'],
+      ...['itemDiscountAmount', 'itemDiscountPercent'],
+    ],
+    filters: { parent },
+  })) as Record<string, string | number | null>[];
+  const bills = (await fyo.db.getAllRaw(PI, {
+    fields: ['name', 'discountAmount', 'discountPercent'],
+    filters: { name: parent },
+  })) as Record<string, string | number | null>[];
+  const taxes = [...new Set(lines.flatMap((l) => (l.tax ? [l.tax] : [])))];
+  const details = taxes.length
+    ? ((await fyo.db.getAllRaw('TaxDetail', {
+        fields: ['parent', 'rate'],
+        filters: { parent: ['in', taxes as string[]] },
+      })) as { parent: string; rate: number }[])
+    : [];
+  const units = (x: unknown) => parseUnits(x) ?? ZERO;
+  return bills.map((b) => ({
+    isDiscounted:
+      units(b.discountAmount) !== ZERO || units(b.discountPercent) !== ZERO,
+    lines: lines
+      .filter((l) => l.parent === b.name)
+      .map((l) => ({
+        item: String(l.item),
+        quantity: units(l.quantity),
+        rate: units(l.rate),
+        taxRates: details
+          .filter((d) => d.parent === l.tax && Number(d.rate))
+          .map((d) => String(d.rate)),
+        isDiscounted:
+          units(l.itemDiscountAmount) !== ZERO ||
+          units(l.itemDiscountPercent) !== ZERO,
+      })),
+  }));
+}
 
 /** The live bills with the bill's VAT invoice, itself among them. */
 async function withItsNumber(doc: Doc): Promise<KeyedInvoice[]> {
@@ -210,7 +265,14 @@ export async function againstPaper(
     );
   const whole = parseUnits(paper) ?? ZERO;
   const together: Units = sumOf(parts);
-  const spare = parseUnits(ROUNDING[currency] ?? '0.05') ?? ZERO;
+  const decimals = getCurrencyMinorUnit(currency)?.decimals ?? 2;
+  const least = parseUnits(ROUNDING[currency] ?? '0.05') ?? ZERO;
+  const rounds = roundingRoom(
+    await roundedOf(doc.fyo, parts),
+    decimals,
+    together > whole ? 'more' : 'less'
+  );
+  const spare = rounds > least ? rounds : least;
   const names = parts.map((p) => p.name).join(', ');
   if (together > whole + spare)
     throw fieldError(
@@ -219,7 +281,9 @@ export async function againstPaper(
         together
       )} ${currency} with VAT, more than the ${formatUnits(
         whole
-      )} on the invoice. Compare the goods, the prices and the discount with the supplier's invoice, and never change its total to get past this. Goods that aren't on it get no bill with its number. Does this bill have more units than the invoice has left, or is the invoice's discount not on it yet? Then give update_draft_invoice the right units and the discount together with the series, the number, partOfInvoice and partOfInvoiceTotal, in one call. A bill that isn't saved yet: draft it first without the series and the number. ${kept}`,
+      )} on the invoice, and rounding on these bills can make only ${formatUnits(
+        roundHalfAwayFromZero(spare, decimals)
+      )} of that. Compare the goods, the prices and the discount with the supplier's invoice, and never change its total to get past this. Goods that aren't on it get no bill with its number. Does this bill have more units than the invoice has left, or is the invoice's discount not on it yet? Then give update_draft_invoice the right units and the discount together with the series, the number, partOfInvoice and partOfInvoiceTotal, in one call. A bill that isn't saved yet: draft it first without the series and the number. Are the goods, units, prices, VAT rates and discount all as on the invoice, and only so little differs? Then change nothing to make it fit: tell the Human both totals and ask how the accountant wants this bill entered. ${kept}`,
       'BUSINESS_RULE_VIOLATION'
     );
   if (whole <= together + spare) return {};
