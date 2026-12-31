@@ -1,0 +1,3 @@
+### Fixed
+
+- **A partly billed order: the number on the approval page is right after you follow it** (#472). Ten were ordered, seven invoiced, and two of those credited. For the next shipment, the page first named the right number. Once you had changed the draft to it, the page asked again and named a number that was too low, also after the order was reduced as it said. A goods receipt had the same. Now Pacioli counts what isn't invoiced yet, and what the order was reduced by since the note. Was the order reduced before the credit or debit note? Then the page says so, as that can have been for the same units.

@@ -134,6 +134,12 @@ const ORDER: HouseholdWords = {
   vi: 'Đơn hàng vẫn còn số hàng đó: hãy cho sửa cả đơn hàng, hoặc đóng đơn hàng nếu không còn gì để giao nhận. Nếu không, lần sau chúng lại được đưa vào bản nháp.',
   pl: 'Zamówienie nadal je zawiera: zleć też jego zmianę albo zamknięcie, jeśli nic więcej nie ma być dostarczone. Inaczej następnym razem znów trafią do szkicu.',
 };
+/** Lowered before the note, so it can have been for the same units. */
+const LOWERED: HouseholdWords = {
+  en: 'The order was already reduced by {lowered} before that. If that was for the same units, {units} is right.',
+  vi: 'Trước đó đơn hàng đã được giảm {lowered}. Nếu là cho chính số hàng này thì {units} là đúng.',
+  pl: 'Zamówienie zmniejszono już wcześniej o {lowered}. Jeśli chodziło o ten sam towar, {units} jest poprawne.',
+};
 /** Where not as many came back as are asked about: no number can be named. */
 const CHECK: HouseholdWords = {
   en: 'Check which returns the notes cover and how many units are still due before approving.',
@@ -171,6 +177,7 @@ function wordsOf(doc: Doc, u: CreditedUnits) {
       back: numberIn(u.back.units),
       returns: u.back.returns.join(', '),
       left: numberIn(left ?? 0),
+      lowered: numberIn(u.loweredBefore),
     });
   const fact = fill(words.fact);
   return {
@@ -186,6 +193,7 @@ function wordsOf(doc: Doc, u: CreditedUnits) {
         : []),
       fill(rest > 0 ? words.fewer : words.none),
       ...(isOfOrder(doc, u.item) ? [ORDER] : []),
+      ...(u.loweredBefore > 0 ? [fill(LOWERED)] : []),
       fill(isBack ? words.sameThen : words.same),
       ...(u.isMoved && !isBack ? [fill(words.back)] : [])
     ),
@@ -290,6 +298,13 @@ export async function creditedField(doc: Doc) {
           : 'take them off the draft, or discard it when nothing is left'
       }${amended(u.item)}`;
     });
+  const lowered = open
+    .filter((u) => u.loweredBefore > 0)
+    .map(
+      (u) =>
+        ` The order was reduced by ${u.loweredBefore} ${u.item} before the note already: was that for the same units? Then the draft is right.`
+    )
+    .join('');
   return {
     creditedUnits: {
       goods: its.goods.map(({ item, units, credited, rest, notes }) => ({
@@ -330,7 +345,7 @@ export async function creditedField(doc: Doc) {
                   : ', or did the debited ones come earlier and go back'
                 : ''
             }? Then the draft is right.`
-      } The books don't say which`,
+      }${lowered} The books don't say which`,
     },
   };
 }
