@@ -309,9 +309,10 @@ test('lead r52 (c): a shipment back-dated before a later-dated one that holds th
     `refused, naming the item, location, date, the later shipment and what's short: ${message}`
   );
   t.ok(
-    message.includes('Date it on or after 2026-10-30') &&
-      message.includes(`cancel and re-post Shipment ${later.name!}`),
-    'and the way out: the date later receipts cover it, or re-posting the later one'
+    message.includes(`the later documents Shipment ${later.name!} and any`) &&
+      message.includes('If 2026-10-24 is correct, keep it.') &&
+      !/Date it|[Cc]ancel and re-post/.test(message),
+    'and what to check: the actual date stays, and nothing is cancelled unasked'
   );
   t.equal(await count(), before, 'no stock ledger or ledger row written');
   t.equal(
@@ -405,8 +406,12 @@ test('lead r54, the FIFO controls: P1 costs 50 (the first receipt); P2 is refuse
   }
   t.ok(
     message.includes(later.name!) &&
-      message.includes('Date it on or after 2026-04-01'),
-    `P2: refused, naming ${later.name} and 1 April (${message.slice(0, 80)})`
+      message.includes('If 2026-03-01 is correct, keep it.') &&
+      !message.includes('2026-04-01'),
+    `P2: refused, naming ${later.name}, and no other day (${message.slice(
+      0,
+      80
+    )})`
   );
 });
 

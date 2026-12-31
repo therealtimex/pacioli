@@ -3538,7 +3538,7 @@ export interface BeforeItsBill {
   again?: boolean;
   /** Why not. */
   why?: string;
-  /** A return of a debit note's units: date it on the bill's day or later. */
+  /** A return of a debit note's units, dated before the bill. */
   goesBack?: boolean;
   /**
    * Issue 333: dated after the bill, before goods that had left or come back

@@ -37,7 +37,8 @@ for (const kind of KINDS)
       const said = await ask(c.g, held.name);
       const early = await refused(() => c.back(c.cheap, 1, '2026-12-09'));
       t.match(said, /posted since, dated after this return, so an amount/);
-      t.match(said, /dated 2026-12-10 or later/, 'it says which day');
+      t.match(said, /correct, keep it and ask your accountant/);
+      t.notOk(/or later|wentBackOn/.test(said), 'no other day is advised');
       t.equal(early.code, 'DATE', early.message);
       t.equal(early.details.return, later.name);
       t.equal(await drafts(c.g), 1, 'nothing more is drafted');
@@ -86,7 +87,8 @@ for (const method of METHODS)
     await post(P, (await back(receipt, lines, { date: '2026-12-15' })).name);
     const said = await ask(g, held.name);
     t.match(said, /posted since, dated after this return/);
-    t.match(said, /dated 2026-12-15 or later/);
+    t.match(said, /correct, keep it and ask your accountant/);
+    t.notOk(/or later|wentBackOn/.test(said), 'no other day is advised');
     const early = await refused(() =>
       back(receipt, lines, { date: '2026-12-13' })
     );
@@ -129,7 +131,8 @@ for (const method of METHODS)
     await c.post(P, later.name);
     await c.bill(1, 0, '2026-12-05');
     const said = await ask(c.g, held.name);
-    t.match(said, /dated 2026-12-09 or later/);
+    t.match(said, /correct, keep it and ask your accountant/);
+    t.notOk(/or later|wentBackOn/.test(said), 'no other day is advised');
     await discard(c.g, held.name);
     const its = await c.back(c.dear, 1, '2026-12-09', {
       wentBackOn: '2026-12-02',
@@ -163,7 +166,8 @@ for (const kind of KINDS)
         const said = await ask(g, its.name);
         if (kind === 'household') {
           t.match(said, /so an amount could stay/);
-          t.match(said, /dated 2026-12-12 or later/);
+          t.match(said, /correct, keep it and ask your accountant/);
+          t.notOk(/or later|wentBackOn/.test(said), 'no other day is advised');
           await discard(g, its.name);
           its = await back(receipt, lines, {
             date: '2026-12-12',

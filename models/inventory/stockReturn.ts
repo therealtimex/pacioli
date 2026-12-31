@@ -371,9 +371,12 @@ const forTheNote =
 
 const dayOfReturn = (doc: Doc) => toCalendarDate(doc.date as Date) ?? '';
 
-/** The way out where only the date of a draft is in the way. */
-const againFrom = (date: string) =>
-  `Ask the Human whether to enter it dated ${date} or later. If so, discard this return and draft it again with that date, and the day the goods went back as wentBackOn`;
+/**
+ * Where only the date of a return is in the way. The actual date stays: the day
+ * that Pacioli would take is no reason to use it.
+ */
+const keepDate = (check = 'Check') =>
+  `${check} the return date against the records. If it's correct, keep it and ask your accountant how to record the return before discarding or redrafting anything. A later posting date can change stock and costs for the intervening period`;
 
 /**
  * The one rule for the date of goods that go back without a bill: never before
@@ -455,7 +458,9 @@ async function assertDate(
   const isBill = later.bills.includes(last.name);
   throw new StockLinkError(
     'DATE',
-    `${last.name} of ${last.date} is posted. A return entered after it can't be dated before it: ask the Human whether to enter it dated ${last.date} or later, with the day the goods went back as wentBackOn`,
+    `${last.name} of ${
+      last.date
+    } is posted. A return entered after it can't be dated before it. ${keepDate()}`,
     { field: 'date', [isBill ? 'bill' : 'return']: last.name }
   );
 }
@@ -493,9 +498,11 @@ async function postedSince(
       isNoted
         ? `${now.notes.join(
             ', '
-          )} took some of these goods off a bill. ${forTheNote}. If they aren't: `
-        : ''
-    }${againFrom(later.last.date)}`,
+          )} took some of these goods off a bill. ${forTheNote}. If they aren't, ${keepDate(
+            'check'
+          )}`
+        : keepDate()
+    }`,
   };
 }
 
@@ -556,7 +563,9 @@ async function dayFor(
   if (lockDate && date <= lockDate)
     throw refuse(
       'date',
-      `the books are closed up to ${lockDate}. Date the return today and give the day the goods went back as wentBackOn`,
+      `the books are closed through ${lockDate}. Keep the actual return date ${
+        input.wentBackOn ?? date
+      }. Ask your accountant whether the period needs to be reopened or a separate posting date in an open period is appropriate. If they advise a separate posting date, record the actual return date in wentBackOn`,
       { lockDate }
     );
   return date;

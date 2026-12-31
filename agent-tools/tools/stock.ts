@@ -857,7 +857,7 @@ function createStockTool(schemaName: StockSchema): WriteTool {
   return {
     name: toolName,
     kind: 'write',
-    description: `#18: create ${what}. Each line names a stock item, a quantity and its location(s). The result shows \`posting\`, what it will post, and \`warnings\` (NOT_POSTABLE) when valuation would refuse posting it as it stands (#63: an outflow dated before later outflows that already took its stock; request_approval refuses it until it is re-dated or changed).${
+    description: `#18: create ${what}. Each line names a stock item, a quantity and its location(s). The result shows \`posting\`, what it will post, and \`warnings\` (NOT_POSTABLE) when valuation would refuse posting it as it stands (#63: an outflow dated before later outflows that already took its stock; request_approval refuses it as it stands).${
       movement
         ? ' A material receipt on the day of an opening entry that already holds stock returns `openingStock`: read its `note`, the same stock may now be counted twice.'
         : ''

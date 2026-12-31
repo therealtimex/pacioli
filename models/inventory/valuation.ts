@@ -2060,39 +2060,8 @@ async function lineValuesOf(
     const [item, location] = key.split('\u0000');
     const held = [...holders.get(key)!].join(', ');
     throw new ValidationError(
-      `${needed} of ${item} out of ${location} on ${date}: only ${unheld} there then aren't already used by later outflows, by their record (${held}); ${short} short. Taking theirs would value the same units twice, so nothing was posted. ${laterWayOut(
-        key,
-        short
-      )}`
+      `${needed} of ${item} out of ${location} on ${date}: only ${unheld} there then aren't already used by later outflows, by their record (${held}); ${short} short. Taking theirs would value the same units twice, so nothing was posted. Check this document's date, the later documents ${held} and any receipts or transfers missing from the books. If ${date} is correct, keep it. If the stock still doesn't cover this movement, ask your accountant before cancelling or re-entering anything.`
     );
-  }
-
-  /** The date from which later receipts cover `short`, as words. */
-  function laterWayOut(key: string, short: number): string {
-    const claimed = new Map<string, number>();
-    for (const e of later) {
-      if (e.quantity >= 0 || keyOf(e.item, e.location, e.batch) !== key)
-        continue;
-      for (const p of e.lots ?? [])
-        claimed.set(p.source, (claimed.get(p.source) ?? 0) + p.quantity);
-    }
-    let free = 0;
-    for (const e of later) {
-      if (e.quantity <= 0 || keyOf(e.item, e.location, e.batch) !== key)
-        continue;
-      const source = sourceOf(e.referenceType, e.referenceName);
-      free += Math.max(0, e.quantity - (claimed.get(source) ?? 0));
-      if (!isShort(short, free)) {
-        return `Date it on or after ${
-          e.date
-        }, when later receipts cover it, or cancel and re-post ${[
-          ...(holders.get(key) ?? []),
-        ].join(', ')}.`;
-      }
-    }
-    return `Cancel and re-post ${[...(holders.get(key) ?? [])].join(
-      ', '
-    )}, or date it after enough stock comes in.`;
   }
 
   const returnedCost = await returnedUnitCosts(doc);
@@ -3020,7 +2989,7 @@ async function lineValuesOf(
     )
       return null;
     return last > date && (await postsOn(last))
-      ? await dateAgain(fyo, date, last, outflows[0].item)
+      ? await dateAgain(fyo, date, last, outflows[0].item, true)
       : null;
   }
 
@@ -3086,7 +3055,7 @@ async function lineValuesOf(
       );
     const way =
       rest.why === 'elsewhere'
-        ? `There is more of ${item} in ${rest.location}, and the difference is for that. First move it to ${location}, then post this return, then move it back.`
+        ? `Pacioli shows more ${item} in ${rest.location}. The difference relates to that stock. Check where the goods actually went back from. If a transfer to ${location} took place but is missing, record it once on its actual date. If the records are right, keep them and ask your accountant how to enter this return.`
         : rest.why === 'later'
         ? await dateAgain(fyo, date, rest.date, item)
         : rest.why === 'tooFew'
@@ -3512,22 +3481,34 @@ async function earlierReturnsOf(doc: Doc): Promise<Map<string, number>> {
 const tooFewLeft = (item: string, location: string, from: string[]) =>
   `${item} moved again after that day, and too few are left at ${location} since. ${
     from.length
-      ? `There is more of it in ${list(
+      ? `Pacioli shows more stock in ${list(
           from
-        )}: first move it to ${location}, then draft this return again, dated on the day of that move or later.`
+        )}. Check where the goods actually went back from and on what date. If they moved to ${location} first, record that transfer on its actual date only if it's missing. Keep the actual return date. If Pacioli won't accept the return from the right warehouse on that date, ask your accountant before proceeding.`
       : 'If the goods really went back, a receipt may be missing, or something may be entered twice: check that first, or ask your accountant.'
   }`;
 
-/** A goods return can't be on its day: the way on. */
-async function dateAgain(fyo: Fyo, from: string, date: string, item: string) {
+/**
+ * A goods return can't be on its day. Its date stays when it is the actual one:
+ * `date` is no advice to use it. It only says how far the later records go,
+ * where the failure itself names no day (`isSaid`).
+ */
+async function dateAgain(
+  fyo: Fyo,
+  from: string,
+  date: string,
+  item: string,
+  isSaid = false
+) {
   const isNextYear =
     (await fiscalYearStartOn(fyo, from)) !==
     (await fiscalYearStartOn(fyo, date));
-  return `${item} moved or was billed after that day. Date this return ${date} or later: a draft keeps its date, so discard it and draft the return again.${
+  return `Pacioli has a later stock movement or bill for ${item}.${
+    isSaid ? '' : ` Check the later records for ${item} through ${date}.`
+  } Check the return date against your records. If ${from} is correct, keep that date. Show your accountant the receipt, both returns if there are two, any bill or debit note and this message before cancelling or re-entering anything.${
     isNextYear
-      ? ' That is in another financial year, and the goods left before it: ask your accountant first.'
+      ? ' The later date falls in another financial year. Ask your accountant before changing anything.'
       : ''
-  }`;
+  } If the draft date is wrong, discard the draft and make a new one with the actual return date.`;
 }
 
 /**
@@ -3554,14 +3535,13 @@ async function notedWayOut(
   );
   if (!later.length) return null;
   const bills = later.map((b) => b.name);
-  const day = later.reduce((a, b) => (b.day > a ? b.day : a), '');
   const notes = (await names({ returnAgainst: ['in', bills] })).map(
     (n) => n.name
   );
   if (!notes.length) return null;
   return `Units on debit note ${list(notes)} go back with what bill ${list(
     bills
-  )} put on them, and that bill is dated later. Draft the return dated on that bill's day (${day}) or later; if there is a draft of it already, discard that first. If the goods have to be shown as gone before that day, ask your accountant.`;
+  )} put on them, and that bill is dated later. Check both dates against your records. If the goods went back on ${date}, keep that date and ask your accountant how to enter the return.`;
 }
 
 /** Up to `quantity` from `lots` (taken in order; what is taken is removed). */

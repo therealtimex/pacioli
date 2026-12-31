@@ -187,7 +187,8 @@ test('FIFO: the back-dated shipment is drafted with a warning, and refused at re
   t.ok(
     /already used by later outflows/.test(err.message) &&
       err.message.includes(mayShipment) &&
-      err.message.includes('Date it on or after 2026-04-01') &&
+      err.message.includes('is correct, keep it. If the stock still') &&
+      !/Date it|re-post/.test(err.message) &&
       err.message.includes('No approval was requested'),
     `in the core's words, with the way out (${err.message.slice(0, 90)}…)`
   );
