@@ -96,6 +96,11 @@ export interface WrongAmounts {
   kin: string[];
   /** Only the documents say it: listed where an entry for its `kin` is. */
   isApart: boolean;
+  /**
+   * Issue 476: others came for the goods that went back, so its amounts are
+   * right in the books. Only for an entry that was made for them.
+   */
+  isReplaced?: boolean;
 }
 
 export const near = (n: number) => Math.round(n * 1e6) / 1e6;
@@ -190,6 +195,16 @@ export interface Receipt {
   cant: CantTell | null;
   /** Issue 358: it is right, whatever the walk says (wrongAmountsProof.ts). */
   isRight?: boolean;
+  /**
+   * Issue 379: goods went back on a return entered after a bill of a later day,
+   * and their debit note isn't in: it takes the bill's part off the goods kept.
+   */
+  waitsForNote?: boolean;
+  /**
+   * Of such goods, where others came for them from the order: no note comes,
+   * and the bill's part on them rightly stays on the goods, off 3389.
+   */
+  replaced?: number;
   /** Its cancelled bills, when none stands. */
   cancelled: string[];
   /** In the books, of the bills' part: by account and year, by place, 3389. */

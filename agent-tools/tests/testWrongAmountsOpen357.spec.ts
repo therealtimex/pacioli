@@ -15,7 +15,7 @@ import { wrongAmounts } from 'models/inventory/wrongAmounts';
 import { wrongAmountList } from '../wrongAmounts';
 import { Any, closeAll } from './vatCompany287';
 import { day, goods, METHODS } from './vatGoods287';
-import { books, Y26, Y27 } from './wrongAmountBooks357';
+import { books, noteOn3389, Y26, Y27 } from './wrongAmountBooks357';
 
 const AFTER = {
   en: /make a journal entry between the same cost account and 3389, after the stock/,
@@ -620,13 +620,16 @@ async function two(method: Any, bills: DocValueMap[], back: [number, number]) {
   const g = (await goods(method, 'household')) as Any;
   const a = (await g.item()) as string;
   const made: Any[] = [];
+  const billed: Any[] = [];
   for (const [i, line] of bills.entries()) {
     const lines = [{ item: a, quantity: 10, rate: 100000 }];
     made.push(await g.receive(lines, `2026-12-0${i + 1}`));
-    await g.billOf(made[i], '2026-12-14', { [a]: line });
+    billed.push(await g.billOf(made[i], '2026-12-14', { [a]: line }));
   }
   for (const [i, r] of made.entries())
     await g.sendBack(r, a, `2026-12-0${i + 6}`, back[i]);
+  for (const [i, bill] of billed.entries())
+    await noteOn3389(g, bill, '2026-12-15', { [a]: back[i] });
   const list = () => wrongAmountList(g.fyo, Y26);
   /** All of them go out and in with 3389, or 5 of them, in at 97,000. */
   const outAndIn = async (part = 0) => {

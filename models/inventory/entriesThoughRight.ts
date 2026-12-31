@@ -27,13 +27,16 @@ type Row = Record<string, string | number | null>;
 /**
  * Receipts that `entries` name, with a bill that put VAT or a discount on the
  * goods, and with nothing on 3389 by their documents: neither on `toDate` nor
- * today. `known`: those that a line has an amount or an answer for.
+ * today. `known`: those that a line has an amount or an answer for. `replaced`:
+ * what is on 3389 by their own documents is on that of the goods that replaced
+ * theirs, the other way (issue 476).
  */
 export async function namedThoughRight(
   fyo: Fyo,
   toDate: string,
   entries: Entry[],
-  known: Set<string>
+  known: Set<string>,
+  replaced: Set<string> = new Set()
 ): Promise<Named[]> {
   const account = receivedNotBilledAccount(fyo);
   const { PurchaseReceipt, PurchaseInvoice } = ModelNameEnum;
@@ -98,7 +101,8 @@ export async function namedThoughRight(
       ...[own, ...back].map((r) => ({ schemaName: PurchaseReceipt, r })),
       ...[...mine, ...notes].map((r) => ({ schemaName: PurchaseInvoice, r })),
     ];
-    for (const last of [toDate, '9999-12-31']) {
+    const days = replaced.has(receipt) ? [] : [toDate, '9999-12-31'];
+    for (const last of days) {
       const papers = rows
         .filter(({ r }) => day(r) <= last)
         .map(({ schemaName, r }) => ({ schemaName, name: text(r.name) }));

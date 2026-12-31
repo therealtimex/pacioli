@@ -40,9 +40,9 @@ export function wentByLine(receipt: string, entries: ValuedEntry[]): boolean {
 }
 
 /**
- * Issue 364: at average cost, the units that went back on a return entered after
- * a bill that is dated after it: by goods, and of each stock entry. The bill's
- * VAT or discount on them is on the goods kept until its debit note takes it.
+ * Issue 364: the stock entries of units that went back on a return entered after
+ * a bill that is dated after it. The bill's VAT or discount on them is on the
+ * goods kept until its debit note takes it. None where all have their note.
  */
 export async function enteredLate(
   fyo: Fyo,
@@ -50,8 +50,18 @@ export async function enteredLate(
   entries: ValuedEntry[],
   invoices: Map<string, { date: string }>
 ): Promise<Set<ValuedEntry>> {
-  const its = entries.filter((e) => e.quantity < 0 && e.lot === r.name);
-  if (!its.length || !r.bills.length || r.notes.length) return new Set();
+  const isNoted = (key: string) => {
+    const units = (of: { units: number }[]) =>
+      near(of.reduce((a, x) => a + x.units, 0));
+    const sent = back.filter((e) => goodsKey(e.item, e.batch) === key);
+    return (
+      units(r.goods.get(key)?.notes ?? []) >=
+      units(sent.map((e) => ({ units: -e.quantity })))
+    );
+  };
+  const back = entries.filter((e) => e.quantity < 0 && e.lot === r.name);
+  const its = back.filter((e) => !isNoted(goodsKey(e.item, e.batch)));
+  if (!its.length || !r.bills.length) return new Set();
   const times = await postedAt(fyo, r.bills);
   return new Set(
     its.filter((e) =>
