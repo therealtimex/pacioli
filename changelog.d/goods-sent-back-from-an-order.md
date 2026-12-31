@@ -1,0 +1,3 @@
+### Fixed
+
+- **A missing debit note is named when the goods receipt and the bill were both made from the purchase order** (#486, #379). You sent goods back to the supplier, and the bill made from the order still had them. Month end said nothing, so you could pay for goods you no longer have. Now Month end lists the goods that went back without a debit note, as it does when the bill was made from the goods receipt. The bill’s draft and its approval page ask first whether the supplier’s invoice has the goods that went back. Month end still doesn’t name them when the order has more than one bill for the same goods.
