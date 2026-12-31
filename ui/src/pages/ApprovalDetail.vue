@@ -1373,6 +1373,13 @@ const ratesAbove = computed(
               v-if="approval.restStays"
               :rests="approval.restStays"
             />
+            <!-- The same beside the cancel of a stock issue or production. -->
+            <RestStaysNotice
+              v-if="approval.usedStays"
+              :rests="approval.usedStays"
+              :title="t('usedStays.title')"
+              data-test="used-stays"
+            />
             <!-- An invoice of a closed order, or its cancel. -->
             <RestStaysNotice
               v-if="approval.closedOrder"

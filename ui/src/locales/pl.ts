@@ -12420,6 +12420,7 @@ export default language({
     'closedOrder.cancel':
       'Nie da się tego ponownie zafakturować z zamkniętego zamówienia',
     'restStays.title': 'Koszt sprzedanych towarów może być niedokładny',
+    'usedStays.title': 'Sprawdź koszty po zwrocie towaru dostawcy',
     'worthOutside.title': 'Wartość pozostałych towarów nie pasuje do ich cen',
     'returnsWrongWay.title': 'Konto zapasów jest niedokładne po zwrocie od klienta',
     'offAfterCancel.title': 'Wartość zapasów może być niedokładna po anulowaniu dokumentu',

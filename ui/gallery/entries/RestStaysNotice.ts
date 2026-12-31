@@ -3,6 +3,8 @@ import {
   OFF_AFTER_CANCEL,
   OFF_AFTER_CANCEL_LINE,
   REST_STAYS,
+  USED_STAYS,
+  USED_STAYS_LINE,
   REST_STAYS_LINE as LINE,
   WORTH_OUTSIDE,
   WORTH_OUTSIDE_LINE,
@@ -69,6 +71,23 @@ const showWrongWay = (way: keyof typeof WRONG_WAY_LINE) => {
     },
     title: t('returnsWrongWay.title'),
     'data-test': 'returns-wrong-way',
+  });
+};
+const showUsed = (when: keyof typeof USED_STAYS) => {
+  const of = (s: string) =>
+    s
+      .replace('{item}', 'Trà mẫu')
+      .replace('{account}', '6422 - Chi phí quản lý doanh nghiệp')
+      .replace('{amount}', '50.000 đồng')
+      .replace('{documents}', 'PREC-1003');
+  const { en, vi, pl } = USED_STAYS_LINE[when === 'asked' ? 'high' : 'several'];
+  return h(RestStaysNotice, {
+    rests: {
+      lines: [{ en: of(en), vi: of(vi), pl: of(pl) }],
+      words: USED_STAYS[when],
+    },
+    title: t('usedStays.title'),
+    'data-test': 'used-stays',
   });
 };
 /** An invoice of a closed order, or its cancel: agent-tools/closedOrder.ts. */
@@ -204,6 +223,33 @@ export default defineEntry({
         as({ ...SIGNED_IN.vnOwner, lang: 'vi' }, () =>
           h('div', { class: 'space-y-4' }, [show(['Trà mẫu']), showOutside()])
         ),
+    },
+    {
+      id: 'used-asked',
+      kind: 'other',
+      label: 'Beside the request to cancel a stock issue or a production',
+      render: () => showUsed('asked'),
+    },
+    {
+      id: 'used-asked-vi',
+      kind: 'other',
+      label: 'The same, in Vietnamese',
+      render: () =>
+        as({ ...SIGNED_IN.vnOwner, lang: 'vi' }, () => showUsed('asked')),
+    },
+    {
+      id: 'used-cancelled',
+      kind: 'other',
+      label:
+        'The same at Month end after the cancel, one receipt at two prices',
+      render: () => showUsed('cancelled'),
+    },
+    {
+      id: 'used-cancelled-pl',
+      kind: 'other',
+      label: 'The same, in Polish',
+      render: () =>
+        as({ ...SIGNED_IN.owner, lang: 'pl' }, () => showUsed('cancelled')),
     },
     {
       id: 'wrong-way',

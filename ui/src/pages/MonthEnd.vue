@@ -829,6 +829,13 @@ const owner = computed(hasOwnerMenu);
                 v-if="check.data.value.restStays"
                 :rests="check.data.value.restStays"
               />
+              <!-- The same after a cancelled stock issue or production. -->
+              <RestStaysNotice
+                v-if="check.data.value.usedStays"
+                :rests="check.data.value.usedStays"
+                :title="t('usedStays.title')"
+                data-test="used-stays"
+              />
               <!-- Issue 443: a stock value outside the prices of the goods. -->
               <RestStaysNotice
                 v-if="check.data.value.worthOutside"

@@ -11836,6 +11836,7 @@ export default language({
     'closedOrder.cancel':
       'This can’t be invoiced from the closed order again',
     'restStays.title': 'The cost of goods sold can be off',
+    'usedStays.title': 'Check costs after a supplier return',
     'worthOutside.title': "The value of goods left in stock doesn't fit their prices",
     'returnsWrongWay.title': "The stock account is off after a customer's return",
     'offAfterCancel.title': 'The value of goods left in stock can be off after a cancel',
