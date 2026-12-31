@@ -6,11 +6,12 @@
  */
 import type { Fyo } from 'fyo';
 import { customerReturnsWrongWay } from 'models/inventory/customerReturnsWrongWay';
-import { fiscalYearOf } from 'models/fiscalYear';
+import { fiscalYearOf, previousFiscalYear } from 'models/fiscalYear';
 import { cancelOrder } from 'models/inventory/cancelOrder';
 import { creditFirst } from 'models/inventory/creditFirst';
 import { madeThatStays, takenSince } from 'models/inventory/madeStays';
 import type { MadeStays } from 'models/inventory/madeStays';
+import { notesAfterCancel } from 'models/inventory/notesAfterCancel';
 import { notesLeftOff } from 'models/inventory/notesSince';
 import { offAfterCancel } from 'models/inventory/offAfterCancel';
 import { receivedNotBilledAccount } from 'models/inventory/receiptDiscount';
@@ -32,6 +33,9 @@ import {
   AND_MORE,
   MADE_STAYS,
   MADE_STAYS_TITLE,
+  NOTES_AFTER_CANCEL,
+  NOTES_AFTER_CANCEL_LINE,
+  NOTES_AFTER_CANCEL_TITLE,
   NOTES_LEFT_OFF,
   NOTES_LEFT_OFF_LINE,
   NOTES_LEFT_OFF_TITLE,
@@ -245,6 +249,40 @@ async function madeView(
   return { lines, words, title: MADE_STAYS_TITLE[head] };
 }
 
+/**
+ * Issue 488: debit notes left off by the cancel of an earlier one, to the end
+ * of the year after theirs: in it, their own year is closed. Not for good, as
+ * an entry that corrected it can't be told from others.
+ */
+async function laterNotesView(
+  fyo: Fyo,
+  toDate: string
+): Promise<RestStaysView | null> {
+  const year = await fiscalYearOf(fyo, toDate);
+  const { start } = await previousFiscalYear(fyo, year);
+  const all = await notesAfterCancel(fyo, { fromDate: start, toDate });
+  if (!all.length) return null;
+  const account = receivedNotBilledAccount(fyo) ?? '';
+  const dated = (
+    later: typeof all[number]['later'],
+    lang: 'en' | 'vi' | 'pl'
+  ) => later.map((n) => `${n.name} (${dayWords(n.date)[lang]})`).join(', ');
+  return {
+    lines: all.map(({ receipt, cancelled, later, off }) =>
+      fillReturnWords(NOTES_AFTER_CANCEL_LINE[off ? 'exact' : 'unsure'], {
+        cancelled: cancelled.join(', '),
+        later: {
+          ...{ en: dated(later, 'en'), vi: dated(later, 'vi') },
+          pl: dated(later, 'pl'),
+        },
+        ...{ account, receipt, amount: off ? amountIn(fyo, off.abs()) : '' },
+      })
+    ),
+    words: NOTES_AFTER_CANCEL,
+    title: NOTES_AFTER_CANCEL_TITLE,
+  };
+}
+
 /** At Month end, on `toDate`: each only where there is one. */
 export async function restsOn(
   fyo: Fyo,
@@ -256,6 +294,7 @@ export async function restsOn(
   worthOutside?: RestStaysView;
   returnsWrongWay?: RestStaysView;
   offAfterCancel?: RestStaysView;
+  notesAfterCancel?: RestStaysView;
 }> {
   const outside = await worthsOutside(fyo, { toDate });
   // Each item once: a value that is known to be off, before what can be.
@@ -273,6 +312,7 @@ export async function restsOn(
   const worthOutside = outsideView(fyo, outside);
   const returnsWrongWay = await wrongWayView(fyo, toDate);
   const afterCancel = await cancelView(fyo, toDate);
+  const laterNotes = await laterNotesView(fyo, toDate);
   return {
     ...(restStays ? { restStays } : {}),
     ...(usedStays ? { usedStays } : {}),
@@ -280,6 +320,7 @@ export async function restsOn(
     ...(worthOutside ? { worthOutside } : {}),
     ...(returnsWrongWay ? { returnsWrongWay } : {}),
     ...(afterCancel ? { offAfterCancel: afterCancel } : {}),
+    ...(laterNotes ? { notesAfterCancel: laterNotes } : {}),
   };
 }
 

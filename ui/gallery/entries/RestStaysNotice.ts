@@ -2,6 +2,12 @@ import { h } from 'vue';
 import {
   MADE_STAYS,
   MADE_STAYS_TITLE,
+  NOTES_AFTER_CANCEL,
+  NOTES_AFTER_CANCEL_LINE,
+  NOTES_AFTER_CANCEL_TITLE,
+  NOTES_LEFT_OFF,
+  NOTES_LEFT_OFF_LINE,
+  NOTES_LEFT_OFF_TITLE,
   OFF_AFTER_CANCEL,
   OFF_AFTER_CANCEL_LINE,
   OTHERS_TITLE,
@@ -185,6 +191,34 @@ const showCancelled = (ways: (keyof typeof OFF_AFTER_CANCEL_LINE)[]) => {
     },
     title: t('offAfterCancel.title'),
     'data-test': 'off-after-cancel',
+  });
+};
+/** Issue 488: before an earlier debit note is cancelled, and afterwards. */
+const showNotes = (when: 'before' | 'after') => {
+  const lines =
+    when === 'after' ? NOTES_AFTER_CANCEL_LINE : NOTES_LEFT_OFF_LINE;
+  const of = (s: string, later: string) =>
+    s
+      .replace(/\{(note|cancelled)\}/g, 'PINV-1002')
+      .replace(/\{later\}/g, later)
+      .replace('{receipt}', 'PREC-1001')
+      .replace('{account}', '3389 - Hàng đã nhận chưa có hóa đơn')
+      .replace('{amount}', '16.000 đồng');
+  return h(RestStaysNotice, {
+    rests: {
+      lines: (['exact', 'unsure'] as const).map((way, i) => {
+        const [{ en, vi, pl }, later] = [lines[way], `PINV-${1003 + i}`];
+        const on = (date: string) =>
+          when === 'after' ? `${later} (${date})` : later;
+        return {
+          en: of(en, on('5 Nov 2026')),
+          vi: of(vi, on('05/11/2026')),
+          pl: of(pl, on('05.11.2026')),
+        };
+      }),
+      words: when === 'after' ? NOTES_AFTER_CANCEL : NOTES_LEFT_OFF,
+      title: when === 'after' ? NOTES_AFTER_CANCEL_TITLE : NOTES_LEFT_OFF_TITLE,
+    },
   });
 };
 const showShippedLater = (kind: 'cut' | 'fuel', count = 2) =>
@@ -461,6 +495,23 @@ export default defineEntry({
       label: 'Issue 467, without any amount',
       render: () => showCancelled(['late', 'changed', 'made', 'from', 'same']),
     },
+    ...(['before', 'after'] as const).flatMap((when) => [
+      {
+        id: `notes-${when}`,
+        kind: 'other' as const,
+        label:
+          when === 'before'
+            ? 'Issue 488, at approval: a later debit note depends on it'
+            : 'Issue 488, at Month end: an earlier debit note was cancelled',
+        render: () => showNotes(when),
+      },
+      ...(['vi', 'pl'] as const).map((lang) => ({
+        id: `notes-${when}-${lang}`,
+        kind: 'other' as const,
+        label: `The same, ${lang}`,
+        render: () => as({ ...SIGNED_IN.vnOwner, lang }, () => showNotes(when)),
+      })),
+    ]),
     {
       id: 'vat-shipped-later',
       kind: 'other',

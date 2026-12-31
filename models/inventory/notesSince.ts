@@ -27,7 +27,7 @@ import type { DocumentRef } from './standsFirst';
 import { receiptRatesOf, sourceOf } from './valuation';
 
 const INVOICE = ModelNameEnum.PurchaseInvoice as string;
-const LEAST = 1e-6;
+export const LEAST = 1e-6;
 
 /** A later debit note that counts on the one that is cancelled. */
 export interface CountsOnIt {
@@ -47,7 +47,7 @@ interface LineRead {
 }
 
 /** By line of `lines`; one without a part is all of goods that went back. */
-function byLine(
+export function byLine(
   fyo: Fyo,
   lines: (NoteLine & { index: number })[],
   parts: NoteBackPart[]
@@ -66,22 +66,26 @@ function byLine(
   });
 }
 
-const isSame = (a: number, b: number) => Math.abs(a - b) < LEAST;
+export const isSame = (a: number, b: number) => Math.abs(a - b) < LEAST;
 
-/** The posted debit notes for goods of `receipt`, in the order they posted. */
-async function notesOf(fyo: Fyo, receipt: string) {
-  const live = { submitted: true, cancelled: false };
+/**
+ * The posted debit notes for goods of `receipt`, in the order they posted; or
+ * those of its bills that were cancelled.
+ */
+export async function notesOf(fyo: Fyo, receipt: string, cancelled = false) {
   const names = async (filters: Record<string, unknown>) =>
     (await fyo.db.getAllRaw(INVOICE, {
       fields: ['name', 'returnAgainst'],
-      filters: { ...filters, ...live } as never,
+      filters: { submitted: true, ...filters } as never,
     })) as { name: string; returnAgainst?: string }[];
-  const bills = (await names({ backReference: receipt })).filter(
-    (r) => !r.returnAgainst
-  );
+  const bills = (
+    await names({ backReference: receipt, cancelled: false })
+  ).filter((r) => !r.returnAgainst);
   if (!bills.length) return [];
   const notes = (
-    await names({ returnAgainst: ['in', bills.map((b) => b.name)] })
+    await names({
+      ...{ returnAgainst: ['in', bills.map((b) => b.name)], cancelled },
+    })
   ).map((r) => r.name);
   const times = await postedAt(fyo, notes);
   // The clock of a computer can go back; the ledger's own numbers don't.
@@ -204,7 +208,7 @@ export async function notesCountingOn(
 }
 
 /** `noteLines` with the place of each in the note. */
-function indexed(note: Invoice, lines: NoteLine[]) {
+export function indexed(note: Invoice, lines: NoteLine[]) {
   const account = receivedNotBilledAccount(note.fyo);
   const at = ((note.items ?? []) as { account?: string }[]).flatMap((x, i) =>
     x.account === account ? [i] : []
@@ -250,7 +254,6 @@ async function assertNoneCounts(
 ): Promise<void> {
   const counting = await notesCountingOn(note, without);
   if (!counting.length) return;
-  if (!without && (await isClosed(note))) return;
   const later = latestFirst(counting);
   const first = without ? later : await orderBefore(note, later);
   if (!first) return;

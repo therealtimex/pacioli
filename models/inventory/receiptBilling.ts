@@ -132,7 +132,7 @@ export function billUnits(
 
 /** Units, rounded off money's leftovers (a thousandth of a unit). */
 const units = (x: number) => Math.round(x * 1000) / 1000;
-const keyOf = (item: string, batch: unknown) =>
+export const keyOf = (item: string, batch: unknown) =>
   `${item}\u0000${(batch as string) || ''}`;
 const dayOf = (d: unknown) =>
   storedCalendarDate(d as Date | string) ?? String(d ?? '').slice(0, 10);
@@ -560,7 +560,7 @@ export function keptOf(
 }
 
 /** A receipt return's units and stock value out, per item and batch. */
-async function returnedOf(
+export async function returnedOf(
   fyo: Fyo,
   name: string
 ): Promise<[string, number, Money, number, number | null, number][]> {

@@ -9,6 +9,7 @@ import type { Doc } from 'fyo/model/doc';
 import { setPeriodLock } from 'models/closing/periodLock';
 import { notesCountingOn, NotesSince } from 'models/inventory/notesSince';
 import test from 'tape';
+import { exemptBooksRule } from 'tests/booksSound';
 import { withReturnReason } from 'tests/helpers';
 import { wholeBill } from 'tests/wholeBill';
 import { invokeAgentTool } from '../invoke';
@@ -40,7 +41,7 @@ async function shop(
   kind: Any,
   lines: (number | string)[][],
   steps: Step[],
-  /** Off each line of the bill, in đồng. */
+  /** Off each unit of the bill, in đồng. */
   amountOff = 0
 ) {
   const g = (await goods(method, kind)) as Any;
@@ -132,7 +133,7 @@ async function shop(
   const idOf = (name: string) =>
     Object.keys(docs).find((id) => docs[id].name === name) ?? name;
   return {
-    ...{ fyo, enter, docs },
+    ...{ fyo, enter, docs, acc: g.acc as (code: string) => string },
     cancel: async (id: string): Promise<string> => {
       try {
         await (await fresh(id)).cancel();
@@ -169,6 +170,15 @@ async function shop(
       const at = { schemaName, name: String(name), action: 'cancel' };
       return (await withRestStays(fyo, at)).restStays ?? null;
     },
+    /** What Month end says of notes left off, at the end of a month. */
+    monthEnd: async (toDate = '2026-11-30') =>
+      (
+        (
+          await invokeAgentTool(fyo, 'get_period_close_check', {
+            ...{ fromDate: `${toDate.slice(0, 7)}-01`, toDate },
+          })
+        ).result as Any
+      ).notesAfterCancel ?? null,
     books: async () => {
       const all: Record<string, number> = {};
       const add = (key: string, n: number) => {
@@ -216,6 +226,7 @@ for (const method of [FIFO, AVERAGE])
       t.equal(await s.cancel('N'), '', 'then this one');
       await s.enter(K);
       t.deepEqual(await s.books(), twin, 'as if it had never been there');
+      t.equal(await s.monthEnd(), null, 'nothing at Month end');
       await closeAll();
       t.end();
     });
@@ -229,6 +240,7 @@ test('488: without the check the books stay off by that amount', async (t) => {
     t.equal(await s.cancel('N'), '', 'goes through');
     const now = await s.books();
     t.equal(Math.abs(now['3389'] - twin['3389']), 16000, '3389');
+    t.match((await s.monthEnd()).lines[0].en, /is 16[,.]000/, 'Month end');
   } finally {
     NotesSince.assertNone = assertNone;
   }
@@ -251,6 +263,7 @@ test('488: what may still go', async (t) => {
     const s = await shop(FIFO, 'household', TWO, steps);
     t.equal(await s.counting('N'), '', `${name}: none counts on it`);
     t.equal(await s.cancel('N'), '', `${name}: goes`);
+    t.equal(await s.monthEnd(), null, `${name}: nothing at Month end`);
     t.deepEqual(await s.books(), await twin.books(), `${name}: right`);
   }
   await closeAll();
@@ -381,6 +394,55 @@ test('488: a reading that does not give what it posted', async (t) => {
   t.end();
 });
 
+test('488: Month end is silent about a reading that is not what it posted', async (t) => {
+  // Four were used. Read again, the last of them went out after the later
+  // note: it would have had one of the first note's units, not two.
+  const s = await shop(FIFO, 'household', TWO, [N, V, ['X', 'U1', 4], K]);
+  for (const { name } of (await s.fyo.db.getAllRaw('StockLedgerEntry', {
+    fields: ['name'],
+    filters: { referenceName: String(s.docs.X.name) },
+  })) as { name: string }[])
+    await s.fyo.db.update('StockLedgerEntry', {
+      ...{ name, created: new Date(Date.now() + 1000) },
+    });
+  const { assertNone } = NotesSince;
+  NotesSince.assertNone = () => Promise.resolve();
+  try {
+    t.equal(await s.counting('N'), 'K:?', 'counts, without an amount');
+    t.equal(await s.cancel('N'), '', 'without the check it goes');
+    t.equal(await s.monthEnd(), null, 'no amount that may be wrong');
+  } finally {
+    NotesSince.assertNone = assertNone;
+  }
+  await closeAll();
+  t.end();
+});
+
+test('488: Month end has no amount where units of two prices moved', async (t) => {
+  const lines = [
+    [4, 50000],
+    [4, 80000],
+  ];
+  const s = await shop(FIFO, 'household', lines, [
+    ['A', 'B1@50000', 3],
+    ['N', 'N3@50000', 4],
+    ['V', 'U2', 4],
+    ['K', 'N1@50000', 5],
+    ['L', 'N3@80000', 5],
+  ]);
+  const { assertNone } = NotesSince;
+  NotesSince.assertNone = () => Promise.resolve();
+  try {
+    t.equal(await s.cancel('N'), '', 'without the check it goes');
+    const { lines: said } = await s.monthEnd();
+    t.match(said[0].en, /can’t tell by how much/, said[0].en);
+  } finally {
+    NotesSince.assertNone = assertNone;
+  }
+  await closeAll();
+  t.end();
+});
+
 test('488: where the later note has to stay', async (t) => {
   const steps: Step[] = [
     ['V', 'U4', 4],
@@ -404,6 +466,27 @@ test('488: where the later note has to stay', async (t) => {
   t.equal(await s.cancel('N'), '', 'and goes');
   const now = await s.books();
   t.equal(Math.abs(now['3389'] - twin['3389']), 16000, 'off by what it said');
+  // And afterwards, at Month end, until the first one is entered again.
+  const [n, k] = [s.docs.N.name, s.docs.K.name].map(String);
+  for (const toDate of ['2026-11-30', '2026-12-31']) {
+    const { lines, title, words } = await s.monthEnd(toDate);
+    t.equal(lines.length, 1, toDate);
+    t.ok(lines[0].en.startsWith(`Cancelled debit notes · ${n}. `), 'the first');
+    const { en, vi, pl } = lines[0];
+    t.ok(en.includes(` to check · ${k} (5 Nov 2026). `), `later: ${en}`);
+    t.ok(vi.includes(`${k} (05/11/2026)`), `its date: ${vi}`);
+    t.ok(pl.includes(`${k} (05.11.2026)`), `its date: ${pl}`);
+    t.match(lines[0].en, /3389.* is 16[,.]000/, 'the same amount');
+    t.ok(title.vi && title.pl && words.vi && words.pl, 'in each language');
+  }
+  t.equal(await s.monthEnd('2026-10-31'), null, 'not before the later note');
+  await s.enter(['N2', 'N2@50000', 31]);
+  t.equal(await s.monthEnd('2026-12-31'), null, 'entered again: right');
+  t.match(
+    (await s.monthEnd('2026-11-30')).lines[0].en,
+    /is 16[,.]000/,
+    'a note of December changes nothing for November'
+  );
   await closeAll();
   t.end();
 });
@@ -423,8 +506,8 @@ test('488: the later note is refunded', async (t) => {
 });
 
 test('488: two differences that even out are told one by one', async (t) => {
-  // Each unit has 10,000 off: at 50,000 that is more than its VAT, at 170,000
-  // as much less.
+  // Each unit has 10,000 off. With the VAT on the rest that is 6,000 less at
+  // 50,000, and 6,000 more at 170,000.
   const lines = [
     [4, 50000],
     [4, 170000],
@@ -436,7 +519,7 @@ test('488: two differences that even out are told one by one', async (t) => {
     ['L', 'N2@170000', 6],
   ];
   const first: Step = ['N', 'N4@90000', 31];
-  const off = 40000;
+  const off = 10000;
   const twin = await shop(FIFO, 'household', lines, steps, off);
   const s = await shop(FIFO, 'household', lines, [first, ...steps], off);
   await lock(s.fyo, '2026-11-30');
@@ -451,6 +534,11 @@ test('488: two differences that even out are told one by one', async (t) => {
   t.equal(await s.cancel('N'), '', 'goes');
   const [now, right] = [await s.books(), await twin.books()];
   t.equal(now['3389'], right['3389'], 'together nothing on 3389');
+  const { lines: after } = await s.monthEnd();
+  t.equal(after.length, 1, 'Month end still names them');
+  for (const id of ['K', 'L'])
+    t.ok(after[0].en.includes(String(s.docs[id].name)), id);
+  t.match(after[0].en, /can’t tell by how much/, 'without a sum');
   await closeAll();
   t.end();
 });
@@ -494,11 +582,31 @@ test('488: the clock went back between the two', async (t) => {
   t.end();
 });
 
+test('488: a clock that went back, and enough left for both', async (t) => {
+  const s = await shop(FIFO, 'household', TWO, [N, K]);
+  t.equal(await s.counting('N'), '', 'by its time: nothing counts on it');
+  const knex = (await knexOf(s.fyo)) as Any;
+  // Just before the first one: read then, it still gives what it posted.
+  const [first] = (await knex('AccountingLedgerEntry')
+    .where({ referenceName: String(s.docs.N.name) })
+    .select('created')) as { created: string | number }[];
+  const created = new Date(new Date(first.created).getTime() - 1);
+  for (const table of ['AccountingLedgerEntry', 'StockLedgerEntry'])
+    await knex(table)
+      .where({ referenceName: String(s.docs.K.name) })
+      .update({ created: created.toISOString() });
+  t.equal(await s.counting('N'), 'K:?', "its time can't say so any more");
+  await closeAll();
+  t.end();
+});
+
 test('488: goods an older version sent back at the price of the receipt', async (t) => {
   const { assertNone } = NotesSince;
   const lines = [[6, 80000]];
+  const made: Awaited<ReturnType<typeof shop>>[] = [];
   const old = async (steps: Step[]) => {
     const s = await shop(FIFO, 'household', lines, [['B', 'B2@80000', 2]]);
+    made.push(s);
     // Before issue 346 it didn't say how many were billed, and their VAT
     // stayed in stock.
     for (const r of (await s.fyo.db.getAllRaw('StockLedgerEntry', {
@@ -526,11 +634,257 @@ test('488: goods an older version sent back at the price of the receipt', async 
   NotesSince.assertNone = () => Promise.resolve();
   try {
     t.equal(await s.cancel('N'), '', 'without the check it goes');
+    t.equal(await s.monthEnd(), null, 'no proof there: Month end is silent');
   } finally {
     NotesSince.assertNone = assertNone;
   }
   const now = await s.books();
-  t.equal(Math.abs(now['3389'] - twin['3389']), 16000, 'and 3389 is off');
+  const off = (now['3389'] ?? 0) - (twin['3389'] ?? 0);
+  t.equal(Math.abs(off), 16000, 'and 3389 is off');
+  for (const x of made)
+    exemptBooksRule(x.fyo, 'R5', 'the value of a goods return is changed here');
+  await closeAll();
+  t.end();
+});
+
+test('488: Month end by the dates of the notes', async (t) => {
+  const { assertNone } = NotesSince;
+  NotesSince.assertNone = () => Promise.resolve();
+  try {
+    // K in November and L in December each took units that N had left.
+    const steps: Step[] = [
+      ['N', 'N3@50000', 3],
+      ['V', 'U3', 4],
+      ['K', 'N2@80000', 5],
+      ['L', 'N2@80000', 36],
+    ];
+    const s = await shop(FIFO, 'household', TWO, steps);
+    t.equal(await s.cancel('N'), '', 'cancelled');
+    // One that came and went after them changed neither.
+    await s.enter(['X', 'N1@50000', 37]);
+    t.equal(await s.cancel('X'), '', 'a third one too');
+    const said = async (toDate: string) =>
+      ((await s.monthEnd(toDate))?.lines[0].en as string) ?? '';
+    const [k, l] = [s.docs.K.name, s.docs.L.name].map(String);
+    const november = await said('2026-11-30');
+    t.match(november, /is 8[,.]000/, 'only the note of November');
+    t.ok(november.includes(k) && !november.includes(l), 'and its name');
+    const december = await said('2026-12-31');
+    t.match(december, /is 24[,.]000/, 'both');
+    t.ok(december.includes(k) && december.includes(l), 'both names');
+    const x = String(s.docs.X.name);
+    t.notOk(`${november} ${december}`.includes(x), 'not the third one');
+    t.ok(december.includes(`${k} (5 Nov 2026), ${l} (6 Dec 2026)`), 'dated');
+    // While that year is closed, and no longer than the year after it.
+    for (const day of ['2027-01-31', '2027-12-31'])
+      t.equal(await said(day), december, `${day}: the same`);
+    t.equal(await said('2028-01-31'), '', 'not in the second year after');
+    // An entry by hand isn't told from others: the notice says so itself.
+    const entry = s.fyo.doc.getNewDoc('JournalEntry', {
+      ...{ entryType: 'Journal Entry', date: day('2026-12-31') },
+      accounts: [
+        { account: s.acc('3389'), debit: s.fyo.pesa(24000) },
+        { account: s.acc('6422'), credit: s.fyo.pesa(24000) },
+      ],
+    });
+    await entry.sync();
+    await entry.submit();
+    t.equal(await said('2026-12-31'), december, 'it stays after an entry');
+    // A year from April to March: both notes are in the one to March 2027.
+    await s.fyo.singles.AccountingSettings!.setAndSync({
+      ...{ fiscalYearStart: day('2026-04-01') },
+      ...{ fiscalYearEnd: day('2027-03-31') },
+    });
+    for (const on of ['2027-04-30', '2028-03-31'])
+      t.equal(await said(on), december, `${on}: the year after`);
+    t.equal(await said('2028-04-30'), '', 'and no longer');
+  } finally {
+    NotesSince.assertNone = assertNone;
+  }
+  await closeAll();
+  t.end();
+});
+
+test('488: Month end after goods went back since', async (t) => {
+  const { assertNone } = NotesSince;
+  NotesSince.assertNone = () => Promise.resolve();
+  const steps = (price: number): Step[] => [
+    ['N', 'N3@50000'.replace('50000', String(price)), 3],
+    ['V', 'U3', 4],
+    ['K', `N3@${price === 50000 ? 80000 : price}`, 5],
+  ];
+  try {
+    for (const method of [FIFO, AVERAGE]) {
+      // One price: four were here for the six of both notes. Two units of the
+      // later one are off, and as many go back first as were left for it.
+      const s = await shop(method, 'household', [[7, 60000]], steps(60000));
+      t.equal(await s.cancel('N'), '', `${method}: cancelled`);
+      const said = async (toDate: string) =>
+        /is ([\d.,]+\d)/.exec((await s.monthEnd(toDate))?.lines[0].en)?.[1] ??
+        '';
+      t.match(await said('2026-11-30'), /^12[,.]000$/, 'two units');
+      await s.enter(['B', 'B2@60000', 6]);
+      t.match(await said('2026-11-30'), /^6[,.]000$/, 'two back: one unit');
+      await s.enter(['C', 'B1@60000', 36]);
+      t.equal(await said('2026-12-31'), '', 'all back: right again');
+      t.match(await said('2026-11-30'), /^6[,.]000$/, 'not yet in November');
+      // A further note finds the goods that are left, and no more.
+      const more = await shop(
+        method,
+        'household',
+        [[9, 60000]],
+        [
+          ...([['N', 'N3@60000', 3]] as Step[]),
+          ...([['V', 'U6', 4]] as Step[]),
+          ...([['K', 'N3@60000', 5]] as Step[]),
+        ]
+      );
+      t.equal(await more.cancel('N'), '', 'cancelled');
+      const left = async () =>
+        String((await more.monthEnd())?.lines[0].en ?? '');
+      t.match(await left(), /is 18[,.]000/, 'three units');
+      await more.enter(['B', 'B1@60000', 6]);
+      t.match(await left(), /is 12[,.]000/, 'one back: two');
+      const twin = await shop(
+        method,
+        'household',
+        [[9, 60000]],
+        [
+          ...([['V', 'U6', 4]] as Step[]),
+          ...([['K', 'N3@60000', 5]] as Step[]),
+          ...([['B', 'B1@60000', 6]] as Step[]),
+          ...([['L', 'N2@60000', 7]] as Step[]),
+        ]
+      );
+      await more.enter(['L', 'N2@60000', 7]);
+      const [is, was] = [await more.books(), await twin.books()] as Any[];
+      const off = Math.abs((is['3389'] ?? 0) - (was['3389'] ?? 0));
+      t.equal(
+        /is ([\d.,]+\d)/.exec(await left())?.[1].replace(/\D/g, '') ?? '0',
+        String(off),
+        'after a further note: as much as the books are off'
+      );
+      // Two prices: which of the units went back isn't known.
+      const two = await shop(method, 'household', TWO, steps(50000));
+      t.equal(await two.cancel('N'), '', 'cancelled');
+      t.match((await two.monthEnd()).lines[0].en, /is 16[,.]000/, 'exact');
+      await two.enter(['B', 'B1@80000', 6]);
+      const { en } = (await two.monthEnd()).lines[0];
+      t.match(en, /can’t tell by how much/, 'one back: no amount');
+      t.notOk(/16[,.]000/.test(en), 'and none is named');
+    }
+  } finally {
+    NotesSince.assertNone = assertNone;
+  }
+  await closeAll();
+  t.end();
+});
+
+test('488: Month end counts whole units that went back', async (t) => {
+  const { assertNone } = NotesSince;
+  NotesSince.assertNone = () => Promise.resolve();
+  // Without the first note, against with it, on account 3389 up to a day.
+  const off = async (a: Any, b: Any, by: string) => {
+    const on = async (s: Any) =>
+      (
+        (await s.fyo.db.getAllRaw('AccountingLedgerEntry', {
+          fields: ['account', 'debit', 'credit', 'date'],
+          filters: { account: s.acc('3389'), reverted: false },
+        })) as Any[]
+      )
+        .filter((e) => new Date(e.date) <= new Date(`${by}T23:59:59+07:00`))
+        .reduce((n, e) => n + Number(e.debit) - Number(e.credit), 0);
+    return Math.abs(Math.round((await on(a)) - (await on(b))));
+  };
+  const said = async (s: Any, to: string) => {
+    const line = (await s.monthEnd(to))?.lines[0].en as string | undefined;
+    const amount = /is ([\d.,]+\d)/.exec(line ?? '')?.[1];
+    return amount ? Number(amount.replace(/\D/g, '')) : line ? '?' : 0;
+  };
+  const [november, december] = ['2026-11-30', '2026-12-31'];
+  try {
+    for (const method of [FIFO, AVERAGE]) {
+      type Of = [Any, string, number[][]];
+      const ten: Of = [method, 'household', [[10, 60000]]];
+      const nine: Of = [method, 'household', [[9, 60000]]];
+      // One had gone back before the notes: the later one lost that too.
+      const early: Step[] = [
+        ['E', 'B1@60000', 2],
+        ['N', 'N3@60000', 3],
+        ['V', 'U5', 4],
+        ['K', 'N5@60000', 5],
+      ];
+      const a = await shop(...ten, early);
+      t.equal(await a.cancel('N'), '', `${method}: cancelled`);
+      const b = await shop(
+        ...ten,
+        early.filter(([id]) => id !== 'N')
+      );
+      for (const [i, q] of [0, 3, 1].entries()) {
+        const back: Step = [`B${i}`, `B${q}@60000`, 6 + i];
+        if (q) for (const s of [a, b]) await s.enter(back);
+        const is = await off(a, b, november);
+        t.equal(await said(a, november), q ? '?' : is, `${q} back: ${is}`);
+        if (q) t.ok(is > 0, 'it is off');
+      }
+      // One of November is entered after one of December.
+      const steps: Step[] = [
+        ['N', 'N3@60000', 3],
+        ['V', 'U6', 4],
+        ['K', 'N3@60000', 5],
+      ];
+      const c = await shop(...nine, steps);
+      t.equal(await c.cancel('N'), '', 'cancelled');
+      const d = await shop(...nine, steps.slice(1));
+      for (const [id, on] of [
+        ['B', 36],
+        ['C', 6],
+      ] as const)
+        for (const s of [c, d]) await s.enter([id, 'B1@60000', on]);
+      for (const to of [november, december]) {
+        const is = await off(c, d, to);
+        t.equal(await said(c, to), is, `${to}: ${is}`);
+      }
+      // Cancelled again, it changes nothing any more.
+      for (const s of [c, d]) t.equal(await s.cancel('C'), '', 'cancelled');
+      const again = await off(c, d, november);
+      t.equal(again, 18000, 'three units again');
+      t.equal(await said(c, november), again, 'and the amount too');
+      // Three go back, then a further note finds the one that is left.
+      const few: Step[] = [
+        ['N', 'N2@60000', 3],
+        ['V', 'U6', 4],
+        ['K', 'N3@60000', 5],
+      ];
+      const e = await shop(...ten, few);
+      t.equal(await e.cancel('N'), '', 'cancelled');
+      const f = await shop(...ten, few.slice(1));
+      t.equal(await said(e, november), await off(e, f, november), 'exact');
+      for (const step of [
+        ['B', 'B3@60000', 6],
+        ['L', 'N1@60000', 7],
+      ] as Step[])
+        for (const s of [e, f]) await s.enter(step);
+      const none = await off(e, f, november);
+      t.deepEqual([none, await said(e, november)], [0, 0], 'right again');
+      // As in an older file: the goods return doesn't say whose units it took.
+      const g = await shop(...ten, few);
+      t.equal(await g.cancel('N'), '', 'cancelled');
+      await g.enter(['B', 'B1@60000', 6]);
+      t.equal(typeof (await said(g, november)), 'number', 'an amount');
+      for (const row of (await g.fyo.db.getAllRaw('StockLedgerEntry', {
+        fields: ['name', 'lots'],
+        filters: { referenceName: String(g.docs.B.name) },
+      })) as { name: string; lots: string }[])
+        await g.fyo.db.update('StockLedgerEntry', {
+          ...{ name: row.name },
+          lots: row.lots.replace(/,"noted":\d+/g, ''),
+        });
+      t.equal(await said(g, november), '?', 'no amount that may be wrong');
+    }
+  } finally {
+    NotesSince.assertNone = assertNone;
+  }
   await closeAll();
   t.end();
 });
