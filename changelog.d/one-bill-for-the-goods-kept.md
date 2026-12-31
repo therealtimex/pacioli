@@ -1,0 +1,3 @@
+### Fixed
+
+- **Goods sent back before the bill: one bill is enough when the supplier’s invoice covers only the goods you kept** (#425). The bill’s page asked for two bills with the same invoice number in that case too. If new goods came in later and your agent entered the second bill, what you owe and the VAT to deduct were too high. The page now tells apart what the supplier’s invoice covers: only the goods kept, the returned units with a credit to follow, or goods that are still to come. An update doesn’t change bills already entered: compare the bills that have the same invoice number with the total on the invoice.

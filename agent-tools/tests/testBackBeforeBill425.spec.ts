@@ -643,7 +643,15 @@ test('issue 425: what they say when the prices do not', async (t) => {
   const bill = await c.draft(receipt, [[15, 80000]]);
   const note = await goodsBackNote(bill);
   t.ok(note!.above!.en.includes("can't tell whether they are on it"), 'asks');
-  t.ok(note!.words!.en.includes('enter two bills'), 'and gives the way on');
+  for (const [of, wanted] of [
+    [
+      'only what was kept',
+      "don't enter a second one with this invoice's number",
+    ],
+    ['all, with a credit', 'record only the missing part once as a debit note'],
+    ['some still to come', 'Have your agent enter two instead, one from each'],
+  ])
+    t.ok(note!.words!.en.includes(wanted), `the invoice has ${of}`);
   await bill.submit();
   const { its } = await c.rest(bill);
   t.ok((await said(its)).includes('2 can be missing'), 'the rest: 2 fewer');
@@ -857,10 +865,17 @@ test('issue 425: a bill for each goods receipt, as the question says', async (t)
     'one now, for the goods that were kept'
   );
   const second = await receive(9, '2026-09-09');
+  const rest = { ...number, partOfInvoice: true, date: '2026-09-10' };
+  // An invoice for the kept ones alone is billed: 6 at 80,000, with VAT.
+  const more = await billOf(second, {
+    ...{ ...rest, partOfInvoiceTotal: '528000' },
+  }).catch((e: Any) => String(e.message));
+  t.ok(
+    String(more).includes('more than the 528000.00 on the invoice'),
+    'by its total, no second bill for goods that are not on it'
+  );
   t.deepEqual(
-    await billOf(second, {
-      ...{ ...number, partOfInvoice: true, date: '2026-09-10' },
-    }),
+    await billOf(second, { ...rest, partOfInvoiceTotal: '1320000' }),
     [9],
     'and one with the same number for the rest'
   );
