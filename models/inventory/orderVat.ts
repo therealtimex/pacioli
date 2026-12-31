@@ -37,8 +37,9 @@ export interface VatOfOrderBill {
    * How it gets into the cost instead. `receive`: from the bill, which knows
    * what is left of it, as none of its goods are in or only by goods receipts
    * made from it. `rebill`: all that are in came otherwise, so the bill would
-   * bring them in twice. `ask`: some of them, but the bill can't be cancelled,
-   * as a goods receipt was made from it or it has a debit note.
+   * bring them in twice. `ask`: some of them, but the bill has to stay:
+   * Pacioli refuses to cancel it (a goods receipt was made from it, or it has a
+   * debit note), or goods went back from the goods receipt that it was made from.
    */
   way: 'receive' | 'rebill' | 'ask';
   /** Not posted yet: the same batch posts it. */
@@ -49,8 +50,11 @@ interface Units {
   name: string;
   isDraft: boolean;
   backReference: string;
+  /** Less what was taken back. */
   units: number;
-  /** Debit notes, for a bill. */
+  /** What was, by goods return. */
+  gone: Map<string, number>;
+  /** Debit notes, for a bill; goods returns, for a goods receipt. */
   hasReturns: boolean;
 }
 
@@ -118,13 +122,15 @@ export async function vatOfOrderBills(
         .filter((h) => !h.returnAgainst && of(h.name).length)
         .map((h) => {
           const returns = heads.filter((r) => r.returnAgainst === h.name);
+          const gone = new Map(
+            returns.map((r) => [text(r.name), sum(of(r.name))])
+          );
           return {
             name: text(h.name),
             isDraft: !Number(h.submitted),
             backReference: text(h.backReference),
-            units:
-              sum(of(h.name)) -
-              returns.reduce((a, r) => a + sum(of(r.name)), 0),
+            units: [...gone.values()].reduce((a, n) => a - n, sum(of(h.name))),
+            gone,
             hasReturns: !!returns.length,
           };
         });
@@ -143,23 +149,35 @@ export async function vatOfOrderBills(
     if (l.orderItem) all.add(text(l.orderItem));
   const billsOf = await read(PurchaseInvoice, PurchaseInvoiceItem, [...all]);
   const receiptsOf = await read(PurchaseReceipt, PurchaseReceiptItem, [...all]);
-  /** Bills with goods in: by goods receipts made from them, and by others. */
-  const isIn = { byOwn: new Set<string>(), byOthers: new Set<string>() };
+  /** Bills with goods in by goods receipts that weren't made from them. */
+  const byOthers = new Set<string>();
+  /** These aren't cancelled. */
+  const stands = new Set<string>();
   const left = new Map<string, Units[]>();
   for (const line of all) {
     const [its, receipts] = [billsOf(line), receiptsOf(line)];
-    const take = (bill: Units, receipt: Units) => {
-      const n = Math.min(bill.units, receipt.units);
+    const take = (bill: Units, receipt: Units, gone = 0) => {
+      const n = Math.min(bill.units, receipt.units + gone);
       if (n <= LEAST) return;
       bill.units -= n;
-      receipt.units -= n;
-      const isOwn = receipt.backReference === bill.name;
-      (isOwn ? isIn.byOwn : isIn.byOthers).add(bill.name);
+      receipt.units = Math.max(0, receipt.units - n);
+      if (receipt.backReference !== bill.name) byOthers.add(bill.name);
     };
-    for (const b of its)
-      for (const r of receipts)
-        if (b.backReference === r.name || r.backReference === b.name)
-          take(b, r);
+    for (const b of its) {
+      if (b.hasReturns) stands.add(b.name);
+      for (const r of receipts) {
+        if (r.backReference === b.name) stands.add(b.name);
+        else if (b.backReference !== r.name) continue;
+        else if (r.hasReturns) stands.add(b.name);
+        // The bill put the VAT of all of these on the goods that stayed, if some
+        // had gone back before it: the new ones for them need none.
+        let gone = 0;
+        if (b.backReference === r.name)
+          for (const [name, units] of r.gone)
+            if (await leftWithoutVat(fyo, b.name, name)) gone += units;
+        take(b, r, gone);
+      }
+    }
     for (const b of its) for (const r of receipts) take(b, r);
     left.set(line, its);
   }
@@ -174,9 +192,9 @@ export async function vatOfOrderBills(
       if (amount === undefined) continue;
       out.push({
         ...{ item, bill: b.name, units: n, amount },
-        way: !isIn.byOthers.has(b.name)
+        way: !byOthers.has(b.name)
           ? 'receive'
-          : isIn.byOwn.has(b.name) || b.hasReturns
+          : stands.has(b.name)
           ? 'ask'
           : 'rebill',
         isDraft: b.isDraft,
@@ -184,6 +202,48 @@ export async function vatOfOrderBills(
     }
   }
   return out;
+}
+
+/**
+ * Whether goods went back at their goods receipt's price, not at what they cost
+ * with the bill that was made from it: by what the return posted.
+ */
+async function leftWithoutVat(fyo: Doc['fyo'], name: string, back: string) {
+  const account = text(
+    fyo.singles.InventorySettings?.stockReceivedButNotBilled
+  );
+  const entries = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['debit', 'credit'],
+    filters: {
+      ...{ account, reverted: false },
+      ...{ referenceType: PurchaseReceipt, referenceName: back },
+    },
+  })) as Row[];
+  // One that the batch still posts goes back after its bill.
+  if (!entries.length) return false;
+  const posted = entries.reduce(
+    (a, e) => a + Number(e.debit ?? 0) - Number(e.credit ?? 0),
+    0
+  );
+  const bill = (await fyo.doc.getDoc(PurchaseInvoice, name)) as Invoice;
+  const costs = new Map<string, number>();
+  for (const l of await receiptLineAmounts(bill)) {
+    const line = text((bill.items?.[l.index] as Doc | undefined)?.orderItem);
+    if (l.quantity)
+      costs.set(line, l.posted.abs().float / Math.abs(l.quantity));
+  }
+  const lines = (await fyo.db.getAllRaw(PurchaseReceiptItem, {
+    fields: ['orderItem', 'quantity', 'rate'],
+    filters: { parent: back },
+  })) as Row[];
+  const at = (cost: (l: Row) => number) =>
+    lines.reduce((a, l) => a + Math.abs(Number(l.quantity ?? 0)) * cost(l), 0);
+  const rate = (l: Row) => Number(l.rate ?? 0);
+  const [without, withVat] = [
+    at(rate),
+    at((l) => costs.get(text(l.orderItem)) ?? rate(l)),
+  ];
+  return Math.abs(posted - without) < Math.abs(posted - withVat);
 }
 
 /** Undefined: no VAT in its cost. */

@@ -181,7 +181,7 @@ test('part of the goods came before: one bill from each', async (t) => {
   t.notOk(/Don’t approve/.test(made.orderVat.words.en));
   t.match(
     made.orderVat.words.en,
-    /Cancel nothing, .* or the bill has a discount\. Otherwise approve .* have your agent cancel the bill, .* same date, invoice number and VAT, .* Do not pay again\./,
+    /Cancel nothing, .* or the bill has a discount\. If a debit note is posted .* cancel nothing and ask your accountant first\. Otherwise approve .* have your agent cancel the bill, .* same date, invoice number and VAT, .* Do not pay again\./,
     'the exception first; the bill keeps its date'
   );
   t.match(
@@ -275,7 +275,7 @@ test('posted from the order all the same: Month end names it', async (t) => {
   t.match(
     left.receipts[0].words.en,
     new RegExp(
-      `Goods receipt ${h.own} was made from the bill, so don’t cancel the bill\\. .* Otherwise have your agent cancel ${other}, .* made from bill ${h.bill}, `
+      `Goods receipt ${h.own} was made from the bill, so don’t cancel the bill\\. .* If unsure or only part matches, cancel nothing and ask your accountant\\. Otherwise have your agent cancel ${other}, .* made from bill ${h.bill}\\. Recreate each`
     )
   );
   t.match(left.todo.en, /If a line below says what to do, do only that\./);

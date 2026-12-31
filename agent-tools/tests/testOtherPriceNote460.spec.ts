@@ -153,7 +153,7 @@ test('the draft, its approval and Month end say the same', async (t) => {
   t.equal(bill, 'Is the bill wrong? Have your agent correct it.');
   t.match(
     wrong,
-    /Don’t approve yet\..* show your accountant the 80,000 đồng\.$/
+    /Don’t approve yet\..* check the bill against the supplier’s invoice first\. Approve it only if they match: .* Show your accountant the 80,000 đồng\.$/
   );
   for (const text of Object.values(its.words) as string[])
     t.notOk(/[{}]|undefined/.test(text), 'no word left open');
@@ -240,7 +240,7 @@ test('a batch: the goods receipt posts first', async (t) => {
   t.equal(Number(its.amount), 80000, 'cheaper: on the credit side');
   t.match(its.words.vi, /^Ghế: /);
   // The same for each bill of a batch: the page tells it once.
-  t.match(its.words.en, /show your accountant the differences\.$/);
+  t.match(its.words.en, /Show your accountant the differences\.$/);
   t.notOk(/more than you agreed/.test(its.words.en), 'not where it is cheaper');
   t.end();
 });

@@ -36,6 +36,7 @@ import { inBooks } from 'models/baseModels/Invoice/bookRate';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
+import { stillMissing } from './replacedByOrder';
 import { Money } from 'pesa';
 import { storedCalendarDate } from 'utils/dates';
 import {
@@ -49,6 +50,8 @@ import {
   NoteLine,
   OfOrders,
   priceDifferencesOf,
+  Waiting,
+  withoutWaiting,
 } from './billedPrices';
 import { receiptLineAmounts } from './receiptDiscount';
 import { decimalsOf } from './valuation';
@@ -192,11 +195,15 @@ export async function receivedNotBilled(
         String(a.day).localeCompare(String(b.day)) ||
         String(a.name).localeCompare(String(b.name))
     );
-  const { firstOf, invoiceOwner, onlyOrder } = await together(
+  const { firstOf, invoiceOwner, onlyOrder, unsure, waiting } = await together(
     fyo,
     originals,
     invoices.filter((x) => !x.isReturn),
-    invoices.filter((x) => x.isReturn)
+    {
+      notes: invoices.filter((x) => x.isReturn),
+      backs: receipts.filter((x) => x.isReturn),
+      asOf,
+    }
   );
   const orders = await readOrders(fyo, onlyOrder.values());
   const owner = new Map<string, string>();
@@ -326,7 +333,8 @@ export async function receivedNotBilled(
         returns: [...acc.returns].sort(),
         notes: [...acc.notes].sort(),
         open: acc.received.sub(acc.billed),
-        orders: ordersOf(own, onlyOrder, orders),
+        orders: ordersOf(own, onlyOrder, orders, unsure),
+        waiting: waiting.filter((w) => acc.invoices.has(w.invoice)),
       }),
       discountsNotCleared,
     });
@@ -366,18 +374,27 @@ export async function receivedNotBilled(
   };
 }
 
+interface TakenBack {
+  /** Debit notes: what they took back needs no goods receipt. */
+  notes: Row[];
+  /** Goods returns: what was replaced since came with another goods receipt. */
+  backs: Row[];
+  asOf: string;
+}
+
 /**
  * Which goods receipts belong together, by their bills: each one's first, and
  * each bill's. Oldest first in `originals`. `onlyOrder`: the bills that have an
  * order, with that order, where goods that came from it can be the bill's: no
  * goods receipt is of the bill itself, or those made from it have less than it.
+ * `unsure`: those of them where it can't be told which goods are the bill's.
+ * `waiting`: of them, what went back and no new goods came for.
  */
 export async function together(
   fyo: Fyo,
   originals: Row[],
   bills: Row[],
-  /** Debit notes: what they took back needs no goods receipt. */
-  notes: Row[] = []
+  sent: TakenBack
 ) {
   const at = new Map(originals.map((r, i) => [String(r.name), i]));
   const parent = originals.map((_, i) => i);
@@ -413,90 +430,162 @@ export async function together(
   // order doesn't tell which bill is for which receipt, so two such bills for one
   // order line, and all its receipts without a bill, are one entry.
   const unlinked = bills.filter((b) => b.order && !ofBill.has(String(b.name)));
-  // A bill whose goods came partly with a goods receipt made from it, partly
-  // with one from the order (#474): only for what the bill still lacks.
-  const partly = bills.filter(
-    (b) => b.order && !b.backReference && ofBill.has(String(b.name))
-  );
+  // A bill whose goods came partly with a goods receipt of its own, partly with
+  // one from the order (#474): only for what the bill still lacks.
+  const partly = bills.filter((b) => b.order && ofBill.has(String(b.name)));
   const orders = new Set([...unlinked, ...partly].map((b) => String(b.order)));
-  const waiting = originals.filter(
+  const unbilled = originals.filter(
     (r, i) => !hasBill.has(i) && orders.has(String(r.order ?? ''))
   );
-  const lacking: Row[] = [];
-  if (waiting.length) {
+  const lacking = new Set<string>();
+  const unsure = new Set(unlinked.map((b) => String(b.name)));
+  let waiting: Waiting[] = [];
+  if (unbilled.length) {
     const ofLine = new Map<string, number[]>();
-    for (const l of await linesOf(fyo, 'PurchaseReceiptItem', waiting)) {
+    const rates = new Map<string, Set<string>>();
+    const hasOnePrice = (line: string) => rates.get(line)?.size === 1;
+    for (const l of await linesOf(fyo, 'PurchaseReceiptItem', unbilled)) {
       const i = at.get(String(l.parent));
-      if (l.orderItem && i !== undefined)
-        ofLine.set(String(l.orderItem), [
-          ...(ofLine.get(String(l.orderItem)) ?? []),
-          i,
-        ]);
+      if (!l.orderItem || i === undefined) continue;
+      const line = String(l.orderItem);
+      ofLine.set(line, [...(ofLine.get(line) ?? []), i]);
+      rates.set(line, (rates.get(line) ?? new Set()).add(String(l.rate)));
     }
     for (const l of await linesOf(fyo, 'PurchaseInvoiceItem', unlinked))
       for (const i of ofLine.get(String(l.orderItem ?? '')) ?? [])
         put(String(l.parent), i);
-    const its = partly.filter((b) => waiting.some((r) => r.order === b.order));
-    const lack = await lacks(fyo, its, originals, notes);
-    for (const b of its)
-      for (const line of lack.get(String(b.name)) ?? [])
-        for (const i of ofLine.get(line) ?? []) {
-          put(String(b.name), i);
-          if (!lacking.includes(b)) lacking.push(b);
-        }
+    const its = partly.filter((b) => unbilled.some((r) => r.order === b.order));
+    const rootOf = (b: Row) => root(ofBill.get(String(b.name))!);
+    const found = await lacks(
+      fyo,
+      its.map((b) => ({ ...b, group: rootOf(b) })),
+      originals.map((r, i) => ({ ...r, group: root(i) })),
+      sent
+    );
+    waiting = found.waiting;
+    for (const { bill, line, isReplaced } of found.lacks) {
+      const more = ofLine.get(line) ?? [];
+      for (const i of more) put(bill, i);
+      if (!more.length) continue;
+      lacking.add(bill);
+      // New goods for those that went back are the bill's: no question which,
+      // where they came at one price.
+      if (!isReplaced || !hasOnePrice(line)) unsure.add(bill);
+    }
   }
   const first = (i: number) => String(originals[root(i)].name);
   return {
     firstOf: new Map([...at].map(([name, i]) => [name, first(i)])),
     invoiceOwner: new Map([...ofBill].map(([name, i]) => [name, first(i)])),
     onlyOrder: new Map(
-      [...unlinked, ...lacking].map((b) => [String(b.name), String(b.order)])
+      [...unlinked, ...partly.filter((b) => lacking.has(String(b.name)))].map(
+        (b) => [String(b.name), String(b.order)]
+      )
     ),
+    unsure,
+    waiting,
   };
 }
 
-/** By bill, the order lines of which it has more than its goods receipts. */
+type OfGroup = Row & { group: number };
+interface Lack {
+  bill: string;
+  /** Of the order. */
+  line: string;
+  /** Only since goods went back and new ones came. */
+  isReplaced: boolean;
+}
+
+/**
+ * The order lines of which bills have more than their own goods receipts,
+ * together with those that share them. Goods that went back count where the
+ * order says that new ones came (issue 379): the others wait for their debit
+ * note, `waiting`.
+ */
 async function lacks(
   fyo: Fyo,
-  bills: Row[],
-  receipts: Row[],
-  notes: Row[]
-): Promise<Map<string, string[]>> {
-  const out = new Map<string, string[]>();
-  if (!bills.length) return out;
-  const names = new Set(bills.map((b) => String(b.name)));
-  const left = new Map<string, Map<string, number>>();
-  const add = async (
+  bills: OfGroup[],
+  receipts: OfGroup[],
+  { notes, backs, asOf }: TakenBack
+): Promise<{ lacks: Lack[]; waiting: Waiting[] }> {
+  if (!bills.length) return { lacks: [], waiting: [] };
+  const groupOf = (docs: OfGroup[]) =>
+    new Map(docs.map((d) => [String(d.name), d.group]));
+  const [ofBills, ofReceipts] = [groupOf(bills), groupOf(receipts)];
+  const groups = new Set(ofBills.values());
+  /** By group and order line: what the bills have more, and new goods. */
+  const left = new Map<
+    string,
+    { units: number; replaced: number; missing: number }
+  >();
+  const at = (group: number, line: string) => {
+    const key = `${group}\u0000${line}`;
+    const its = left.get(key) ?? { units: 0, replaced: 0, missing: 0 };
+    left.set(key, its);
+    return its;
+  };
+  /** Their lines of an order, by group. */
+  const read = async (
     schemaName: string,
     docs: Row[],
-    of: 'name' | 'backReference' | 'returnAgainst',
-    sign: number
+    group: (d: Row) => number | undefined
   ) => {
-    const billOf = new Map(
-      docs
-        .filter((d) => names.has(String(d[of] ?? '')))
-        .map((d) => [String(d.name), String(d[of])])
-    );
-    const own = docs.filter((d) => billOf.has(String(d.name)));
-    for (const l of own.length ? await linesOf(fyo, schemaName, own) : []) {
-      if (!l.orderItem) continue;
-      const bill = billOf.get(String(l.parent))!;
-      const lines = left.get(bill) ?? new Map<string, number>();
-      const line = String(l.orderItem);
-      const units = Math.abs(Number(l.quantity ?? 0));
-      lines.set(line, (lines.get(line) ?? 0) + sign * units);
-      left.set(bill, lines);
-    }
+    const its = new Map(docs.map((d) => [String(d.name), group(d)]));
+    const own = docs.filter((d) => groups.has(its.get(String(d.name)) ?? -1));
+    const lines = own.length ? await linesOf(fyo, schemaName, own) : [];
+    return lines
+      .filter((l) => l.orderItem)
+      .map((l) => ({
+        ...{ name: String(l.parent), item: String(l.item) },
+        ...{ line: String(l.orderItem), group: its.get(String(l.parent))! },
+        units: Math.abs(Number(l.quantity ?? 0)),
+      }));
   };
-  await add('PurchaseInvoiceItem', bills, 'name', 1);
-  await add('PurchaseReceiptItem', receipts, 'backReference', -1);
-  await add('PurchaseInvoiceItem', notes, 'returnAgainst', -1);
-  for (const [bill, lines] of left)
-    out.set(
-      bill,
-      [...lines].filter(([, units]) => units > 1e-6).map(([line]) => line)
-    );
-  return out;
+  const billed = await read(
+    'PurchaseInvoiceItem',
+    bills,
+    (b) => ofBills.get(String(b.name))!
+  );
+  for (const l of billed) at(l.group, l.line).units += l.units;
+  for (const l of await read('PurchaseReceiptItem', receipts, (r) =>
+    ofReceipts.get(String(r.name))
+  ))
+    at(l.group, l.line).units -= l.units;
+  for (const l of await read('PurchaseInvoiceItem', notes, (n) =>
+    ofBills.get(String(n.returnAgainst))
+  ))
+    at(l.group, l.line).units -= l.units;
+  const day = (d: Row) => storedCalendarDate(d.date as string) ?? '';
+  const sent = backs
+    .filter((d) => day(d) <= asOf)
+    .sort((a, b) => day(a).localeCompare(day(b)));
+  const order = new Map(sent.map((d, i) => [String(d.name), i]));
+  const gone = (
+    await read('PurchaseReceiptItem', sent, (d) =>
+      ofReceipts.get(String(d.returnAgainst))
+    )
+  ).sort((a, b) => order.get(a.name)! - order.get(b.name)!);
+  const missing = gone.length ? await stillMissing(fyo, gone, asOf) : [];
+  gone.forEach((l, i) => {
+    const its = at(l.group, l.line);
+    its.replaced += l.units - missing[i];
+    its.missing += missing[i];
+  });
+  const out: Lack[] = [];
+  const waiting: Waiting[] = [];
+  for (const l of billed) {
+    const its = at(l.group, l.line);
+    const { units, replaced } = its;
+    if (units + replaced <= 1e-6) continue;
+    out.push({ bill: l.name, line: l.line, isReplaced: units <= 1e-6 });
+    // Goods that no bill was for can have gone back as well: they wait for none.
+    const most = Math.min(its.missing, units + replaced + its.missing);
+    if (most > 1e-6)
+      waiting.push({ invoice: l.name, item: l.item, units: most });
+    // Once, also where two lines or bills have it.
+    its.missing = 0;
+  }
+  return { lacks: out, waiting };
 }
 
 /**
@@ -582,7 +671,9 @@ export async function readOrders(
 export function ordersOf(
   bills: string[],
   onlyOrder: Map<string, string>,
-  read: Map<string, OfOrders>
+  read: Map<string, OfOrders>,
+  /** `together`. */
+  unsure: Set<string>
 ): OfOrders | null {
   const names = new Set(bills.flatMap((name) => onlyOrder.get(name) ?? []));
   const all = [...names].flatMap((name) => read.get(name) ?? []);
@@ -590,6 +681,7 @@ export function ordersOf(
     ? {
         toCome: new Set(all.flatMap((x) => [...x.toCome])),
         came: all.flatMap((x) => x.came),
+        isSure: !bills.some((name) => unsure.has(name)),
       }
     : null;
 }
@@ -604,7 +696,7 @@ async function linesOf(
   for (let i = 0; i < names.length; i += 500)
     out.push(
       ...((await fyo.db.getAllRaw(schemaName, {
-        fields: ['parent', 'orderItem', 'quantity'],
+        fields: ['parent', 'item', 'orderItem', 'quantity', 'rate'],
         filters: { parent: ['in', names.slice(i, i + 500)] },
       })) as Row[])
     );
@@ -952,6 +1044,8 @@ function differences(
     inBy: string[];
     open: Money;
     orders: OfOrders | null;
+    /** Of its bills: these need a debit note. */
+    waiting: Waiting[];
   }
 ): Pick<ReceiptNotBilled, 'priceDifferences' | 'byPrice' | 'vatLeft'> {
   const none = { byPrice: null, vatLeft: null };
@@ -971,14 +1065,18 @@ function differences(
       return noted.isZero() || !sum.eq(noted);
     });
   const priceDifferences = wrong(
-    priceDifferencesOf([...left, ...goods], after.billed),
+    priceDifferencesOf(
+      [...left, ...goods],
+      withoutWaiting(after.billed, its.waiting).billed
+    ),
     after.forPrice
   );
   // What is left is by the date: goods of a later day are still to come.
   const inBy = goodsOf({ ...its, receipts: its.inBy });
+  const apart = withoutWaiting(inBy.billed, its.waiting);
   const { notBilled, notCome, ...now } = comparePrices(
     inBy.came,
-    inBy.billed,
+    apart.billed,
     true
   );
   // All of it or nothing: what one item leaves can't be told from the rest.
@@ -1001,7 +1099,9 @@ function differences(
       (a, l) => a.add(((l.own ?? l.withVat)?.rate ?? l.rate).mul(l.quantity)),
       fyo.pesa(0)
     );
-  const amount = its.open.sub(worth(notBilled)).add(worth(notCome));
+  const amount = its.open
+    .sub(worth(notBilled))
+    .add(worth([...notCome, ...apart.waits]));
   if (other.length)
     return {
       ...{ priceDifferences, vatLeft: null },

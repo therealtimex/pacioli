@@ -121,11 +121,15 @@ export async function billAtOtherPrice(
         text(a.date).localeCompare(text(b.date)) ||
         text(a.name).localeCompare(text(b.name))
     );
-  const { firstOf, invoiceOwner, onlyOrder } = await together(
+  const { firstOf, invoiceOwner, onlyOrder, unsure } = await together(
     fyo,
     originals,
     [...bills.filter((b) => !isReturn(b)), own],
-    bills.filter(isReturn)
+    {
+      notes: bills.filter(isReturn),
+      backs: receipts.filter(isReturn),
+      asOf: '9999-12-31',
+    }
   );
   const first = invoiceOwner.get(text(draft.name));
   if (!first) return null;
@@ -161,7 +165,8 @@ export async function billAtOtherPrice(
   const orders = ordersOf(
     [...its.invoices, String(draft.name)],
     onlyOrder,
-    await readOrders(fyo, onlyOrder.values(), before)
+    await readOrders(fyo, onlyOrder.values(), before),
+    unsure
   );
   const compared = comparePrices(came, [...billed, ...mine], true);
   const differences = compared.differences

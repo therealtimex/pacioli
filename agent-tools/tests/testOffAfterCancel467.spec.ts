@@ -312,16 +312,21 @@ test('467: no amount where it can’t be known', async (t) => {
       [c.item]: { rate: c.fyo.pesa(100000) },
     });
     const lot = await c.receive(5, 200000, '2026-11-03');
-    const back = await c.sendBack(lot, 5, 200000, '2026-11-04');
-    await c.ship(4, '2026-11-05');
-    await c.billOf(lot, '2026-11-06', {
-      [c.item]: {
-        ...{ setItemDiscountAmount: true },
-        itemDiscountAmount: c.fyo.pesa(30000),
-        // After the discount, which would put the item's own price back.
-        rate: c.fyo.pesa(rate),
-      },
+    // In one moment, or the return's cancel is refused, as it is from v0.4.95 on
+    // (testAllBackBill467): books of before can have it.
+    const back = await atOnce(async () => {
+      const its = await c.sendBack(lot, 5, 200000, '2026-11-04');
+      await c.billOf(lot, '2026-11-06', {
+        [c.item]: {
+          ...{ setItemDiscountAmount: true },
+          itemDiscountAmount: c.fyo.pesa(30000),
+          // After the discount, which would put the item's own price back.
+          rate: c.fyo.pesa(rate),
+        },
+      });
+      return its;
     });
+    await c.ship(4, '2026-11-05');
     await c.cancel(back);
     t.equal(-(await c.balances('3389'))['3389'], left, `billed at ${rate}`);
     const its = await c.check();
