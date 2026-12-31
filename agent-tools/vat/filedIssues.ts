@@ -621,6 +621,25 @@ const W: Record<string, Words> = {
     vi: 'Tính cả phần này, theo sổ sách hôm nay, kỳ {period} không còn gì phải điều chỉnh.',
     pl: 'Razem z tym za {period} nie zostało nic do poprawienia, według ksiąg na dziś.',
   },
+  /**
+   * Issue 444: first of all, where an amount after it goes the other way. The
+   * document can be on the return filed last, with just as much put right.
+   */
+  totalMore: {
+    en: 'As the books are today, {left} less VAT is to pay in all for {period} than was filed. The amounts below are parts of that, and a document can already be on the return filed last: put none of them on a return by itself.',
+    vi: 'Theo sổ sách hôm nay, tổng số thuế GTGT phải nộp của kỳ {period} ít hơn số đã kê khai {left}. Các số tiền dưới đây chỉ là từng phần của tổng này, và chứng từ có thể đã có trên tờ khai nộp gần nhất: đừng đưa riêng phần nào vào tờ khai.',
+    pl: 'Według ksiąg na dziś do zapłaty za {period} jest w sumie o {left} VAT mniej, niż zadeklarowano. Kwoty poniżej to części tej sumy, a dokument może już być w ostatnio złożonej deklaracji: nie wpisuj żadnej z nich osobno do deklaracji.',
+  },
+  totalLess: {
+    en: 'As the books are today, {left} more VAT is to pay in all for {period} than was filed. The amounts below are parts of that, and a document can already be on the return filed last: put none of them on a return by itself.',
+    vi: 'Theo sổ sách hôm nay, tổng số thuế GTGT phải nộp của kỳ {period} nhiều hơn số đã kê khai {left}. Các số tiền dưới đây chỉ là từng phần của tổng này, và chứng từ có thể đã có trên tờ khai nộp gần nhất: đừng đưa riêng phần nào vào tờ khai.',
+    pl: 'Według ksiąg na dziś do zapłaty za {period} jest w sumie o {left} VAT więcej, niż zadeklarowano. Kwoty poniżej to części tej sumy, a dokument może już być w ostatnio złożonej deklaracji: nie wpisuj żadnej z nich osobno do deklaracji.',
+  },
+  totalNone: {
+    en: 'As the books are today, the VAT filed for {period} adds up in all. The amounts below are parts that even out, and a document can already be on the return filed last: put none of them on a return by itself.',
+    vi: 'Theo sổ sách hôm nay, tổng số thuế GTGT đã kê khai của kỳ {period} là khớp. Các số tiền dưới đây là những phần bù trừ cho nhau, và chứng từ có thể đã có trên tờ khai nộp gần nhất: đừng đưa riêng phần nào vào tờ khai.',
+    pl: 'Według ksiąg na dziś VAT zadeklarowany za {period} w sumie się zgadza. Kwoty poniżej to części, które się znoszą, a dokument może już być w ostatnio złożonej deklaracji: nie wpisuj żadnej z nich osobno do deklaracji.',
+  },
   /** In the place of that total (issue 336). */
   leftDepends: {
     en: 'How much is to pay in all for {period} depends on what your accountant says about the documents from before {since}.',
@@ -1434,6 +1453,24 @@ function leftBetween({ part, beforeChange = [] }: FiledLater): {
   };
 }
 
+/**
+ * Issue 444: the total goes first where an amount named for a document goes the
+ * other way, or where nothing is left. Not while the owner is still asked.
+ */
+function isTotalFirst(x: FiledLater): boolean {
+  const left = leftSaid(x);
+  if (left === undefined || x.asks) return false;
+  const ways = [...x.causes, ...(x.below ? [x.below] : [])].map((c) => c.way);
+  return ways.some((way) => (way === 'favour' ? left <= ZERO : left >= ZERO));
+}
+
+/** After the total: these aren't in the parts, but they are in it. */
+const besideParts = ({ en, vi, pl }: Words): Words => ({
+  en: en.replace('Not in the amounts here:', 'Beside these parts:'),
+  vi: vi.replace('Chưa tính trong các số tiền ở đây:', 'Ngoài các phần này:'),
+  pl: pl.replace('Nie ma tego w kwotach tutaj:', 'Oprócz tych części:'),
+});
+
 /** Issue 454: what the first return was off by, and what is left with it. */
 function partSaid(of: FiledLater, isAlone: boolean): Said[] {
   const { period, part } = of;
@@ -1447,7 +1484,9 @@ function partSaid(of: FiledLater, isAlone: boolean): Said[] {
   return [
     {
       ...said(
-        W[`part${what}${way(amount)}`],
+        isTotalFirst(of)
+          ? besideParts(W[`part${what}${way(amount)}`])
+          : W[`part${what}${way(amount)}`],
         { period },
         { part: size(amount) }
       ),
@@ -1456,7 +1495,7 @@ function partSaid(of: FiledLater, isAlone: boolean): Said[] {
     ...(!isAlone && part.left !== undefined && of.beforeChange?.length
       ? [said(W.leftDepends, { period, since: of.beforeChange[0].since })]
       : []),
-    ...(isAlone || left === undefined
+    ...(isAlone || left === undefined || isTotalFirst(of)
       ? []
       : [
           said(
@@ -1672,7 +1711,18 @@ export function laterIssues(later: FiledLater[]): FiledIssue[] {
         ),
         apart: true,
       });
+    const isTotal = !!out.length && isTotalFirst(x);
     out.push(...partSaid(x, !out.length));
+    const left = leftSaid(x) ?? ZERO;
+    if (isTotal)
+      out.unshift({
+        ...(left === ZERO
+          ? said(W.totalNone, { period })
+          : left > ZERO
+          ? said(W.totalMore, { period }, { left })
+          : said(W.totalLess, { period }, { left: -left })),
+        apart: true,
+      });
     return out.length
       ? out
       : [

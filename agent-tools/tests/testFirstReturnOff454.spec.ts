@@ -155,9 +155,31 @@ for (const row of ROWS)
           new RegExp(`already had ${size} ${way} VAT than Pacioli`),
           'said beside the amounts'
         );
-        if (left === undefined)
-          t.doesNotMatch(words, /Counting it/, 'no total for the period');
-        else
+        // Issue 444: first of all, if an amount named goes the other way.
+        const isFirst =
+          left !== undefined &&
+          ((thousand(month?.favour) > 0 && left <= 0) ||
+            (thousand(month?.against) > 0 && left >= 0));
+        t.equal(
+          /^As the books are today, /.test(words),
+          isFirst,
+          `${page}: the total ${isFirst ? '' : 'isn’t '}first`
+        );
+        if (left === undefined || isFirst)
+          t.doesNotMatch(words, /Counting it/, 'no total after the amounts');
+        if (isFirst)
+          t.match(
+            words,
+            left
+              ? new RegExp(
+                  `^As the books are today, ${Math.abs(left)}000.00 ${
+                    left > 0 ? 'less' : 'more'
+                  } VAT is to pay in all for 2026-08 than was filed\\.`
+                )
+              : /^As the books are today, the VAT filed for 2026-08 adds up in all/,
+            'with what it comes to'
+          );
+        else if (left !== undefined)
           t.match(
             words,
             left
@@ -317,7 +339,10 @@ for (const row of LATER)
     );
     if (after) {
       // A later return has a part of it: then no opening adds up but the old.
-      t.match(said.message, /^Entered after the return for 2026-08 was/);
+      t.match(
+        said.message,
+        /(^| on a return by itself\. )Entered after the return for 2026-08 was/
+      );
       t.doesNotMatch(said.message, /from what was entered since and/);
     }
     t.equal(
@@ -451,7 +476,10 @@ test('454 first return off: the tax calendar says it too', async (t) => {
   );
   // It stands in the month's own row, beside what is to pay.
   const words = JSON.stringify(calendar);
-  t.match(words, /Counting it, 15000\.00 more VAT is to pay for 2026-08/);
+  t.match(
+    words,
+    /As the books are today, 15000\.00 more VAT is to pay in all for 2026-08/
+  );
 });
 
 test('454 first return off: one [38] for two months', async (t) => {

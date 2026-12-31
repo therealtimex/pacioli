@@ -196,16 +196,18 @@ for (const x of CASES)
       x.line ? [[x.line, [amount]]] : [],
       'and once'
     );
-    t.ok(/Counting it/.test(plain.words), 'the control: the total is said');
+    t.ok(TOTAL.test(plain.words), 'the control: the total is said');
     t.ok(words.includes(DEPENDS), 'why there is no total');
     t.notOk(plain.words.includes(DEPENDS), 'the control: only then');
-    t.notOk(/Counting it/.test(words), 'not with a paper that may not count');
+    t.notOk(TOTAL.test(words), 'not with a paper that may not count');
     t.deepEqual(month.notNamed, { difference }, 'nor beside the words');
     t.equal(difference, plain.month.notNamed.difference, 'the same difference');
     t.ok(/Compare the return filed last/.test(words), 'compare stays');
     t.equal(/interest runs for each day/.test(words), x.isInterest, 'interest');
   });
 
+/** After the amounts, or first of all (issue 444). */
+const TOTAL = /Counting it|As the books are today/;
 const DEPENDS =
   'How much is to pay in all for 2026-10 depends on what your accountant says about the documents from before 2026-10-01.';
 test('454 beside 336: two papers, each page, and the answer', async (t) => {
@@ -224,7 +226,7 @@ test('454 beside 336: two papers, each page, and the answer', async (t) => {
   t.ok(own.words.includes(DEPENDS), 'October’s own page says it too');
   const all = { November: both.words, October: own.words, calendar };
   for (const [where, words] of Object.entries(all)) {
-    t.notOk(/Counting it/.test(words), `${where}: no total`);
+    t.notOk(TOTAL.test(words), `${where}: no total`);
     if (/Not in the amounts here/.test(words))
       t.ok(words.includes(DEPENDS), `${where}: and why`);
   }
@@ -273,7 +275,11 @@ test('454 beside 336: two papers, each page, and the answer', async (t) => {
   const after = await said(c);
   // 0.9 filed as a credit, 0.6 and 0.2 by the books without that bill.
   t.equal(after.month.notNamed.left, '-100000.00', 'the total is back');
-  t.ok(/Counting it, 100000\.00 more VAT is to pay/.test(after.words));
+  t.ok(
+    /As the books are today, 100000\.00 more VAT is to pay in all/.test(
+      after.words
+    )
+  );
   t.ok(/interest runs for each day/.test(after.words), 'with interest');
   t.notOk(after.words.includes(DEPENDS), 'and nothing depends on it');
   // With November recorded, December's page is the next that asks.

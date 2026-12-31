@@ -566,4 +566,92 @@ test('the tax adds up, beside an amount below 33311 and another [22]', async (t)
   }
 });
 
+/**
+ * The supplementary return has the late document, and puts just as much of the
+ * first mistake right: the figures are those of one without it. So the amount
+ * of the document goes the other way, and the total has to come first.
+ */
+for (const { w, off, late, then, first } of [
+  { w: 'a bill of 20', off: -30, late: -20, then: -30, first: true },
+  { w: 'a sale of 20', off: 30, late: 20, then: 30, first: true },
+  { w: 'a sale of 40', off: 50, late: 40, then: 50, first: true },
+  { w: 'a bill of 40', off: -50, late: -40, then: -50, first: true },
+  // The control: the document goes the same way as the total.
+  { w: 'the same way', off: -30, late: 20, then: -30, first: false },
+])
+  for (const byQuarter of [false, true])
+    test(`total first: ${w}${byQuarter ? ', by quarter' : ''}`, async (t) => {
+      const c = (await (byQuarter
+        ? begin('old', MONTHS, {
+            taxFilingFrequency: { stretches: [{ from: '2026-07', months: 3 }] },
+          } as Any)
+        : begin('old', MONTHS))) as Any;
+      const [period, base] = byQuarter ? ['2026-Q3', 380] : ['2026-08', 280];
+      await c.record(period, [base + off, 0]);
+      if (!byQuarter)
+        for (const p of ['2026-09', '2026-10']) await c.record(p, [100, 0]);
+      await c.update();
+      await enter(c, late);
+      await c.record(period, [base + then, 0], { kind: 'supplementary' });
+      // By hand: the books, less what was filed last.
+      const more = base + late - (base + then);
+      const later = byQuarter ? '2026-Q4' : '2026-11';
+      for (const by of [period, later, 'calendar']) {
+        const tool = by === 'calendar' ? 'get_tax_calendar' : 'get_vat_return';
+        const args =
+          by === 'calendar'
+            ? { asOf: '2026-12-28', horizon: '13weeks' }
+            : { period: by };
+        const answer = await at<Any>(NOW, () => c.read(tool, args));
+        const words = JSON.stringify(answer);
+        const total = more
+          ? `As the books are today, ${Math.abs(more)}000.00 ${
+              more > 0 ? 'more' : 'less'
+            } VAT is to pay in all for ${period} than was filed.`
+          : `As the books are today, the VAT filed for ${period} adds up in all.`;
+        const has = words.indexOf(total);
+        const part = words.indexOf(`Entered after the return for ${period}`);
+        t.ok(part > 0, `${by}: the document’s amount is there`);
+        t.equal(has > 0 && has < part, first, `${by}: the total before it`);
+        t.equal(/Counting it/.test(words), !first, `${by}: and only once`);
+        t.equal(/Not in the amounts here/.test(words), !first, `${by}: beside`);
+        if (by === 'calendar') continue;
+        const its = answer.issues.find((x: Any) => x.code === 'FILED_LATER');
+        const month = its.periods.find((x: Any) => x.period === period);
+        t.equal(thousand(month.notNamed.left), -more, `${by}: the figure`);
+        t.equal(
+          thousand(month.against) - thousand(month.favour),
+          late,
+          `${by}: no amount changes`
+        );
+        const start = [
+          /^As the books are today/,
+          /^Theo sổ sách hôm nay, tổng số/,
+          /^Według ksiąg na dziś/,
+        ];
+        const { say } = its;
+        ['en', 'vi', 'pl'].forEach((l, k) =>
+          t.equal(start[k].test(say[0].words[l]), first, `${by}: ${l}`)
+        );
+      }
+      await closeAll();
+      t.end();
+    });
+
+test('the document makes up for all of the mistake: nothing is said', async (t) => {
+  const c = (await begin('old', MONTHS)) as Any;
+  await c.record('2026-08', [310, 0]);
+  for (const p of ['2026-09', '2026-10']) await c.record(p, [100, 0]);
+  await c.update();
+  await enter(c, 30);
+  await c.record('2026-08', [310, 0], { kind: 'supplementary' });
+  for (const by of ['2026-08', '2026-11']) {
+    const { amount, words } = await told(c, by);
+    t.equal(amount, 0, `${by}: no amount`);
+    t.doesNotMatch(words, /As the books are today|Entered after/, by);
+  }
+  await closeAll();
+  t.end();
+});
+
 test('close', closeAll);
