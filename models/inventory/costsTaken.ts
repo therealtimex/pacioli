@@ -56,11 +56,7 @@ import type { Money } from 'pesa';
 import { householdAmountWords } from 'regional/vnHouseholdTax';
 import { getCurrencyMinorUnit } from 'utils/currency';
 import { storedCalendarDate } from 'utils/dates';
-import {
-  discountGoes,
-  losesDiscount,
-  withLostDiscount,
-} from './billDiscount';
+import { discountGoes, losesDiscount, withLostDiscount } from './billDiscount';
 import { isNothing, isShort, quantityText, SHORT } from './quantities';
 import type { DocumentRef } from './standsFirst';
 import { StandsFirstError } from './standsFirst';
@@ -834,7 +830,8 @@ async function search(
         await (doc as Doc & Partial<StockTransfer>).assertNoReturnDocs?.(base);
       const fixed = bills.filter((b) => b.stays);
       const under = ofDoc.filter((b) => b.stays);
-      if (under.length) throw billStandsError(doc, under);
+      if (under.length)
+        throw billStandsError(doc, under, await askFirst(doc, first));
       if (fixed.length) {
         for (const b of fixed)
           for (const d of first)
@@ -928,11 +925,15 @@ const standWords = (name: string, bills: VatReader[]) => {
 const puts = (bills: VatReader[]) =>
   [...new Set(bills.flatMap((b) => b.puts))].sort().join(' and ');
 
-/** Issue 287: `bills` read `doc`, and can't be cancelled as they are. */
-const billStandsError = (doc: Doc, bills: VatReader[]) =>
+/**
+ * Issue 287: `bills` read `doc`, and can't be cancelled as they are. `warning`
+ * goes before what they say to cancel first, such as a payment.
+ */
+const billStandsError = (doc: Doc, bills: VatReader[], warning: string[]) =>
   new StandsFirstError(
     [
       standWords(String(doc.name), bills),
+      ...warning,
       ...new Set(bills.map((b) => b.stays!)),
       'Nothing was cancelled.',
       ...(bills.every((b) => b.told) ? [] : [NO_STEPS]),

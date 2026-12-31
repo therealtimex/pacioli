@@ -8,6 +8,7 @@
  */
 import test from 'tape';
 import type { Doc } from 'fyo/model/doc';
+import { setPeriodLock } from 'models/closing/periodLock';
 import { atOnce } from './atOnce';
 import { closeAll } from './vatCompany287';
 import { day, goods, METHODS } from './vatGoods287';
@@ -74,8 +75,8 @@ async function shop(method: Any, put: Put = 'discount', isFirst = false) {
     };
     await doc.submit();
   };
-  const back = (n: number, of = item): Promise<Doc> =>
-    g.sendBack(lot, of, BACK, n, PRICE);
+  const back = (n: number, of = item, date = BACK): Promise<Doc> =>
+    g.sendBack(lot, of, date, n, PRICE);
   /** The refusal, or '' when the cancel went through. */
   const cancel = async (doc: Doc) => {
     const fresh = await fyo.doc.getDoc(doc.schemaName, doc.name);
@@ -117,6 +118,24 @@ async function shop(method: Any, put: Put = 'discount', isFirst = false) {
 
 const ASK =
   / went out while \S+ was in effect\. Stop and tell the owner to ask/;
+/** Pays the bill, or closes the books up to a day after it. */
+const HOLDS: Record<string, (c: Any, name: string) => Promise<RegExp>> = {
+  'a paid bill': async (c, name) => {
+    const payment = await (await c.bill(name)).getPayment();
+    await payment.set('account', c.g.acc('1111'));
+    await payment.set('paymentAccount', c.g.acc('331'));
+    await payment.sync();
+    await payment.submit();
+    return new RegExp(`${name} is paid: cancel ${String(payment.name)} first`);
+  },
+  'a closed month': async (c, name) => {
+    await setPeriodLock(c.fyo, {
+      ...{ lockDate: '2026-11-30', reason: 'November is done' },
+      ...{ approverId: 'chu', approverKind: 'human' },
+    });
+    return new RegExp(`${name} is dated ${BILLED}, and the books are closed`);
+  },
+};
 /** Of either warning. */
 const WARNS = /Stop and tell the owner to ask their accountant/;
 
@@ -333,6 +352,33 @@ test('467: goods that went out while the return stood', async (t) => {
   await closeAll();
   t.end();
 });
+
+for (const method of METHODS)
+  for (const put of ['discount', 'vat'] as const)
+    for (const [what, hold] of Object.entries(HOLDS))
+      test(`467: ${method}, ${put}: ${what}, and goods that went out`, async (t) => {
+        for (const isOut of [true, false]) {
+          const c = await shop(method, put);
+          const name = await c.draft();
+          // In a month that stays open, also where the bill's is closed.
+          const gone = await c.back(3, c.item, '2026-12-03');
+          await c.post(name);
+          if (isOut) await c.ship(4, '2026-12-06');
+          const holds = await hold(c, name);
+          const before = await c.books();
+          const said = await c.cancel(gone);
+          t.match(said, holds, 'why the bill stays, and what to do');
+          t.equal(ASK.test(said), isOut, 'the accountant if some went out');
+          if (isOut)
+            t.ok(
+              said.search(ASK) < said.search(holds),
+              'before anything to cancel is named'
+            );
+          t.deepEqual(await c.books(), before, 'nothing has changed');
+          await closeAll();
+        }
+        t.end();
+      });
 
 test('467: the same item in two batches', async (t) => {
   // All of A went back and one of B stayed; the discount is on A, or on both.
