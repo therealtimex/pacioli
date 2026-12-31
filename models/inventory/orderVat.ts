@@ -162,8 +162,17 @@ export async function vatOfOrderBills(
       bill.units -= n;
       receipt.units = Math.max(0, receipt.units - n);
       if (receipt.backReference !== bill.name) byOthers.add(bill.name);
-      if (receipt.hasReturns) stands.add(bill.name);
     };
+    for (const r of receipts) {
+      if (!r.hasReturns || r.backReference) continue;
+      // What went back can be any bill's, unless its own have all that it had.
+      // Also where all went back, and nothing of it is left to take below.
+      const own = its.filter((b) => b.backReference === r.name);
+      const gone = own.some((b) => b.hasReturns) ? [] : [...r.gone.values()];
+      const had = gone.reduce((a, n) => a + n, r.units);
+      if (own.reduce((a, b) => a + b.units, 0) < had - LEAST)
+        for (const b of its) stands.add(b.name);
+    }
     for (const b of its) {
       if (b.hasReturns) stands.add(b.name);
       for (const r of receipts) {
@@ -182,12 +191,6 @@ export async function vatOfOrderBills(
             if (await leftWithoutVat(fyo, b.name, name)) gone += units;
         take(b, r, gone);
       }
-    }
-    for (const r of receipts) {
-      // All of it can have gone back: whose goods it had can't be told then.
-      const isOfABill =
-        !!r.backReference || its.some((b) => b.backReference === r.name);
-      if (r.hasReturns && !isOfABill) for (const b of its) stands.add(b.name);
     }
     for (const b of its) for (const r of receipts) take(b, r);
     left.set(line, its);

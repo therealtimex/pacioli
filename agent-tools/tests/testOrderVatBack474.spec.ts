@@ -548,6 +548,33 @@ test('as much VAT as the goods that no bill has yet: 3389 is at 0', async (t) =>
   t.end();
 });
 
+for (const isPart of [true, false])
+  test(`goods back from a receipt with a bill for ${
+    isPart ? 'part' : 'all'
+  } of it`, async (t) => {
+    const h = await company('household', 'MovingAverage');
+    const x = await h.ordered(12);
+    const first = await x.receive(6);
+    const { name: own } = await h.write('draft_invoice_from_receipt', {
+      ...{ receipt: first, date: '2026-08-05' },
+    });
+    const doc = await h.fyo.doc.getDoc(PI, own);
+    if (isPart) await doc.items[0].set('quantity', 4);
+    await doc.sync();
+    await doc.submit();
+    const { draft } = await h.write('draft_invoice_from_order', x.its(6));
+    await (await h.fyo.doc.getDoc(PI, draft.name)).submit();
+    if (!isPart) await x.receive(2);
+    await h.back(first, 1);
+    if (!isPart) await h.note(own, 1);
+    const { orderVat } = await x.drafted(2);
+    const its = orderVat.goods.find((g: Any) => g.bill === draft.name);
+    // With part of it billed, the one that went back can be of either bill.
+    t.equal(its?.way, isPart ? 'ask' : 'rebill');
+    await closeAll();
+    t.end();
+  });
+
 test('goods of two bills on one draft, each its own way', async (t) => {
   const h = await company('household', 'MovingAverage');
   const x = await h.ordered(10);
