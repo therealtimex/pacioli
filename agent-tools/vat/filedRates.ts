@@ -281,22 +281,30 @@ const issueOf = (say: Said[], more: Record<string, unknown>) => ({
 /** What no later return has yet, as far as the owner says. */
 export const isOpen = (x: RateChange) => abs(x.left) >= WHOLE;
 
-/** For the list of what [37] and [38] of a later return can be for. */
+/**
+ * For the list of what [37] and [38] of a later return can be for. The most of
+ * it is the change itself, and what later returns have of it the other way: as
+ * after a rate that went up, was put in [38], and then went down.
+ */
 export const rateItems = (period: string, changes: RateChange[]): LateItem[] =>
   changes.flatMap((x) => {
     const net = x.output.more - x.input.more;
     const of = `${RATE_OF}${x.referenceType}/${x.referenceName}`;
     // What a later return has too much of it goes the other way.
     const isOver = net > ZERO ? x.left < ZERO : x.left > ZERO;
-    const item = (more: Units, left: Units): LateItem[] =>
-      abs(more) < WHOLE
+    const item = (more: Units, left: Units): LateItem[] => {
+      const isMore = more > ZERO;
+      const other = x.had.on.filter((y) => y.net < ZERO === isMore);
+      const most = other.reduce((n, y) => n + abs(y.net), isMore ? net : -net);
+      return abs(more) < WHOLE
         ? []
         : [
             {
-              ...{ of, period, on: [], vat: abs(more), left: abs(left) },
-              way: more > ZERO ? 'against' : 'favour',
+              ...{ of, period, on: [], vat: most, left: abs(left) },
+              way: isMore ? 'against' : 'favour',
             },
           ];
+    };
     return net === ZERO
       ? item(x.left, x.left)
       : [

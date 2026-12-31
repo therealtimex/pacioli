@@ -778,3 +778,91 @@ test('close', async (t) => {
   await closeAll();
   t.end();
 });
+
+for (const [what, isSale] of [
+  ['a sale', true],
+  ['a bill', false],
+] as const)
+  test(`issue 470: the rate of ${what} goes up, is on a later return, and then goes below the first one`, async (t) => {
+    const its = await filed(t);
+    const { c, rate, ok } = its;
+    const name = isSale ? its.sale : its.bill;
+    const dollars = isSale ? 100 : 40;
+    const of = `rate/${typeOf(isSale)}/${name}`;
+    const page = () => vatFiledPage(c.fyo, '2026-10') as Any;
+    const parts = (line: '37' | '38', vat: number) => ({
+      [line]: [
+        {
+          ...{ of, period: '2026-08', vat: String(vat) },
+          way: line === '37' ? 'against' : 'favour',
+        },
+      ],
+    });
+    /** A return with only that on it. */
+    const save = (period: string, line: '37' | '38', vat: number, more = {}) =>
+      file(
+        c,
+        period,
+        {
+          ...{ [line]: vat / M },
+          ...{ '40': line === '37' ? vat / M : 0 },
+          '43': line === '38' ? vat / M : 0,
+        },
+        { answers: parts(line, vat), ...more }
+      );
+    const [first, second] = isSale
+      ? (['37', '38'] as const)
+      : (['38', '37'] as const);
+    await at(CHANGED, () => rate(isSale, name, '26000'));
+    await at(OCTOBER, async () =>
+      ok(await save('2026-09', first, dollars * 1000))
+    );
+    await at(LATER, () => rate(isSale, name, '24500'));
+    // 1,000 đồng for each dollar back, and 500 more.
+    const whole = dollars * 1500;
+    await at('2026-11-21T03:00:00.000Z', async () => {
+      const item = (await page()).now.canBe.find((x: Any) => x.of === of);
+      t.deepEqual(
+        [item.way, Number(item.left), Number(item.most)],
+        [second === '37' ? 'against' : 'favour', whole, whole],
+        'what is left can be put in'
+      );
+      const over = await save('2026-10', second, whole + 1);
+      t.equal(over.status, 400, 'but no more');
+      t.match(String(over.payload.error), /counts \d+\.00 on a return, not/);
+      // [22] is September's credit, where that has one.
+      const net = second === '37' && first === '38' ? 1000 * dollars : 0;
+      ok(
+        await file(
+          c,
+          '2026-10',
+          second === '37'
+            ? { '37': whole / M, '40': (whole - net) / M, '43': 0 }
+            : { '38': whole / M, '40': 0, '43': whole / M },
+          { answers: parts(second, whole) }
+        )
+      );
+    });
+    for (const period of ['2026-08', '2026-11']) {
+      const { changed, periods, late } = await its.says(
+        period,
+        '2026-11-22T03:00:00.000Z'
+      );
+      t.deepEqual([changed, periods, late], [[], [], undefined], period);
+    }
+    // The same record again, with another day: its answer still counts.
+    await at('2026-11-23T03:00:00.000Z', async () => {
+      const { record } = await page();
+      const figures =
+        second === '37'
+          ? { '37': whole / M, '40': (whole - 1000 * dollars) / M, '43': 0 }
+          : { '38': whole / M, '40': 0, '43': whole / M };
+      ok(
+        await file(c, '2026-10', figures, {
+          ...{ kind: 'corrected', record: record.record },
+          answers: parts(second, whole),
+        })
+      );
+    });
+    t.end();
+  });
