@@ -643,6 +643,53 @@ for (const [what, dong, isOnBoth, inSeptember, offered, periods] of [
     t.end();
   });
 
+test('issue 470: only the return that takes it back is left: the tax is missing', async (t) => {
+  const { c, sale, ok, says } = await onBoth(t, { '40': 1.6, '43': 0 });
+  const of = `rate/SalesInvoice/${sale}`;
+  const part = { of, period: '2026-08', way: 'favour', vat: '100000' };
+  const end = '2026-12-21T03:00:00.000Z';
+  const left = () =>
+    at(end, async () => {
+      const { now } = (await vatFiledPage(c.fyo, '2026-11')) as Any;
+      return now.canBe
+        .filter((x: Any) => x.of === of && Number(x.left))
+        .map((x: Any) => [x.way, Number(x.left)]);
+    });
+  await at('2026-11-20T03:00:00.000Z', async () =>
+    ok(
+      await file(
+        c,
+        '2026-10',
+        { '38': 0.1, '40': 0, '43': 0.1 },
+        { answers: { '38': [part] } }
+      )
+    )
+  );
+  t.deepEqual(await left(), [], 'declared once: nothing to put right');
+  t.deepEqual((await says('2026-11', end)).periods, [], 'and nothing to say');
+  // September is filed again, without it. Then August has it, and October
+  // takes it back: it is declared nowhere.
+  await at('2026-12-02T03:00:00.000Z', async () => {
+    const { record } = (await vatFiledPage(c.fyo, '2026-09')) as Any;
+    const more = { kind: 'supplementary', record: record.record };
+    ok(
+      await file(
+        c,
+        '2026-09',
+        { '37': 0, '40': 0, '43': 0 },
+        { ...more, filedOn: '2026-12-02' }
+      )
+    );
+  });
+  t.deepEqual(await left(), [['against', 100000]], 'for [37] of November');
+  t.deepEqual((await says('2026-11', end)).periods, ['2026-08'], 'it is said');
+  const { message, late } = await says('2026-08', end);
+  t.ok(message.includes(sale), message);
+  t.match(message, /100000\.00 .*in \[38\]/, 'which return has it');
+  t.equal(late, undefined, 'and no other notice has the amount');
+  t.end();
+});
+
 test('issue 470: twice, also after a further return for each of the two months', async (t) => {
   const { c, sale, ok, says } = await onBoth(t, { '40': 1.6, '43': 0 });
   const of = `rate/SalesInvoice/${sale}`;

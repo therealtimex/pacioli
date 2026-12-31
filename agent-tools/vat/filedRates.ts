@@ -112,7 +112,8 @@ export async function ratesOnRecord(
 /**
  * The documents of a filed period that were in the books when its last return
  * was recorded, still are, and have another VND rate since then; and those of
- * which a later return has something on top of that one (ratesHad).
+ * which a later return has something (ratesHad), as it can have that beside
+ * the last return, or be the only one that takes it back.
  */
 export async function ratesChanged(
   fyo: Fyo,
@@ -121,11 +122,8 @@ export async function ratesChanged(
   hadBy: Map<string, RateHad>,
   moments: Moments
 ): Promise<RateChange[]> {
-  const isOnTop = (ref: DocRef) =>
-    !!hadBy
-      .get(`${ref.referenceType}/${ref.referenceName}`)
-      ?.on.some((x) => x.before);
-  const onTop = [...hadBy.keys()].map(refOfHad).filter(isOnTop).map(refKey);
+  const isHad = (ref: DocRef) =>
+    hadBy.has(`${ref.referenceType}/${ref.referenceName}`);
   // A new document's first rate is no change. An entry can have had one of its
   // own, by its lines, before any was recorded.
   const entry = refKey({ referenceType: ENTRY, referenceName: '' });
@@ -135,7 +133,7 @@ export async function ratesChanged(
     books,
     (at) =>
       new Set([
-        ...onTop,
+        ...[...hadBy.keys()].map((of) => refKey(refOfHad(of))),
         ...keysOf(
           moments,
           (x, key) =>
@@ -150,8 +148,7 @@ export async function ratesChanged(
   const isLater = (day: string) => Date.parse(day) > Date.parse(at);
   const changed = refs.filter(
     (r) =>
-      isOnTop(r) ||
-      now.get(refKey(r))?.history.some((x) => isLater(x.recordedAt))
+      isHad(r) || now.get(refKey(r))?.history.some((x) => isLater(x.recordedAt))
   );
   const then = (await vndFiguresFor(fyo, changed, at)).documents;
   const net = (x: DocumentVnd) => {
@@ -161,7 +158,7 @@ export async function ratesChanged(
   };
   // On both only if the rate changed between the record that the later return
   // was made with and the last one. Else it went back: that return is too high.
-  for (const ref of changed.filter(isOnTop))
+  for (const ref of changed.filter(isHad))
     for (const y of hadBy.get(`${ref.referenceType}/${ref.referenceName}`)!
       .on) {
       const before = y.before && momentOf(y.before);
