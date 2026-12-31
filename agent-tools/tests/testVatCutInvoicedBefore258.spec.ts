@@ -237,7 +237,15 @@ test('corrected by a credit note before the goods leave', async (t) => {
   );
   const made = await write('draft_shipment_from_invoice', {
     ...{ invoice: typed.name, date: JAN, location: PLACE },
+    // Issue 472: the credited one isn't sent.
+    creditedNotSent: [{ item: 'Kệ', units: 1 }],
   });
+  const { items } = await fyo.doc.getDoc('Shipment', made.name);
+  t.deepEqual(
+    (items as Any[]).map((l) => l.quantity),
+    [2],
+    'the other two leave'
+  );
   t.deepEqual(
     (await post('Shipment', made.name)).vatCutInvoicedBefore?.invoices,
     [{ name: typed.name, lines: [1] }],
