@@ -28,12 +28,18 @@ const askedFor = async (c: C, name: string) =>
     })) as { name: string }[]
   )[0].name;
 /** As in a file from elsewhere: posted by the core, then tied to `receipt`. */
-async function older(c: C, item: string, quantity: number, receipt?: Doc) {
+async function older(
+  c: C,
+  item: string,
+  quantity: number,
+  receipt?: Doc,
+  discountPercent = 10
+) {
   const bill = c.fyo.doc.getNewDoc(PI, {
     party: 'NCC',
     date: new Date('2026-12-08T00:00:00'),
     account: c.acc('331'),
-    discountPercent: 10,
+    discountPercent,
   });
   await bill.append('items', {
     ...{ item, quantity, rate: c.fyo.pesa(100000) },
@@ -176,6 +182,10 @@ test('a service, or a bill without a discount: nothing', async (t) => {
   const plain = await c.billOf(receipt, '2026-12-08', {});
   await c.post(PI, plain.name);
   t.notOk((await goesOf(c, plain.name)).asked, 'no discount');
+  const gone = await received(c, item, 10);
+  await ((await c.doc(RECEIPT, gone.name!)) as Any).cancel();
+  const without = await older(c, item, 10, gone, 0);
+  t.notOk((await goesOf(c, without)).asked, 'nor with its receipt cancelled');
   const service = c.fyo.doc.getNewDoc(PI, {
     party: 'NCC',
     date: new Date('2026-12-08T00:00:00'),
