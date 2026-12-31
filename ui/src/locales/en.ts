@@ -2523,7 +2523,7 @@ export default language({
     'withdraw.money.unknown':
       'I don’t know',
     'withdraw.sent':
-      'This approval can’t be withdrawn because you said the money left as shown. If another detail is wrong, check with your accountant before reversing anything. Do not pay again.',
+      'This approval can’t be withdrawn because you said the money left as shown. It stays approved and still posts, so that the books show the money. If another detail is wrong, check with your accountant before reversing anything. Do not pay again.',
     'withdraw.sentAll':
       'This approval can’t be withdrawn: its documents post together, and you said the money of one of them left as shown. That doesn’t show that the others are right. If another detail is wrong, check with your accountant before reversing anything. Do not pay again.',
     'withdraw.sentAsMuch':

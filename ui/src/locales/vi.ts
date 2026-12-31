@@ -2439,7 +2439,7 @@ export default language({
     'withdraw.money.unknown':
       'Tôi không biết',
     'withdraw.sent':
-      'Không thể rút lại phê duyệt này vì bạn xác nhận đã chuyển tiền đúng như trên. Nếu còn chi tiết sai, hãy hỏi kế toán trước khi hủy bất kỳ chứng từ nào. Đừng thanh toán lần nữa.',
+      'Không thể rút lại phê duyệt này vì bạn xác nhận đã chuyển tiền đúng như trên. Phê duyệt vẫn giữ nguyên và chứng từ vẫn được ghi sổ, để sổ sách thể hiện khoản tiền này. Nếu còn chi tiết sai, hãy hỏi kế toán trước khi hủy bất kỳ chứng từ nào. Đừng thanh toán lần nữa.',
     'withdraw.sentAll':
       'Không thể rút lại phê duyệt này: các chứng từ được ghi sổ cùng nhau, và bạn xác nhận tiền của một chứng từ đã chuyển đúng như trên. Điều đó không cho biết các chứng từ khác có đúng hay không. Nếu còn chi tiết sai, hãy hỏi kế toán trước khi hủy bất kỳ chứng từ nào. Đừng thanh toán lần nữa.',
     'withdraw.sentAsMuch':

@@ -373,6 +373,7 @@ withCompany('268, books: “yes” for one entered twice', async (t, c) => {
   t.deepEqual(offer.documents[0].asMuch, [{ ...of(first), date: DAY }]);
   const no = await k.owner.withdraw(id, { money: 'sent', then: 'change' });
   t.equal(no.json.details.reason, 'MONEY_SENT');
+  t.match(String(no.json.error), /can't be withdrawn\. It stays approved and/);
   t.ok(
     no.json.error.includes(`the books already have as much: ${first} (${DAY})`),
     'it names the payment that the books have'

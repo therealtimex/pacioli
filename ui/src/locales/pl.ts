@@ -2715,7 +2715,7 @@ export default language({
     'withdraw.money.unknown':
       'Nie wiem',
     'withdraw.sent':
-      'Nie można wycofać tej zgody, bo potwierdzono wysłanie pieniędzy zgodnie z tymi danymi. Jeśli inny szczegół jest błędny, przed anulowaniem dokumentów zapytaj księgowego. Nie płać ponownie.',
+      'Nie można wycofać tej zgody, bo potwierdzono wysłanie pieniędzy zgodnie z tymi danymi. Zgoda pozostaje w mocy, a dokument zostanie zaksięgowany, aby księgi pokazywały te pieniądze. Jeśli inny szczegół jest błędny, przed anulowaniem dokumentów zapytaj księgowego. Nie płać ponownie.',
     'withdraw.sentAll':
       'Nie można wycofać tej zgody: jej dokumenty księgują się razem, a potwierdzono wysłanie pieniędzy z jednego z nich zgodnie z danymi. To nie znaczy, że pozostałe są poprawne. Jeśli inny szczegół jest błędny, przed anulowaniem dokumentów zapytaj księgowego. Nie płać ponownie.',
     'withdraw.sentAsMuch':

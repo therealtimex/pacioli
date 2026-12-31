@@ -252,7 +252,8 @@ withCompany(
       await p.press('withdraw-open');
       await p.money('sent');
       t.match(p.said('withdraw-outcome'), /can’t be withdrawn/);
-      t.notOk(/still posts/.test(p.said('withdraw-outcome')), 'said once');
+      const posts = p.said('withdraw-outcome').match(/still posts/g);
+      t.equal(posts?.length, 1, 'that it still posts is said once');
       t.notOk(p.m.one('withdraw-as-much'));
     });
   }

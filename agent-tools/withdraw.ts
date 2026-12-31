@@ -596,7 +596,7 @@ async function chosen(
       'BUSINESS_RULE_VIOLATION',
       `The money of ${names(
         sent
-      )} was sent as approved, so this approval can't be withdrawn. If another detail is wrong, ask the accountant before anything is reversed, and don't pay again.${
+      )} was sent as approved, so this approval can't be withdrawn. It stays approved and still posts, so that the books show the money. If another detail is wrong, ask the accountant before anything is reversed, and don't pay again.${
         others
           ? ` But the books already have as much: ${others}. If that is the money that was sent, this one wasn't: say "not sent".`
           : ''

@@ -128,7 +128,10 @@ withCompany('268, page: a payment, its money first', async (t, c) => {
     t.notOk(p.m.one('withdraw-reason'), 'the reason waits for the answer');
     t.notOk(p.m.one('withdraw-send'), 'and so does the button');
     await p.money('sent');
-    t.match(p.said('withdraw-outcome'), /can’t be withdrawn/);
+    t.match(
+      p.said('withdraw-outcome'),
+      /can’t be withdrawn .*\. It stays approved and still posts.*Do not pay/
+    );
     t.notOk(p.m.one('withdraw-reason') || p.m.one('withdraw-send'));
     await p.money('sentOther');
     t.match(p.said('withdraw-outcome'), /has to change/);
