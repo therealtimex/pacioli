@@ -200,16 +200,16 @@ test('issue 486: the bill from the order asks whether they are on it', async (t)
   );
 
   const bill = await o.post(PI, all.draft.name);
-  const posted = await o.noteOn(bill);
+  const posted = String((await o.noteOn(bill))?.words?.en);
   t.ok(
-    posted?.words.en.includes(`before ${bill}`) &&
-      posted.words.en.includes('ask for the credit note'),
+    posted.includes(`before ${bill}`) &&
+      posted.includes('ask for the credit note'),
     'posted, it says what is missing'
   );
-  t.ok(posted?.words.en.includes('220,000'), 'and how much that is');
+  t.ok(posted.includes('220,000'), 'and how much that is');
   await o.note(bill, '2026-08-25', 1);
   t.ok(
-    (await o.noteOn(bill))?.words.en.startsWith(`1 of ${o.item} `),
+    (await o.noteOn(bill))?.words?.en.startsWith(`1 of ${o.item} `),
     'one is credited: one is left'
   );
   await o.note(bill, '2026-08-26', 1);
