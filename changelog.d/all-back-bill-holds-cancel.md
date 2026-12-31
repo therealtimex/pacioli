@@ -1,3 +1,0 @@
-### Fixed
-
-- **A goods return isn't cancelled past a bill that found no goods** (Refs #467). All goods of a goods receipt went back, and their bill was posted after that. When you then cancelled the goods return, the bill's discount, or VAT that you can't deduct, was missing in the value of the stock, and the cancel didn't say so. Now Pacioli refuses that cancel and names the bill to cancel first, as it did already when only a part of the goods had gone back. The same holds for a bill posted with v0.4.44 or earlier, if all its goods had gone back. Did some of the item go out while the goods return stood? Then it says to ask your accountant before anything is cancelled. Books that have this already aren't changed: the known limits say what to do.
