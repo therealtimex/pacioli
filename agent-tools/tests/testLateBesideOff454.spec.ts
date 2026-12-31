@@ -207,7 +207,7 @@ for (const x of CASES)
   });
 
 /** After the amounts, or first of all (issue 444). */
-const TOTAL = /Counting it|As the books are today/;
+const TOTAL = /Counting it|Today’s books show|matches today’s books/;
 const DEPENDS =
   'How much is to pay in all for 2026-10 depends on what your accountant says about the documents from before 2026-10-01.';
 test('454 beside 336: two papers, each page, and the answer', async (t) => {
@@ -275,11 +275,7 @@ test('454 beside 336: two papers, each page, and the answer', async (t) => {
   const after = await said(c);
   // 0.9 filed as a credit, 0.6 and 0.2 by the books without that bill.
   t.equal(after.month.notNamed.left, '-100000.00', 'the total is back');
-  t.ok(
-    /As the books are today, 100000\.00 more VAT is to pay in all/.test(
-      after.words
-    )
-  );
+  t.ok(/Today’s books show 100000\.00 more VAT payable/.test(after.words));
   t.ok(/interest runs for each day/.test(after.words), 'with interest');
   t.notOk(after.words.includes(DEPENDS), 'and nothing depends on it');
   // With November recorded, December's page is the next that asks.

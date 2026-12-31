@@ -605,16 +605,28 @@ for (const { w, off, late, then, first } of [
         const answer = await at<Any>(NOW, () => c.read(tool, args));
         const words = JSON.stringify(answer);
         const total = more
-          ? `As the books are today, ${Math.abs(more)}000.00 ${
+          ? `Today’s books show ${Math.abs(more)}000.00 ${
               more > 0 ? 'more' : 'less'
-            } VAT is to pay in all for ${period} than was filed.`
-          : `As the books are today, the VAT filed for ${period} adds up in all.`;
+            } VAT payable for ${period} than you declared.`
+          : `The total VAT declared for ${period} matches today’s books.`;
         const has = words.indexOf(total);
         const part = words.indexOf(`Entered after the return for ${period}`);
         t.ok(part > 0, `${by}: the document’s amount is there`);
         t.equal(has > 0 && has < part, first, `${by}: the total before it`);
         t.equal(/Counting it/.test(words), !first, `${by}: and only once`);
         t.equal(/Not in the amounts here/.test(words), !first, `${by}: beside`);
+        // The return may have the document: then some of it is put right.
+        t.equal(/the one filed last still has that/.test(words), !first, by);
+        t.equal(
+          /may already have corrected part of that difference/.test(words),
+          first,
+          by
+        );
+        t.equal(
+          words.includes(`with the returns you filed for ${period}. Show your`),
+          first,
+          `${by}: of which period`
+        );
         if (by === 'calendar') continue;
         const its = answer.issues.find((x: Any) => x.code === 'FILED_LATER');
         const month = its.periods.find((x: Any) => x.period === period);
@@ -625,7 +637,7 @@ for (const { w, off, late, then, first } of [
           `${by}: no amount changes`
         );
         const start = [
-          /^As the books are today/,
+          /^Today’s books show/,
           /^Theo sổ sách hôm nay, tổng số/,
           /^Według ksiąg na dziś/,
         ];
@@ -638,6 +650,25 @@ for (const { w, off, late, then, first } of [
       t.end();
     });
 
+test('total first, and the owner said what the return is without', async (t) => {
+  const c = (await begin('old', {
+    ...MONTHS,
+    '2026-08': [130, 410, [20]],
+  })) as Any;
+  await c.record('2026-08', [330, 0]);
+  for (const p of ['2026-09', '2026-10']) await c.record(p, [100, 0]);
+  await c.update();
+  await c.say(['none'], '2026-08', '2026-08');
+  const { words } = await told(c, '2026-08');
+  // By hand: 300 by the books, and 330 filed.
+  t.match(words, /Today’s books show 30000\.00 less VAT payable for 2026-08/);
+  t.match(words, /on a supplementary return/, 'what is missing is to be filed');
+  t.doesNotMatch(words, /by itself/, 'and nothing forbids it');
+  t.doesNotMatch(words, /may already reflect/, 'as it isn’t on that return');
+  await closeAll();
+  t.end();
+});
+
 test('the document makes up for all of the mistake: nothing is said', async (t) => {
   const c = (await begin('old', MONTHS)) as Any;
   await c.record('2026-08', [310, 0]);
@@ -648,7 +679,7 @@ test('the document makes up for all of the mistake: nothing is said', async (t) 
   for (const by of ['2026-08', '2026-11']) {
     const { amount, words } = await told(c, by);
     t.equal(amount, 0, `${by}: no amount`);
-    t.doesNotMatch(words, /As the books are today|Entered after/, by);
+    t.doesNotMatch(words, /Today’s books|today’s books|Entered after/, by);
   }
   await closeAll();
   t.end();

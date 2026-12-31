@@ -621,24 +621,53 @@ const W: Record<string, Words> = {
     vi: 'Tính cả phần này, theo sổ sách hôm nay, kỳ {period} không còn gì phải điều chỉnh.',
     pl: 'Razem z tym za {period} nie zostało nic do poprawienia, według ksiąg na dziś.',
   },
-  /**
-   * Issue 444: first of all, where an amount after it goes the other way. The
-   * document can be on the return filed last, with just as much put right.
-   */
+  /** Issue 444: first of all, where an amount after it goes the other way. */
   totalMore: {
-    en: 'As the books are today, {left} less VAT is to pay in all for {period} than was filed. The amounts below are parts of that, and a document can already be on the return filed last: put none of them on a return by itself.',
-    vi: 'Theo sổ sách hôm nay, tổng số thuế GTGT phải nộp của kỳ {period} ít hơn số đã kê khai {left}. Các số tiền dưới đây chỉ là từng phần của tổng này, và chứng từ có thể đã có trên tờ khai nộp gần nhất: đừng đưa riêng phần nào vào tờ khai.',
-    pl: 'Według ksiąg na dziś do zapłaty za {period} jest w sumie o {left} VAT mniej, niż zadeklarowano. Kwoty poniżej to części tej sumy, a dokument może już być w ostatnio złożonej deklaracji: nie wpisuj żadnej z nich osobno do deklaracji.',
+    en: 'Today’s books show {left} less VAT payable for {period} than you declared.',
+    vi: 'Theo sổ sách hôm nay, tổng số thuế GTGT phải nộp của kỳ {period} ít hơn số đã kê khai {left}.',
+    pl: 'Według ksiąg na dziś do zapłaty za {period} jest w sumie o {left} VAT mniej, niż zadeklarowano.',
   },
   totalLess: {
-    en: 'As the books are today, {left} more VAT is to pay in all for {period} than was filed. The amounts below are parts of that, and a document can already be on the return filed last: put none of them on a return by itself.',
-    vi: 'Theo sổ sách hôm nay, tổng số thuế GTGT phải nộp của kỳ {period} nhiều hơn số đã kê khai {left}. Các số tiền dưới đây chỉ là từng phần của tổng này, và chứng từ có thể đã có trên tờ khai nộp gần nhất: đừng đưa riêng phần nào vào tờ khai.',
-    pl: 'Według ksiąg na dziś do zapłaty za {period} jest w sumie o {left} VAT więcej, niż zadeklarowano. Kwoty poniżej to części tej sumy, a dokument może już być w ostatnio złożonej deklaracji: nie wpisuj żadnej z nich osobno do deklaracji.',
+    en: 'Today’s books show {left} more VAT payable for {period} than you declared.',
+    vi: 'Theo sổ sách hôm nay, tổng số thuế GTGT phải nộp của kỳ {period} nhiều hơn số đã kê khai {left}.',
+    pl: 'Według ksiąg na dziś do zapłaty za {period} jest w sumie o {left} VAT więcej, niż zadeklarowano.',
   },
   totalNone: {
-    en: 'As the books are today, the VAT filed for {period} adds up in all. The amounts below are parts that even out, and a document can already be on the return filed last: put none of them on a return by itself.',
-    vi: 'Theo sổ sách hôm nay, tổng số thuế GTGT đã kê khai của kỳ {period} là khớp. Các số tiền dưới đây là những phần bù trừ cho nhau, và chứng từ có thể đã có trên tờ khai nộp gần nhất: đừng đưa riêng phần nào vào tờ khai.',
-    pl: 'Według ksiąg na dziś VAT zadeklarowany za {period} w sumie się zgadza. Kwoty poniżej to części, które się znoszą, a dokument może już być w ostatnio złożonej deklaracji: nie wpisuj żadnej z nich osobno do deklaracji.',
+    en: 'The total VAT declared for {period} matches today’s books.',
+    vi: 'Theo sổ sách hôm nay, tổng số thuế GTGT đã kê khai của kỳ {period} là khớp.',
+    pl: 'Według ksiąg na dziś VAT zadeklarowany za {period} w sumie się zgadza.',
+  },
+  totalCheck: {
+    en: 'Compare the documents and amounts below with the returns you filed for {period}. Show your accountant the total and the details before putting any of these amounts on a return.',
+    vi: 'Hãy đối chiếu các chứng từ và số tiền dưới đây với các tờ khai đã nộp cho kỳ {period}. Hãy cho kế toán xem số tổng cộng và từng khoản trước khi kê khai bất kỳ khoản nào trong số này.',
+    pl: 'Porównaj poniższe dokumenty i kwoty ze złożonymi deklaracjami za {period}. Zanim wykażesz którąkolwiek z tych kwot w deklaracji, pokaż księgowemu łączny wynik i szczegóły.',
+  },
+  /** Not for VAT below 33311: the owner has said what the return has of it. */
+  totalMayHave: {
+    en: 'The latest return for this period may already reflect a late entry or cancellation.',
+    vi: 'Tờ khai nộp gần nhất cho kỳ này có thể đã phản ánh việc ghi sổ hoặc hủy chứng từ muộn.',
+    pl: 'Ostatnia deklaracja za ten okres może już uwzględniać późniejsze wprowadzenie lub anulowanie dokumentu.',
+  },
+  /** After the total: it counts already, so nobody adds it once more. */
+  totalKeptMore: {
+    en: 'The first return for {period} showed {part} more VAT than the books showed then. Pacioli can’t tell why. The latest return may already have corrected part of that difference. Don’t add it to the total above.',
+    vi: 'Số thuế GTGT trên tờ khai lần đầu của kỳ {period} cao hơn số trên sổ sách lúc đó {part}. Pacioli không xác định được lý do. Tờ khai gần nhất có thể đã điều chỉnh một phần chênh lệch này. Đừng cộng khoản chênh lệch này vào số tổng cộng ở trên.',
+    pl: 'W pierwszej deklaracji za {period} wykazano o {part} VAT więcej niż wtedy w księgach. Pacioli nie zna przyczyny. Ostatnia deklaracja mogła już skorygować część tej różnicy. Nie doliczaj jej do wyniku powyżej.',
+  },
+  totalFirstMore: {
+    en: 'The return for {period} showed {part} more VAT than the books showed then. Pacioli can’t tell why. Don’t add it to the total above.',
+    vi: 'Số thuế GTGT trên tờ khai của kỳ {period} cao hơn số trên sổ sách lúc đó {part}. Pacioli không xác định được lý do. Đừng cộng khoản chênh lệch này vào số tổng cộng ở trên.',
+    pl: 'W deklaracji za {period} wykazano o {part} VAT więcej niż wtedy w księgach. Pacioli nie zna przyczyny. Nie doliczaj jej do wyniku powyżej.',
+  },
+  totalKeptLess: {
+    en: 'The first return for {period} showed {part} less VAT than the books showed then. Pacioli can’t tell why. The latest return may already have corrected part of that difference. Don’t add it to the total above.',
+    vi: 'Số thuế GTGT trên tờ khai lần đầu của kỳ {period} thấp hơn số trên sổ sách lúc đó {part}. Pacioli không xác định được lý do. Tờ khai gần nhất có thể đã điều chỉnh một phần chênh lệch này. Đừng cộng khoản chênh lệch này vào số tổng cộng ở trên.',
+    pl: 'W pierwszej deklaracji za {period} wykazano o {part} VAT mniej niż wtedy w księgach. Pacioli nie zna przyczyny. Ostatnia deklaracja mogła już skorygować część tej różnicy. Nie doliczaj jej do wyniku powyżej.',
+  },
+  totalFirstLess: {
+    en: 'The return for {period} showed {part} less VAT than the books showed then. Pacioli can’t tell why. Don’t add it to the total above.',
+    vi: 'Số thuế GTGT trên tờ khai của kỳ {period} thấp hơn số trên sổ sách lúc đó {part}. Pacioli không xác định được lý do. Đừng cộng khoản chênh lệch này vào số tổng cộng ở trên.',
+    pl: 'W deklaracji za {period} wykazano o {part} VAT mniej niż wtedy w księgach. Pacioli nie zna przyczyny. Nie doliczaj jej do wyniku powyżej.',
   },
   /** In the place of that total (issue 336). */
   leftDepends: {
@@ -1464,13 +1493,6 @@ function isTotalFirst(x: FiledLater): boolean {
   return ways.some((way) => (way === 'favour' ? left <= ZERO : left >= ZERO));
 }
 
-/** After the total: these aren't in the parts, but they are in it. */
-const besideParts = ({ en, vi, pl }: Words): Words => ({
-  en: en.replace('Not in the amounts here:', 'Beside these parts:'),
-  vi: vi.replace('Chưa tính trong các số tiền ở đây:', 'Ngoài các phần này:'),
-  pl: pl.replace('Nie ma tego w kwotach tutaj:', 'Oprócz tych części:'),
-});
-
 /** Issue 454: what the first return was off by, and what is left with it. */
 function partSaid(of: FiledLater, isAlone: boolean): Said[] {
   const { period, part } = of;
@@ -1484,9 +1506,7 @@ function partSaid(of: FiledLater, isAlone: boolean): Said[] {
   return [
     {
       ...said(
-        isTotalFirst(of)
-          ? besideParts(W[`part${what}${way(amount)}`])
-          : W[`part${what}${way(amount)}`],
+        W[`${isTotalFirst(of) ? 'total' : 'part'}${what}${way(amount)}`],
         { period },
         { part: size(amount) }
       ),
@@ -1715,14 +1735,18 @@ export function laterIssues(later: FiledLater[]): FiledIssue[] {
     out.push(...partSaid(x, !out.length));
     const left = leftSaid(x) ?? ZERO;
     if (isTotal)
-      out.unshift({
-        ...(left === ZERO
-          ? said(W.totalNone, { period })
-          : left > ZERO
-          ? said(W.totalMore, { period }, { left })
-          : said(W.totalLess, { period }, { left: -left })),
-        apart: true,
-      });
+      out.unshift(
+        {
+          ...(left === ZERO
+            ? said(W.totalNone, { period })
+            : left > ZERO
+            ? said(W.totalMore, { period }, { left })
+            : said(W.totalLess, { period }, { left: -left })),
+          apart: true,
+        },
+        said(W.totalCheck, { period }),
+        ...(x.causes.length ? [said(W.totalMayHave, {})] : [])
+      );
     return out.length
       ? out
       : [
