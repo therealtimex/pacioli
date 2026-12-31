@@ -117,6 +117,48 @@ test('issue 425: a small part that is not on the invoice', async (t) => {
   t.end();
 });
 
+test('issue 425: a debit note on one of the bills is named', async (t) => {
+  const c = (await make('tt133', {
+    vatMethod: { method: 'deduction', effectiveFrom: '2026-01-01' },
+  })) as Any;
+  const date = '2026-08-05';
+  const billOf = async (quantity: number, more: Any) => {
+    const r = await c.write('create_draft_purchase_receipt', {
+      ...{ party: 'NCC', date },
+      items: [{ item: 'Hàng', quantity, rate: '100000', location: c.location }],
+    });
+    await c.post('PurchaseReceipt', r.name);
+    return c.write('draft_invoice_from_receipt', {
+      ...{ receipt: r.name, date, ...NUMBER, ...more },
+      lineTaxes: [{ line: 1, tax: 'VAT-10-IN' }],
+    });
+  };
+  // The invoice has 4 units; its first bill got 3, one too many.
+  const first = await billOf(3, { invoiceDate: date });
+  await c.post(PI, first.name);
+  const second = () =>
+    billOf(2, { partOfInvoice: true, partOfInvoiceTotal: '440000' }).then(
+      () => 'entered',
+      (e: Any) => String(e.message)
+    );
+  const note = await c.write('create_draft_credit_note', {
+    ...{ invoiceType: PI, invoice: first.name, date, returnReason: 'x' },
+    lines: [{ item: 'Hàng', quantity: 1 }],
+  });
+  const before = await second();
+  t.match(before, /That is 110000\.00 more/, 'refused');
+  t.notOk(before.includes('Debit notes'), 'a draft note is not named');
+  await c.post(PI, note.name);
+  const why = await second();
+  t.match(why, /That is 110000\.00 more/, 'still refused');
+  t.ok(why.includes(`(${String(note.name)} on ${String(first.name)})`), why);
+  t.match(why, /ask how the accountant wants it entered\. Don't cancel/);
+  await c.post(PI, note.name, 'cancel');
+  t.notOk((await second()).includes('Debit notes'), 'nor a cancelled one');
+  await closeAll();
+  t.end();
+});
+
 test('issue 425: a line that is rounded up has more VAT too', (t) => {
   // By hand: 1 each of four goods is 40 010 and 4 001 of VAT, 44 011 a bill.
   // 40 such bills are 1 760 440; their invoice is 1 600 320 and 160 032.

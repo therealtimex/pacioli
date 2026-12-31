@@ -80,6 +80,28 @@ async function roundedOf(
   }));
 }
 
+/**
+ * Why a right bill can be refused: the sum has no debit notes in it, as goods
+ * that went back stay on the invoice. One for goods that never were on it looks
+ * the same, so a person decides. Bills entered again can go wrong (issue 483).
+ */
+async function notesNotCounted(
+  fyo: Fyo,
+  parts: KeyedInvoice[]
+): Promise<string> {
+  const notes = (await fyo.db.getAllRaw(PI, {
+    fields: ['name', 'returnAgainst'],
+    filters: {
+      returnAgainst: ['in', parts.map((p) => p.name)],
+      ...{ submitted: true, cancelled: false },
+    },
+    ...{ orderBy: 'name', order: 'asc' },
+  })) as { name: string; returnAgainst: string }[];
+  if (!notes.length) return '';
+  const each = notes.map((n) => `${n.name} on ${n.returnAgainst}`).join(', ');
+  return ` Debit notes aren't counted here (${each}), as goods that went back stay on the invoice. Did one take off something that was never on this invoice? Then this bill can be right: tell the Human so and ask how the accountant wants it entered. Don't cancel a bill or a debit note for it by yourself.`;
+}
+
 /** The live bills with the bill's VAT invoice, itself among them. */
 async function withItsNumber(doc: Doc): Promise<KeyedInvoice[]> {
   if (
@@ -282,7 +304,10 @@ export async function againstPaper(
         together - whole
       )} more, and rounding on these bills can make only ${formatUnits(
         spare - (spare % unit)
-      )} of it. Compare the goods, the prices and the discount with the supplier's invoice, and never change its total to get past this. Goods that aren't on it get no bill with its number. Does this bill have more units than the invoice has left, or is the invoice's discount not on it yet? Then give update_draft_invoice the right units and the discount together with the series, the number, partOfInvoice and partOfInvoiceTotal, in one call. A bill that isn't saved yet: draft it first without the series and the number. Are the goods, units, prices, VAT rates and discount all as on the invoice, and the totals still differ? Then change nothing to make it fit: tell the Human both totals and ask how the accountant wants this bill entered. ${kept}`,
+      )} of it. Compare the goods, the prices and the discount with the supplier's invoice, and never change its total to get past this. Goods that aren't on it get no bill with its number. Does this bill have more units than the invoice has left, or is the invoice's discount not on it yet? Then give update_draft_invoice the right units and the discount together with the series, the number, partOfInvoice and partOfInvoiceTotal, in one call. A bill that isn't saved yet: draft it first without the series and the number.${await notesNotCounted(
+        doc.fyo,
+        parts
+      )} Are the goods, units, prices, VAT rates and discount all as on the invoice, and the totals still differ? Then change nothing to make it fit: tell the Human both totals and ask how the accountant wants this bill entered. ${kept}`,
       'BUSINESS_RULE_VIOLATION'
     );
   if (whole <= together + spare) return {};
