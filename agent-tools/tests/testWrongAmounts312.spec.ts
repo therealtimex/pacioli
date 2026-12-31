@@ -354,7 +354,11 @@ test('wrong amounts: sold out, and the bill entered again by the agent', async (
   await c.post('Shipment', sale.name);
   t.deepEqual(await c.balances('632', '1561'), { 632: 400000, 1561: 40000 });
   const { advice } = (await wrongAmountList(c.fyo, '2026-12-31'))!;
-  t.ok(/cancel the bill dated after the goods left/.test(advice!.en));
+  t.ok(
+    /bill dated after the goods left\. Is it paid, or .*sold or used on or after its date\? If neither, .*cancel it and enter it again/.test(
+      advice!.en
+    )
+  );
   await c.post('PurchaseInvoice', bill, 'cancel');
   await enter();
   t.deepEqual(await c.balances('632', '1561'), { 632: 440000, 1561: 0 });

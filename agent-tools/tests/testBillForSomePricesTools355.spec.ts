@@ -154,6 +154,12 @@ for (const method of METHODS)
       'the other bill tells'
     );
     t.ok(second.message.includes(`cancel ${String(first.doc.name)}`));
+    t.ok(
+      /sold or used since it was posted\? If so, the owner asks the accountant before it is cancelled\. If not, .*: cancel /.test(
+        second.message
+      ),
+      'the question about a sale comes before the cancel (issue 330)'
+    );
     // As it says: cancel the first, post this one, enter the first again.
     await first.doc.cancel();
     await second.doc.submit();

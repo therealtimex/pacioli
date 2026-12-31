@@ -107,6 +107,12 @@ test('#287 2b: what was posted to 133 is listed once the method is direct', asyn
     ['asset', 'cost', 'entry', 'goods', 'prepaid'],
     'goods too: an entry may be for them'
   );
+  t.ok(
+    /sold or used since it was posted\? With one yes.* If all four are no: cancel the bill/.test(
+      now.steps.first
+    ),
+    'the question about a sale comes before the cancel (issue 330)'
+  );
   t.deepEqual(
     await c.fyo.db.getAllRaw('AccountingLedgerEntry', {}),
     ledger,
@@ -293,7 +299,7 @@ test('#287 2b: a bill posted while the wrong method was saved', async (t) => {
   const now = await check(c);
   t.deepEqual(short(now.toDeduct), [[wrong, 'cost', 100000]]);
   t.ok(
-    /^Ask the owner first: .*cancel each bill and record it again/.test(
+    /^Ask the owner first: .*sold or used since it was posted\? With one yes.* If all four are no: cancel each bill and record it again/.test(
       now.stepsToDeduct
     ),
     'the questions come first, also when it is the only list'
@@ -902,6 +908,10 @@ test('#287 2b: a purchase sent back after its VAT was moved', async (t) => {
   t.deepEqual(marked(now.toCost), [[other, 100000, true]]);
   t.deepEqual(now.toDeduct.rows, []);
   t.ok(/credits 1331/.test(now.steps.tooMuch), now.steps.tooMuch);
+  t.ok(
+    /the first three are no for the entry's own month/.test(now.steps.tooMuch),
+    'the question about goods is for a bill'
+  );
   t.deepEqual(now.steps.byKind, {}, 'no step for a purchase');
   await moved(d, '6422', [{ schemaName: JE, name: other }]);
   now = await check(d);

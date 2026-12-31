@@ -662,7 +662,7 @@ for (const method of ['FIFO', 'MovingAverage'] as const) {
     t.ok(no?.message.includes(back.name!), 'it names the return');
     t.ok(
       no?.message.includes(
-        'Cancel the return first (and its debit note, if any), then cancel the invoice.'
+        'Have any goods on this invoice been sold or used since it was posted? If so, ask your accountant before cancelling it. Cancel the return first (and its debit note, if any), then cancel the invoice.'
       ),
       'it says what to do: the return first, then the invoice'
     );
@@ -778,6 +778,7 @@ for (const method of ['FIFO', 'MovingAverage'] as const) {
         ),
       'it names the return and says what to do'
     );
+    t.notOk(/sold or used since/.test(no?.message ?? ''), 'only for a bill');
     t.deepEqual(
       [je.cancelled, await held()],
       [false, [8, 720000]],

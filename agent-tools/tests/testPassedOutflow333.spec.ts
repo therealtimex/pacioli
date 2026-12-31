@@ -237,7 +237,7 @@ test('first in, first out: the second in between, with the steps but no amount',
   t.deepEqual(said(d), [[bill.name, true, null, true]], 'the second');
   const { en } = d.beforeItsBill[0].words;
   t.ok(
-    /its cost, or the cost of later sales.*Don't approve or post it yet/.test(
+    /its cost, or the cost of later sales.*Don't approve or post it yet\. Apart from this document, .*sold or used since it was posted\? If so, .* If not, have your agent cancel/.test(
       en
     ),
     en

@@ -67,7 +67,7 @@ for (const m of METHODS) {
         `Account ${
           late.beforeItsBill[0].accounts[0].account as string
         } is too low by 40,000 đồng. ` +
-        "You can post this document. Then have your agent cancel the bill and enter it again with the same date and VAT, the supplier's bill number and the file. If Pacioli names a later document to cancel first, follow its steps. Do this before you sell more of these goods. The bill gets a new number in Pacioli." +
+        "You can post this document. Apart from this document, have any goods on this bill been sold or used since it was posted? If so, ask your accountant before cancelling it. If not, then have your agent cancel the bill and enter it again with the same date and VAT, the supplier's bill number and the file. If Pacioli names a later document to cancel first, follow its steps. Do this before you sell more of these goods. The bill gets a new number in Pacioli." +
         // Said from the year after the bill's.
         (companyTodaySync(g.fyo) > '2026-12-31'
           ? ' If a return for 2026 is filed already, ask your accountant first.'
@@ -252,9 +252,23 @@ for (const m of METHODS) {
       'one line, the two together'
     );
     t.deepEqual(two.beforeItsBill[0].documents, sales.map(of));
-    t.ok(
-      two.beforeItsBill[0].words.en.startsWith('2 documents of this batch are')
-    );
+    const { words } = two.beforeItsBill[0];
+    t.ok(words.en.startsWith('2 documents of this batch are'));
+    for (const [lang, asked] of [
+      [
+        'en',
+        /Apart from these documents, .* sold or used .* If so, ask your accountant .* If not, then have your agent cancel/,
+      ],
+      [
+        'vi',
+        /Ngoài các chứng từ này, .* đã bán hoặc sử dụng .* Nếu có, hãy hỏi kế toán .* Nếu chưa, sau đó hãy .* hủy hóa đơn/,
+      ],
+      [
+        'pl',
+        /Czy poza tymi dokumentami .* sprzedano lub zużyto .* zapytaj księgowego\. Jeśli nie, poproś potem .* anulował/,
+      ],
+    ] as [string, RegExp][])
+      t.match(words[lang], asked, `${lang}: asked for several (issue 483)`);
 
     // A sale after the bill in the same batch will count it, and stay.
     const b = await g.item();

@@ -596,6 +596,24 @@ test('403: a template from before, and its bills', async (t) => {
     [posted.name, other.name, paid.name].sort(),
     'the return names the posted ones'
   );
+  const correct = (named.say as Any[])
+    .map((x) => x.words)
+    .find((w: Any) => /^Have any goods/.test(w.en));
+  for (const [lang, asked] of [
+    [
+      'en',
+      /sold or used since it was posted\? If so, ask your accountant before cancelling it\. .*cancel it and enter it again/,
+    ],
+    [
+      'vi',
+      /đã bán hoặc sử dụng.* Nếu có, hãy hỏi kế toán trước khi hủy hóa đơn\. .*hãy hủy và nhập lại/,
+    ],
+    [
+      'pl',
+      /sprzedano lub zużyto.* Jeśli tak, przed jej anulowaniem zapytaj księgowego\. .*anuluj ją/,
+    ],
+  ] as [string, RegExp][])
+    t.match(correct?.[lang] ?? '', asked, `${lang}: asked first (issue 483)`);
   // Still to be put right, and paid, as they were posted.
   await other.cancel();
   t.ok(other.cancelled, 'cancelled');

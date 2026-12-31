@@ -1553,7 +1553,7 @@ export default language({
     'vatInCost.pricesAssumed':
       '{item}: Pacioli takes the prices on receipt {receipts} as prices without VAT. If they include it, the VAT is counted twice. Check the receipt before you approve; if its prices include VAT, tell your agent.',
     'vatInCost.pricesOther':
-      '{item}: this bill shows that the prices on receipt {receipts} include VAT. {bills} took them as prices without it, so {amount} of VAT is counted twice. Cancel {bills}, post this bill, then have your agent enter {bills} again. If it can’t be cancelled, ask your accountant: debit 3389 and credit 632 by {amount}, with the number {receipts} in the remark.',
+      '{item}: this bill shows that the prices on receipt {receipts} include VAT. {bills} took them as prices without it, so {amount} of VAT is counted twice. Have any goods on {bills} been sold or used since it was posted? If so, ask your accountant before cancelling it. If not, cancel {bills}, post this bill, then have your agent enter {bills} again. If it can’t be cancelled, ask your accountant: debit 3389 and credit 632 by {amount}, with the number {receipts} in the remark.',
     'vatInCost.pricesBack':
       '{item}: this bill shows that the prices on receipt {receipts} include VAT. {bills} took them as prices without it, so VAT is counted twice. Goods went back to the supplier since, so {bills} can’t simply be cancelled. Ask your accountant how much VAT is counted twice, and for the entry: debit 3389 and credit 632, with the number {receipts} in the remark.',
     'vatInCost.toCome':
@@ -1735,9 +1735,9 @@ export default language({
       'Account 133 also has VAT from before {date}, so its balance doesn’t show what was already moved. Look for entries that aren’t linked to a purchase, so that nothing is moved twice.',
     'purchaseVat.steps': 'What to do',
     'purchaseVat.askFirst':
-      'First three questions: was the VAT return of its month or quarter filed? Is the month closed? Is that year’s income tax return filed? With one yes, your accountant decides, and nothing is cancelled.',
+      'First four questions: was the VAT return of its month or quarter filed? Is the month closed? Is that year’s income tax return filed? Have any goods on this bill been sold or used since it was posted? With one yes, your accountant decides, and nothing is cancelled.',
     'purchaseVat.again':
-      'Three times no: cancel the bill (its payments and debit notes first; its receipt stays), and record it again as the supplier printed it, with its own dates. The VAT then goes into the cost.',
+      'Four times no: cancel the bill (its payments and debit notes first; its receipt stays), and record it again as the supplier printed it, with its own dates. The VAT then goes into the cost.',
     'purchaseVat.entry':
       'Otherwise your accountant makes an entry in an open month. It credits 1331 and is linked to the purchase, which takes it off this list.',
     'purchaseVat.earlierYear':
@@ -1758,12 +1758,12 @@ export default language({
     'purchaseVat.kind.entry': 'Journal entry',
     'purchaseVat.toDeduct': 'VAT to move out of the cost',
     'purchaseVat.deductAgain':
-      'These bills were posted while another method was saved. Three times no: cancel each bill and record it again. Its VAT then goes to account 133. Otherwise your accountant decides whether it can still be deducted, and makes an entry in an open month. It debits 1331 and is linked to the purchase, which takes it off this list.',
+      'These bills were posted while another method was saved. Four times no: cancel each bill and record it again. Its VAT then goes to account 133. Otherwise your accountant decides whether it can still be deducted, and makes an entry in an open month. It debits 1331 and is linked to the purchase, which takes it off this list.',
     'purchaseVat.tooMuch': 'moved too much',
     'purchaseVat.debitBack':
-      'For a journal entry marked “moved too much”: it moved this much more than its linked purchases need now, for example because one was sent back. First check whether it also moved the VAT of a purchase it isn’t linked to. If it did, change nothing, not for that purchase either, and tell your accountant: both have to be linked. If not, and the three answers are no for the entry’s own month, cancel the entry, and make it again if something is still to be moved. Otherwise your accountant makes the opposite entry in an open month, for the amount shown and on the account that entry used. It debits 1331 and is linked to that entry, which takes it off this list. Goods taken out of stock and brought in again at the price with VAT aren’t listed. If your VAT method or tax group was put right since, tell your accountant about them.',
+      'For a journal entry marked “moved too much”: it moved this much more than its linked purchases need now, for example because one was sent back. First check whether it also moved the VAT of a purchase it isn’t linked to. If it did, change nothing, not for that purchase either, and tell your accountant: both have to be linked. If not, and the first three answers are no for the entry’s own month, cancel the entry, and make it again if something is still to be moved. Otherwise your accountant makes the opposite entry in an open month, for the amount shown and on the account that entry used. It debits 1331 and is linked to that entry, which takes it off this list. Goods taken out of stock and brought in again at the price with VAT aren’t listed. If your VAT method or tax group was put right since, tell your accountant about them.',
     'purchaseVat.creditBack':
-      'For a journal entry marked “moved too much”: it moved this much more than its linked purchases need now, for example because one was sent back. First check whether it also moved the VAT of a purchase it isn’t linked to. If it did, change nothing, not for that purchase either, and tell your accountant: both have to be linked. If not, and the three answers are no for the entry’s own month, cancel the entry, and make it again if something is still to be moved. Otherwise your accountant makes the opposite entry in an open month, for the amount shown and on the account that entry used. It credits 1331 and is linked to that entry, which takes it off this list.',
+      'For a journal entry marked “moved too much”: it moved this much more than its linked purchases need now, for example because one was sent back. First check whether it also moved the VAT of a purchase it isn’t linked to. If it did, change nothing, not for that purchase either, and tell your accountant: both have to be linked. If not, and the first three answers are no for the entry’s own month, cancel the entry, and make it again if something is still to be moved. Otherwise your accountant makes the opposite entry in an open month, for the amount shown and on the account that entry used. It credits 1331 and is linked to that entry, which takes it off this list.',
     'purchaseVat.document': 'Document',
     'purchaseVat.date': 'Date',
     'purchaseVat.supplier': 'Supplier',
@@ -4227,7 +4227,7 @@ export default language({
     'vatReturn.formula.positive': 'given as a positive amount',
     'vatReturn.notOver': 'This period ends {date}; figures can still change.',
     'vatReturn.issue.BILLS_ON_SALES_VAT':
-      'These bills put purchase VAT on {account}, so [24] and [25] are {vat} too low and [23] {vat} too high. If this return isn’t filed yet, have each one cancelled and recorded again with a purchase tax. If one is paid, its payments are cancelled first and recorded again after. If the return is filed or the month is closed, ask your accountant before changing anything.',
+      'These bills put purchase VAT on {account}, so [24] and [25] are {vat} too low and [23] {vat} too high. Have any goods on one of these bills been sold or used since it was posted? If so, ask your accountant before cancelling it. If not, and this return isn’t filed yet, have each one cancelled and recorded again with a purchase tax. If one is paid, its payments are cancelled first and recorded again after. If the return is filed or the month is closed, ask your accountant before changing anything.',
     'vatReturn.issue.BILLS_ON_SALES_VAT.notes':
       'These debit notes put purchase VAT on {account}, so [24] and [25] are {vat} too high and [23] {vat} too low. They return bills of another period with the same tax, so ask your accountant before changing anything.',
     'vatReturn.issue.BILLS_VAT_HELD':
@@ -10137,7 +10137,7 @@ export default language({
     'close.openAfterBills.title':
       'Receipts whose bills left VAT on goods received, not yet invoiced: {count}. It stops nothing here.',
     'close.openAfterBills.why':
-      'These receipts have the same goods at several prices, or some of them for free. A bill was for only some of them. Either an earlier version of Pacioli didn’t put the VAT in the cost of the goods, or the receipt’s prices include VAT and it was counted twice. Has your accountant made an entry for this already? Then don’t cancel the bills; have the entry checked. If not, can the receipt’s bills still be cancelled? Then ask your agent to cancel them all, with their debit notes, and enter again what still holds, first any whose price isn’t on the receipt: that puts the VAT right. If they can’t be cancelled, the amount below won’t clear by itself.',
+      'These receipts have the same goods at several prices, or some of them for free. A bill was for only some of them. Either an earlier version of Pacioli didn’t put the VAT in the cost of the goods, or the receipt’s prices include VAT and it was counted twice. Has your accountant made an entry for this already? Then don’t cancel the bills; have the entry checked. If not: have any goods on one of these bills been sold or used since it was posted? If so, ask your accountant before cancelling it. Otherwise, can the receipt’s bills still be cancelled? Then ask your agent to cancel them all, with their debit notes, and enter again what still holds, first any whose price isn’t on the receipt: that puts the VAT right. If they can’t be cancelled, the amount below won’t clear by itself.',
     'close.raisedByReturn.title':
       'Receipts with goods returns that are the wrong way round in the ledger: {count}. It stops nothing here.',
     'close.raisedByReturn.why':

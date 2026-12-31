@@ -675,7 +675,7 @@ function leftWords(l: VatLeft): string {
     const entry = `with the number ${names} in the entry's remark, or Month end asks for it again`;
     if (!l.amount)
       return `${shows} VAT is counted twice in the cost. Goods went back since, with some of that VAT, so Pacioli names no amount, and ${bills} can't be cancelled while that goods return stands. Tell the owner: the accountant works out the VAT on the goods that didn't go back, debits 3389 and credits 632 by it, ${entry}.`;
-    return `${shows} ${l.amount} of VAT is counted twice in the cost. Tell the owner. With their go-ahead: cancel ${bills}, post this bill, then enter ${bills} again: it is taken the right way then. If it can't be cancelled, the accountant debits 3389 and credits 632 by ${l.amount}, ${entry}.`;
+    return `${shows} ${l.amount} of VAT is counted twice in the cost. Tell the owner. Have any goods on ${bills} been sold or used since it was posted? If so, the owner asks the accountant before it is cancelled. If not, with their go-ahead: cancel ${bills}, post this bill, then enter ${bills} again: it is taken the right way then. If it can't be cancelled, the accountant debits 3389 and credits 632 by ${l.amount}, ${entry}.`;
   }
   if (l.kind === 'priceAgain')
     return `${

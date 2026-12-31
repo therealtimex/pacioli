@@ -135,10 +135,18 @@ const CAN_POST: Record<'one' | 'many', HouseholdWords> = {
     pl: 'Możesz zaksięgować te dokumenty.',
   },
 };
-const AGAIN: HouseholdWords = {
-  en: "Then have your agent cancel the bill and enter it again with the same date and VAT, the supplier's bill number and the file. If Pacioli names a later document to cancel first, follow its steps. Do this before you sell more of these goods. The bill gets a new number in Pacioli.",
-  vi: 'Sau đó hãy yêu cầu trợ lý AI hủy hóa đơn và nhập lại với cùng ngày, cùng thuế GTGT, số hóa đơn của nhà cung cấp và tệp hóa đơn. Nếu Pacioli nêu chứng từ sau đó cần hủy trước, hãy làm theo các bước được nêu. Hãy làm việc này trước khi bán thêm hàng này. Hóa đơn sẽ có số mới trong Pacioli.',
-  pl: 'Potem poproś agenta AI, aby anulował fakturę i wprowadził ją ponownie z tą samą datą i tym samym VAT, numerem od dostawcy i plikiem. Jeśli Pacioli wskaże późniejszy dokument do wcześniejszego anulowania, wykonaj podane kroki. Zrób to, zanim sprzedasz więcej tego towaru. Faktura dostanie w Pacioli nowy numer.',
+/** The document itself is such a sale, so the question leaves it out. */
+const AGAIN: Record<'one' | 'many', HouseholdWords> = {
+  one: {
+    en: "Apart from this document, have any goods on this bill been sold or used since it was posted? If so, ask your accountant before cancelling it. If not, then have your agent cancel the bill and enter it again with the same date and VAT, the supplier's bill number and the file. If Pacioli names a later document to cancel first, follow its steps. Do this before you sell more of these goods. The bill gets a new number in Pacioli.",
+    vi: 'Ngoài chứng từ này, từ khi ghi sổ hóa đơn, bạn đã bán hoặc sử dụng phần nào của số hàng trên hóa đơn chưa? Nếu có, hãy hỏi kế toán trước khi hủy hóa đơn. Nếu chưa, sau đó hãy yêu cầu trợ lý AI hủy hóa đơn và nhập lại với cùng ngày, cùng thuế GTGT, số hóa đơn của nhà cung cấp và tệp hóa đơn. Nếu Pacioli nêu chứng từ sau đó cần hủy trước, hãy làm theo các bước được nêu. Hãy làm việc này trước khi bán thêm hàng này. Hóa đơn sẽ có số mới trong Pacioli.',
+    pl: 'Czy poza tym dokumentem od zaksięgowania faktury sprzedano lub zużyto choć część towarów z tej faktury? Jeśli tak, przed jej anulowaniem zapytaj księgowego. Jeśli nie, poproś potem agenta AI, aby anulował fakturę i wprowadził ją ponownie z tą samą datą i tym samym VAT, numerem od dostawcy i plikiem. Jeśli Pacioli wskaże późniejszy dokument do wcześniejszego anulowania, wykonaj podane kroki. Zrób to, zanim sprzedasz więcej tego towaru. Faktura dostanie w Pacioli nowy numer.',
+  },
+  many: {
+    en: "Apart from these documents, have any goods on this bill been sold or used since it was posted? If so, ask your accountant before cancelling it. If not, then have your agent cancel the bill and enter it again with the same date and VAT, the supplier's bill number and the file. If Pacioli names a later document to cancel first, follow its steps. Do this before you sell more of these goods. The bill gets a new number in Pacioli.",
+    vi: 'Ngoài các chứng từ này, từ khi ghi sổ hóa đơn, bạn đã bán hoặc sử dụng phần nào của số hàng trên hóa đơn chưa? Nếu có, hãy hỏi kế toán trước khi hủy hóa đơn. Nếu chưa, sau đó hãy yêu cầu trợ lý AI hủy hóa đơn và nhập lại với cùng ngày, cùng thuế GTGT, số hóa đơn của nhà cung cấp và tệp hóa đơn. Nếu Pacioli nêu chứng từ sau đó cần hủy trước, hãy làm theo các bước được nêu. Hãy làm việc này trước khi bán thêm hàng này. Hóa đơn sẽ có số mới trong Pacioli.',
+    pl: 'Czy poza tymi dokumentami od zaksięgowania faktury sprzedano lub zużyto choć część towarów z tej faktury? Jeśli tak, przed jej anulowaniem zapytaj księgowego. Jeśli nie, poproś potem agenta AI, aby anulował fakturę i wprowadził ją ponownie z tą samą datą i tym samym VAT, numerem od dostawcy i plikiem. Jeśli Pacioli wskaże późniejszy dokument do wcześniejszego anulowania, wykonaj podane kroki. Zrób to, zanim sprzedasz więcej tego towaru. Faktura dostanie w Pacioli nowy numer.',
+  },
 };
 const STAY: HouseholdWords = {
   en: "Don't cancel the bill for it: {reason}. Give this amount to your accountant.",
@@ -204,14 +212,14 @@ const CAN_BE_WRONG: OneOrMany = {
 };
 const FIRST: OneOrMany = {
   one: {
-    en: "Don't approve or post it yet. Have your agent cancel the bill, then ask for a new approval of this document and post it, and then enter the bill again with the same date and VAT, the supplier's bill number and the file. If Pacioli names another document to cancel first, follow its steps, and enter the bill last. The bill gets a new number in Pacioli.",
-    vi: 'Chưa duyệt và chưa ghi sổ chứng từ này. Hãy yêu cầu trợ lý AI hủy hóa đơn, xin duyệt lại rồi ghi sổ chứng từ này, sau đó nhập lại hóa đơn với cùng ngày, cùng thuế GTGT, số hóa đơn của nhà cung cấp và tệp hóa đơn. Nếu Pacioli nêu chứng từ khác cần hủy trước, hãy làm theo các bước được nêu và nhập hóa đơn sau cùng. Hóa đơn sẽ có số mới trong Pacioli.',
-    pl: 'Nie zatwierdzaj ani nie księguj go jeszcze. Poproś agenta AI, aby anulował fakturę, potem ponownie poprosił o zatwierdzenie tego dokumentu i go zaksięgował, a na końcu wprowadził fakturę ponownie z tą samą datą i tym samym VAT, numerem od dostawcy i plikiem. Jeśli Pacioli wskaże inny dokument do wcześniejszego anulowania, wykonaj podane kroki, a fakturę wprowadź jako ostatnią. Faktura dostanie w Pacioli nowy numer.',
+    en: "Don't approve or post it yet. Apart from this document, have any goods on this bill been sold or used since it was posted? If so, ask your accountant before cancelling it. If not, have your agent cancel the bill, then ask for a new approval of this document and post it, and then enter the bill again with the same date and VAT, the supplier's bill number and the file. If Pacioli names another document to cancel first, follow its steps, and enter the bill last. The bill gets a new number in Pacioli.",
+    vi: 'Chưa duyệt và chưa ghi sổ chứng từ này. Ngoài chứng từ này, từ khi ghi sổ hóa đơn, bạn đã bán hoặc sử dụng phần nào của số hàng trên hóa đơn chưa? Nếu có, hãy hỏi kế toán trước khi hủy hóa đơn. Nếu chưa, hãy yêu cầu trợ lý AI hủy hóa đơn, xin duyệt lại rồi ghi sổ chứng từ này, sau đó nhập lại hóa đơn với cùng ngày, cùng thuế GTGT, số hóa đơn của nhà cung cấp và tệp hóa đơn. Nếu Pacioli nêu chứng từ khác cần hủy trước, hãy làm theo các bước được nêu và nhập hóa đơn sau cùng. Hóa đơn sẽ có số mới trong Pacioli.',
+    pl: 'Nie zatwierdzaj ani nie księguj go jeszcze. Czy poza tym dokumentem od zaksięgowania faktury sprzedano lub zużyto choć część towarów z tej faktury? Jeśli tak, przed jej anulowaniem zapytaj księgowego. Jeśli nie, poproś agenta AI, aby anulował fakturę, potem ponownie poprosił o zatwierdzenie tego dokumentu i go zaksięgował, a na końcu wprowadził fakturę ponownie z tą samą datą i tym samym VAT, numerem od dostawcy i plikiem. Jeśli Pacioli wskaże inny dokument do wcześniejszego anulowania, wykonaj podane kroki, a fakturę wprowadź jako ostatnią. Faktura dostanie w Pacioli nowy numer.',
   },
   many: {
-    en: "Don't approve or post them yet. Have your agent cancel the bill, then ask for a new approval of these documents and post them, and then enter the bill again with the same date and VAT, the supplier's bill number and the file. If Pacioli names another document to cancel first, follow its steps, and enter the bill last. The bill gets a new number in Pacioli.",
-    vi: 'Chưa duyệt và chưa ghi sổ các chứng từ này. Hãy yêu cầu trợ lý AI hủy hóa đơn, xin duyệt lại rồi ghi sổ các chứng từ này, sau đó nhập lại hóa đơn với cùng ngày, cùng thuế GTGT, số hóa đơn của nhà cung cấp và tệp hóa đơn. Nếu Pacioli nêu chứng từ khác cần hủy trước, hãy làm theo các bước được nêu và nhập hóa đơn sau cùng. Hóa đơn sẽ có số mới trong Pacioli.',
-    pl: 'Nie zatwierdzaj ani nie księguj ich jeszcze. Poproś agenta AI, aby anulował fakturę, potem ponownie poprosił o zatwierdzenie tych dokumentów i je zaksięgował, a na końcu wprowadził fakturę ponownie z tą samą datą i tym samym VAT, numerem od dostawcy i plikiem. Jeśli Pacioli wskaże inny dokument do wcześniejszego anulowania, wykonaj podane kroki, a fakturę wprowadź jako ostatnią. Faktura dostanie w Pacioli nowy numer.',
+    en: "Don't approve or post them yet. Apart from these documents, have any goods on this bill been sold or used since it was posted? If so, ask your accountant before cancelling it. If not, have your agent cancel the bill, then ask for a new approval of these documents and post them, and then enter the bill again with the same date and VAT, the supplier's bill number and the file. If Pacioli names another document to cancel first, follow its steps, and enter the bill last. The bill gets a new number in Pacioli.",
+    vi: 'Chưa duyệt và chưa ghi sổ các chứng từ này. Ngoài các chứng từ này, từ khi ghi sổ hóa đơn, bạn đã bán hoặc sử dụng phần nào của số hàng trên hóa đơn chưa? Nếu có, hãy hỏi kế toán trước khi hủy hóa đơn. Nếu chưa, hãy yêu cầu trợ lý AI hủy hóa đơn, xin duyệt lại rồi ghi sổ các chứng từ này, sau đó nhập lại hóa đơn với cùng ngày, cùng thuế GTGT, số hóa đơn của nhà cung cấp và tệp hóa đơn. Nếu Pacioli nêu chứng từ khác cần hủy trước, hãy làm theo các bước được nêu và nhập hóa đơn sau cùng. Hóa đơn sẽ có số mới trong Pacioli.',
+    pl: 'Nie zatwierdzaj ani nie księguj ich jeszcze. Czy poza tymi dokumentami od zaksięgowania faktury sprzedano lub zużyto choć część towarów z tej faktury? Jeśli tak, przed jej anulowaniem zapytaj księgowego. Jeśli nie, poproś agenta AI, aby anulował fakturę, potem ponownie poprosił o zatwierdzenie tych dokumentów i je zaksięgował, a na końcu wprowadził fakturę ponownie z tą samą datą i tym samym VAT, numerem od dostawcy i plikiem. Jeśli Pacioli wskaże inny dokument do wcześniejszego anulowania, wykonaj podane kroki, a fakturę wprowadź jako ostatnią. Faktura dostanie w Pacioli nowy numer.',
   },
 };
 /** The same while the bill waits earlier in the batch. */
@@ -394,7 +402,9 @@ async function noteOf(
               })
             ),
             CAN_POST[its],
-            stays ? fillReturnWords(STAY, { reason: reasonOf(stays) }) : AGAIN,
+            stays
+              ? fillReturnWords(STAY, { reason: reasonOf(stays) })
+              : AGAIN[its],
             ...(year < companyTodaySync(fyo).slice(0, 4)
               ? [fillReturnWords(FILED, { year })]
               : []),

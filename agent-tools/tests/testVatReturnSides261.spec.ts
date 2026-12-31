@@ -231,7 +231,7 @@ test('261 D: bills, by where their VAT is', async (t) => {
   );
   says(t, issues[0], [
     /\[24\] and \[25\] are 300000\.00 too low and \[23\] 300000\.00 too high/,
-    /cancelled and recorded again with a purchase tax/,
+    /sold or used since it was posted\? If so, ask your accountant before cancelling it\. If not, .* cancelled and recorded again with a purchase tax/,
   ]);
   says(t, issues[1], [
     /until it is paid/,

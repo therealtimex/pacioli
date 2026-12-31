@@ -133,7 +133,7 @@ export const namedDocuments = (names: string[]): string =>
     : names.join(', ');
 
 const FIX_BILL =
-  "If this return isn't filed yet, have each one cancelled and recorded again with a purchase tax. If one is paid, its payments are cancelled first and recorded again after. If the return is filed or the month is closed, ask your accountant before changing anything.";
+  "Have any goods on one of these bills been sold or used since it was posted? If so, ask your accountant before cancelling it. If not, and this return isn't filed yet, have each one cancelled and recorded again with a purchase tax. If one is paid, its payments are cancelled first and recorded again after. If the return is filed or the month is closed, ask your accountant before changing anything.";
 const FIX_CONTRACTOR =
   "First ask the Human whether one of them is a Vietnamese VAT invoice. Such a bill keeps its VAT; it lacks the invoice's series and number. If this period isn't filed yet: a bill that isn't paid is cancelled and recorded again without the VAT. For a paid bill, its payment is cancelled first, with an approval of its own, then the bill, and both are recorded again: the tax withheld changes too, as it was worked out on the price with that VAT. If the period is filed, or the tax withheld is already paid to the tax office, ask the accountant before anything is cancelled.";
 const FIX_SALE =
