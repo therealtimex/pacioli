@@ -18,6 +18,89 @@ export const REST_STAYS_LINE: Record<'high' | 'low' | 'either', Words> = {
     pl: '{item}: za wysoki albo za niski najwyżej o {amount} ({documents})',
   },
 };
+/** The same for goods used or made into others, on the return's account. */
+export const USED_STAYS_LINE: Record<
+  'high' | 'low' | 'either' | 'several',
+  Words
+> = {
+  high: {
+    en: '{item}: {account} may be too high by up to {amount} ({documents})',
+    vi: '{item}: {account} có thể cao hơn số đúng, nhiều nhất {amount} ({documents})',
+    pl: '{item}: kwota na koncie {account} może być zawyżona maksymalnie o {amount} ({documents})',
+  },
+  low: {
+    en: '{item}: {account} may be too low by up to {amount} ({documents})',
+    vi: '{item}: {account} có thể thấp hơn số đúng, nhiều nhất {amount} ({documents})',
+    pl: '{item}: kwota na koncie {account} może być zaniżona maksymalnie o {amount} ({documents})',
+  },
+  either: {
+    en: '{item}: {account} may be too high or too low by up to {amount} ({documents})',
+    vi: '{item}: {account} có thể cao hơn hoặc thấp hơn số đúng, nhiều nhất {amount} ({documents})',
+    pl: '{item}: kwota na koncie {account} może być zawyżona lub zaniżona maksymalnie o {amount} ({documents})',
+  },
+  several: {
+    en: '{item}: check {account} ({documents}). The difference may be larger than {amount} or go either way.',
+    vi: '{item}: hãy kiểm tra tài khoản {account} ({documents}). Số tiền ghi sổ có thể cao hơn hoặc thấp hơn số đúng, và chênh lệch có thể vượt quá {amount}.',
+    pl: '{item}: sprawdź konto {account} ({documents}). Kwota może być zawyżona lub zaniżona, a różnica może przekraczać {amount}.',
+  },
+};
+const USED_FIRST: Words = {
+  en: 'You used some of this item or made other goods from it, then returned some of the same item to the supplier. The account shown is where Pacioli recorded the difference on that return. It can be cost of goods sold even if the stock issue used another account.',
+  vi: 'Bạn đã dùng một phần mặt hàng này hoặc dùng để sản xuất hàng khác, rồi trả một phần hàng cùng loại cho nhà cung cấp. Tài khoản hiển thị là tài khoản Pacioli đã dùng để ghi nhận chênh lệch khi trả hàng. Đó có thể là tài khoản giá vốn hàng bán, dù phiếu xuất kho dùng tài khoản khác.',
+  pl: 'Część tego towaru zużyto lub wykorzystano do produkcji, a następnie część tego samego towaru zwrócono dostawcy. Na wskazanym koncie Pacioli zaksięgował różnicę przy zwrocie. Może to być konto kosztu sprzedanych towarów, nawet jeśli na dokumencie rozchodu wskazano inne konto.',
+};
+const USED_SEVERAL: Words = {
+  en: 'If a receipt had this item at several prices, the difference can be larger or go the other way.',
+  vi: 'Nếu một phiếu nhập kho có mặt hàng này với nhiều giá, chênh lệch có thể lớn hơn hoặc theo chiều ngược lại.',
+  pl: 'Jeśli jedno przyjęcie towaru miało ten towar w kilku cenach, różnica może być większa albo w drugą stronę.',
+};
+const USED_YEAR_END: Words = {
+  en: 'If any quantity or value remains at year end, ask your accountant before closing the year. If the account shown is separate from cost of goods sold, ask even if you sold everything. The total cost can be right while both accounts are wrong.',
+  vi: 'Nếu cuối năm còn hàng hoặc còn giá trị trong kho, hãy hỏi kế toán trước khi khóa sổ năm. Nếu tài khoản nêu ở đây không phải là tài khoản giá vốn hàng bán, hãy hỏi kế toán cả khi bạn đã bán hết hàng: tổng chi phí có thể đúng trong khi cả hai tài khoản đều sai.',
+  pl: 'Jeśli na koniec roku zostanie jakaś ilość albo wartość, zapytaj księgowego przed zamknięciem roku. Jeśli wskazane konto jest inne niż konto kosztu sprzedanych towarów, zapytaj księgowego nawet po sprzedaży całego zapasu. Suma kosztów może się zgadzać, choć kwoty na obu kontach są błędne.',
+};
+const USED_LATER: Words = {
+  en: 'A later sale won’t correct an earlier period. A journal entry alone won’t change the cost Pacioli carries in stock.',
+  vi: 'Lần bán sau không sửa được kỳ trước. Chỉ lập bút toán điều chỉnh thì không thay đổi được giá trị hàng tồn kho trong sổ kho của Pacioli.',
+  pl: 'Późniejsza sprzedaż nie poprawi rozliczenia wcześniejszego okresu. Sam zapis w dzienniku nie zmieni wyceny zapasów w Pacioli.',
+};
+const USED_ASKED: Words = {
+  en: 'If you cancel this movement, the amount on the account shown here may be wrong and stock may be off in the opposite direction. Ask your accountant before cancelling if you’re unsure.',
+  vi: 'Nếu bạn hủy phiếu này, số tiền trên tài khoản hiển thị có thể bị sai và giá trị hàng trong kho có thể lệch theo chiều ngược lại. Nếu chưa chắc, hãy hỏi kế toán trước khi hủy.',
+  pl: 'Jeśli anulujesz ten ruch, kwota na wskazanym koncie może być błędna, a wartość zapasów może się różnić od prawidłowej w przeciwną stronę. W razie wątpliwości zapytaj księgowego przed anulowaniem.',
+};
+const USED_CANCELLED: Words = {
+  en: 'After you cancelled this movement, the amount on the account shown here may be wrong.',
+  vi: 'Sau khi bạn hủy phiếu này, số tiền trên tài khoản hiển thị có thể bị sai.',
+  pl: 'Po anulowaniu tego ruchu kwota na wskazanym koncie może być błędna.',
+};
+const USED_LEFT: Words = {
+  en: 'Some or all of the difference may still be in stock. This notice can disappear when both the quantity and stock value reach zero.',
+  vi: 'Một phần hoặc toàn bộ chênh lệch có thể vẫn nằm trong giá trị hàng trong kho. Thông báo này có thể biến mất khi cả số lượng lẫn giá trị trong kho về 0.',
+  pl: 'Część lub całość różnicy może nadal być uwzględniona w wartości zapasów. Ten komunikat może zniknąć, gdy ilość i wartość w magazynie spadną do zera.',
+};
+/** Of each paragraph its texts. */
+const paragraphs = (...all: Words[][]): Words => {
+  const of = (lang: keyof Words) =>
+    all.map((some) => some.map((w) => w[lang]).join(' ')).join('\n');
+  return { en: of('en'), vi: of('vi'), pl: of('pl') };
+};
+/**
+ * Beside the request to cancel the movement, and at Month end after it. The
+ * first paragraph is what to do: the pages fold the others.
+ */
+export const USED_STAYS = {
+  asked: paragraphs(
+    [USED_ASKED],
+    [USED_FIRST],
+    [USED_SEVERAL, USED_YEAR_END, USED_LATER]
+  ),
+  cancelled: paragraphs(
+    [USED_CANCELLED, USED_YEAR_END],
+    [USED_FIRST, USED_LEFT],
+    [USED_SEVERAL, USED_LATER]
+  ),
+};
 export const REST_STAYS: Words = {
   en: "Goods like these went back to the supplier after the sale. If sold goods come back too, or their sale is cancelled, the cost of goods sold can be off by at most this amount. It can be more, or the other way, if one goods receipt had the item at several prices. If only some of the sold goods came back, the cost can also be right already: that depends on how your accountant works it out.\nIt evens out once the goods are sold again. If they go back to the supplier instead, it can stay as a value with no goods: ask your accountant. This notice stays until neither goods nor a value of the item are left, even if most of the difference has gone by then. If the goods won't be sold by the end of the year, ask your accountant before the year is closed. Don't correct it with a journal entry alone.",
   vi: 'Sau khi bán, hàng cùng loại đã được trả lại nhà cung cấp. Nếu hàng đã bán cũng quay về kho hoặc lần bán đó bị hủy, giá vốn hàng bán có thể lệch so với số đúng, nhiều nhất bằng số tiền này. Nếu một phiếu nhập kho có mặt hàng đó với nhiều giá, chênh lệch có thể lớn hơn hoặc theo chiều ngược lại. Nếu chỉ một phần hàng đã bán quay về kho, giá vốn cũng có thể đã đúng: điều đó tùy theo cách tính của kế toán.\nChênh lệch tự hết khi hàng được bán lại. Nếu hàng được trả lại nhà cung cấp, chênh lệch có thể vẫn còn dù không còn hàng: hãy hỏi kế toán. Thông báo này còn hiện cho đến khi mặt hàng đó không còn cả hàng lẫn giá trị trong kho, dù khi đó phần lớn chênh lệch đã hết. Nếu đến cuối năm vẫn chưa bán hết hàng, hãy hỏi kế toán trước khi khóa sổ năm. Đừng chỉ dùng một bút toán để điều chỉnh.',
@@ -43,9 +126,9 @@ export const WORTH_OUTSIDE_LINE: Record<'one' | 'several' | 'none', Words> = {
   },
 };
 export const WORTH_OUTSIDE: Words = {
-  en: "These goods went back to the supplier from a goods receipt with the item at several prices, or with free goods. The goods left then got a value that doesn't fit their prices, and the cost of goods sold was then off the other way. Other such goods returns can be off too, without being named here. If customers have brought goods back since, the value has changed again: it can be right now, or still be off.\nCancel nothing, and don't correct it with a journal entry alone. Show your accountant the goods return and the value of the item before the year is closed. This notice stays until neither goods nor a value of the item are left, also when your accountant has dealt with it.",
-  vi: 'Hàng này đã được trả lại nhà cung cấp từ một phiếu nhập kho có mặt hàng đó với nhiều giá, hoặc có hàng tặng. Sau đó, giá trị của số hàng còn lại không khớp với giá mua, và giá vốn hàng bán khi đó lệch theo chiều ngược lại. Những lần trả hàng khác như vậy cũng có thể bị lệch mà không được nêu ở đây. Nếu sau đó khách đã trả lại hàng, giá trị này đã thay đổi thêm: có thể đã đúng, hoặc vẫn còn lệch.\nĐừng hủy chứng từ nào, và đừng chỉ dùng một bút toán để điều chỉnh. Hãy cho kế toán xem phiếu trả hàng và giá trị của mặt hàng trước khi khóa sổ năm. Thông báo này còn hiện cho đến khi mặt hàng đó không còn cả hàng lẫn giá trị trong kho, kể cả khi kế toán đã xử lý xong.',
-  pl: 'Te towary wróciły do dostawcy z przyjęcia, które miało ten towar w kilku cenach albo z towarem gratis. Wartość pozostałych towarów nie pasuje potem do ich cen, a koszt sprzedanych towarów różnił się wtedy o tyle samo w drugą stronę. Inne takie zwroty też mogą być niedokładne, choć nie ma ich tutaj. Jeśli klienci zwrócili potem towar, wartość znów się zmieniła: może już być prawidłowa albo nadal niedokładna.\nNiczego nie anuluj i nie poprawiaj tego wyłącznie zapisem w dzienniku. Pokaż księgowemu ten zwrot i wartość towaru przed zamknięciem roku. Ten komunikat pozostaje, dopóki w magazynie jest ten towar albo jego wartość, także gdy księgowy już się tym zajął.',
+  en: "These goods went back to the supplier from a goods receipt with the item at several prices, or with free goods. The value of the remaining goods no longer matched their prices. The difference went the other way on the account Pacioli used for the supplier return, which can be cost of goods sold or another account. Other such goods returns can be off too, without being named here. If customers have brought goods back since, the value has changed again: it can be right now, or still be off.\nCancel nothing, and don't correct it with a journal entry alone. Show your accountant the goods return and the value of the item before the year is closed. This notice stays until neither goods nor a value of the item are left, also when your accountant has dealt with it.",
+  vi: 'Hàng này đã được trả lại nhà cung cấp từ một phiếu nhập kho có mặt hàng đó với nhiều giá, hoặc có hàng tặng. Giá trị của số hàng còn lại khi đó không khớp với giá mua. Tài khoản mà Pacioli dùng để ghi nhận chênh lệch khi trả hàng cho nhà cung cấp bị lệch theo chiều ngược lại. Đó có thể là tài khoản giá vốn hàng bán hoặc một tài khoản khác. Những lần trả hàng khác như vậy cũng có thể bị lệch mà không được nêu ở đây. Nếu sau đó khách đã trả lại hàng, giá trị này đã thay đổi thêm: có thể đã đúng, hoặc vẫn còn lệch.\nĐừng hủy chứng từ nào, và đừng chỉ dùng một bút toán để điều chỉnh. Hãy cho kế toán xem phiếu trả hàng và giá trị của mặt hàng trước khi khóa sổ năm. Thông báo này còn hiện cho đến khi mặt hàng đó không còn cả hàng lẫn giá trị trong kho, kể cả khi kế toán đã xử lý xong.',
+  pl: 'Te towary wróciły do dostawcy z przyjęcia, które miało ten towar w kilku cenach albo z towarem gratis. Wartość pozostałych towarów nie odpowiadała wtedy ich cenom. Na koncie, na którym Pacioli ujął różnicę przy zwrocie do dostawcy, odchylenie było w przeciwną stronę. Może to być konto kosztu sprzedanych towarów lub inne konto. Inne takie zwroty też mogą być niedokładne, choć nie ma ich tutaj. Jeśli klienci zwrócili potem towar, wartość znów się zmieniła: może już być prawidłowa albo nadal niedokładna.\nNiczego nie anuluj i nie poprawiaj tego wyłącznie zapisem w dzienniku. Pokaż księgowemu ten zwrot i wartość towaru przed zamknięciem roku. Ten komunikat pozostaje, dopóki w magazynie jest ten towar albo jego wartość, także gdy księgowy już się tym zajął.',
 };
 
 /** Issue 451: customers' returns that were posted the wrong way round. */

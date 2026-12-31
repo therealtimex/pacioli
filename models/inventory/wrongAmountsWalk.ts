@@ -172,7 +172,9 @@ export async function walk(
   later: (a: string, b: string) => Promise<string>,
   average: boolean,
   /** Receipts whose own documents say what their goods returns left. */
-  told: Set<string> = new Set()
+  told: Set<string> = new Set(),
+  /** Issue 467: the bill of each entry that counts as a part of one. */
+  corrects: Map<string, string> = new Map()
 ): Promise<Walked> {
   const out: Walked = {
     gone: [],
@@ -307,13 +309,15 @@ export async function walk(
     if (!e.quantity) {
       // Issue 346: a goods return's too, which takes it off 3389.
       const sentBack = e.referenceType === ModelNameEnum.PurchaseReceipt;
-      if (!sentBack && e.referenceType !== ModelNameEnum.PurchaseInvoice)
-        continue;
+      const isEntry = e.referenceType === ModelNameEnum.JournalEntry;
+      const by = isEntry ? corrects.get(e.referenceName) : e.referenceName;
+      const isBills =
+        isEntry || e.referenceType === ModelNameEnum.PurchaseInvoice;
+      if (!by || !(sentBack || isBills)) continue;
       const bill = [...receipts.values()].find((r) =>
         sentBack
           ? r.name === returned.get(e.referenceName)
-          : r.bills.includes(e.referenceName) ||
-            r.notes.some((n) => n.name === e.referenceName)
+          : r.bills.includes(by) || r.notes.some((n) => n.name === by)
       );
       if (!bill) continue;
       add(bill.booked, place, value);

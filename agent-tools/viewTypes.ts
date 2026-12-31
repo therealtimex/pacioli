@@ -1444,6 +1444,8 @@ export interface ApprovalView extends RulesView {
   averageRest?: AverageRestView[];
   /** Issue 440: what can stay on the cost of goods sold; display only. */
   restStays?: RestStaysView;
+  /** The same after goods were used, or made into others. */
+  usedStays?: RestStaysView;
   /** On an invoice of a closed order, or its cancel; display only. */
   closedOrder?: ClosedOrderView;
   /**
@@ -3061,6 +3063,8 @@ export interface BatchItemView extends DocumentFacts {
   averageRest?: AverageRestView[];
   /** Issue 440: what can stay on the cost of goods sold; display only. */
   restStays?: RestStaysView;
+  /** The same after goods were used, or made into others. */
+  usedStays?: RestStaysView;
   /** On an invoice of a closed order, or its cancel; display only. */
   closedOrder?: ClosedOrderView;
   /**

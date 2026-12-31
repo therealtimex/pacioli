@@ -54,7 +54,7 @@ interface Cancelled {
 }
 
 /** `ask` for some of `names` at a time: a query takes at most 32,766. */
-async function inParts<T>(
+export async function inParts<T>(
   names: string[],
   ask: (some: string[]) => Promise<T[]>
 ): Promise<T[]> {

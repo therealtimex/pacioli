@@ -235,6 +235,8 @@ export interface PeriodCloseCheck {
   otherPrices?: OtherPricesLeft;
   /** Issue 440: what can stay on the cost of goods sold; a reminder. */
   restStays?: RestStaysView;
+  /** The same after goods were used, or made into others. */
+  usedStays?: RestStaysView;
   /** Issue 443: goods returns that left a wrong stock value; the same. */
   worthOutside?: RestStaysView;
   /** Issue 451: customers' returns posted the wrong way round; the same. */
@@ -396,6 +398,7 @@ export function readFirst(c: PeriodCloseCheck): boolean {
     !!c.freeGoods?.count ||
     !!c.otherPrices?.count ||
     !!c.restStays ||
+    !!c.usedStays ||
     !!c.worthOutside ||
     !!c.returnsWrongWay ||
     !!c.offAfterCancel ||

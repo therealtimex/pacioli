@@ -1,0 +1,3 @@
+### Fixed
+
+- **Month end's list of bills with a discount or VAT in the wrong place finds older bills, and counts the correction** (Refs #467). From v0.4.96 on, Month end also checks bills with a discount posted in v0.4.44 or earlier if the discounted goods were back with the supplier when the bill was posted and the goods return was cancelled afterwards. Month end can now count a posted stock correction drafted with Pacioli’s correction tool, starting with the period the entry is dated in. If another entry on 3389 might relate to the same bill or reverse the correction, the list can still show the old stock amount. The update changes no postings. Vietnam only.

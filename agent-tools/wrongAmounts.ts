@@ -870,11 +870,16 @@ export async function wrongAmountList(
   // names it; a return only says that it couldn't check them.
   const raised =
     options.named ?? (await raisedByReturn(fyo, toDate)).map((x) => x.receipt);
+  // Issue 467: `found` has counted a correction on a bill's goods already, but
+  // not where only the documents say what is on 3389.
+  const isCounted = (e: Entry) => !!e.corrects && e.date <= toDate;
+  const isByDocuments = (line: WrongAmounts) =>
+    line.isApart || line.isUnchecked;
   // Issue 366: an entry can name a receipt that is right without it.
   const though = await namedThoughRight(
     fyo,
     toDate,
-    entries,
+    entries.filter((e) => !isCounted(e)),
     new Set([
       ...raised,
       ...found
@@ -917,7 +922,9 @@ export async function wrongAmountList(
   const countedFor = (line: WrongAmounts, of: Entry[]) => {
     const names = forRight.get(line);
     return entriesFor(line, of, shares).filter(
-      (e) => !names || !e.documents.length || names.includes(e.name)
+      (e) =>
+        (isByDocuments(line) || !isCounted(e)) &&
+        (!names || !e.documents.length || names.includes(e.name))
     );
   };
   let withAll = correctedAll(fyo, found, entries, countedFor);
@@ -1003,7 +1010,9 @@ export async function wrongAmountList(
       const its = [...all, ...more];
       const then = sharesOf(fyo, its, entries);
       leftToday = correctedAll(fyo, its, entries, (line, of) =>
-        entriesFor(line, of, then)
+        entriesFor(line, of, then).filter(
+          (e) => !all.includes(line) || isByDocuments(line) || !e.corrects
+        )
       );
     }
     const more = documentsToday.filter((x) =>

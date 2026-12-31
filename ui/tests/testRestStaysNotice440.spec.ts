@@ -10,12 +10,13 @@ import { renderToString } from '@vue/server-renderer';
 import {
   OFF_AFTER_CANCEL,
   REST_STAYS,
+  USED_STAYS,
   WORTH_OUTSIDE,
   wrongWayWords,
 } from '../../agent-tools/restStaysWords';
 import { readFirst } from '../src/lib/periodClose';
 import type { PeriodCloseCheck } from '../src/lib/periodClose';
-import { loadSfc } from './sfc';
+import { loadSfc, mountPage } from './sfc';
 
 const Rests = loadSfc(
   path.resolve(__dirname, '../src/components/RestStaysNotice.vue')
@@ -108,5 +109,82 @@ test('issue 440: Month end asks to read it first', (t) => {
       'issues 258 and 462'
     );
   t.notOk(readFirst({} as PeriodCloseCheck));
+  t.end();
+});
+
+test('issue 440: what to do stays in sight, the rest is one press away', async (t) => {
+  const show = (when: keyof typeof USED_STAYS, folds?: boolean) =>
+    renderToString(
+      createSSRApp({
+        render: () =>
+          h(Rests, {
+            ...{ rests: { lines: [line('6422')], words: USED_STAYS[when] } },
+            folds,
+          }),
+      })
+    );
+  for (const [when, todo] of [
+    ['asked', /Ask your accountant before cancelling/],
+    ['cancelled', /ask your accountant before closing the year/],
+  ] as const) {
+    const [seen, folded = ''] = (await show(when, true)).split('<details');
+    t.ok(seen.includes('6422') && todo.test(seen), `${when}: account, action`);
+    t.equal(
+      (seen.match(/<p class="mt-2"/g) ?? []).length,
+      1,
+      'one paragraph in sight'
+    );
+    t.equal(
+      (folded.match(/<p class="mt-2"/g) ?? []).length,
+      2,
+      'and two folded'
+    );
+    t.match(folded, /You used some of this item/, 'why');
+    t.match(folded, /several prices/);
+    t.notOk(/^[^>]* open/.test(folded), 'shut at first');
+    const all = await show(when);
+    t.notOk(all.includes('<details'), 'others don’t fold');
+    t.equal((all.match(/<p class="mt-2"/g) ?? []).length, 3);
+  }
+  for (const words of Object.values(USED_STAYS))
+    for (const lang of ['en', 'vi', 'pl'] as const)
+      t.equal(words[lang].split('\n').length, 3, lang);
+  t.end();
+});
+
+test('issue 440: on paper it stands open, and shuts again after', async (t) => {
+  const g = globalThis as unknown as { window?: object };
+  const was = g.window;
+  const on = new Map<string, () => void>();
+  g.window = {
+    ...(was ?? {}),
+    addEventListener: (k: string, f: () => void) => void on.set(k, f),
+    removeEventListener: (k: string) => void on.delete(k),
+  };
+  try {
+    const page = await mountPage(
+      path.resolve(__dirname, '../src/components/RestStaysNotice.vue'),
+      {
+        props: {
+          rests: { lines: [line('6422')], words: USED_STAYS.asked },
+          folds: true,
+        },
+      }
+    );
+    const fold = page.one('rest-stays-more') as unknown as { open?: boolean };
+    on.get('beforeprint')!();
+    t.equal(fold.open, true, 'open');
+    on.get('afterprint')!();
+    t.equal(fold.open, false, 'shut');
+    fold.open = true;
+    on.get('beforeprint')!();
+    on.get('afterprint')!();
+    t.equal(fold.open, true, 'one the reader opened stays open');
+    page.unmount();
+    t.equal(on.size, 0, 'nothing left listening');
+  } finally {
+    if (was === undefined) delete g.window;
+    else g.window = was;
+  }
   t.end();
 });
