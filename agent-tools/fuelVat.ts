@@ -61,6 +61,8 @@ import { templateOf } from './vatNotDeducted';
 export const VAT_NOT_DECLARED = 'VAT_NOT_DECLARED';
 const NOT_DECLARED = 'VAT-KKKNT-OUT';
 const NOT_SUBJECT = 'VAT-KCT-OUT';
+/** What a line without VAT can have as its tax. */
+export const WITHOUT_VAT = ['', NOT_DECLARED, NOT_SUBJECT];
 
 const dmy = (iso: string) => iso.split('-').reverse().join('/');
 
@@ -162,9 +164,7 @@ async function readingOf(
   const isEarly = date <= through;
   const isLate = date > toldThrough;
   const rows = (doc.items ?? []) as Doc[];
-  const isNone = rows.map((row) =>
-    ['', NOT_DECLARED, NOT_SUBJECT].includes(String(row.tax ?? ''))
-  );
+  const isNone = rows.map((row) => WITHOUT_VAT.includes(String(row.tax ?? '')));
   if ((isLate || isEarly) && !isNone.some(Boolean)) return null;
   if (isEarly && !(await hasLeftAfter(fyo, through))) return null;
   const { vat } = await taxOnRevenueOn(fyo, date);
@@ -360,7 +360,7 @@ function doWords(l: Reading, isIssued: boolean, before: string | null): Words {
   };
 }
 
-function aboutWords(vatUnknown: boolean): Words {
+export function aboutWords(vatUnknown: boolean): Words {
   const { through, basis } = VN_FUEL_VAT_RELIEF;
   const last = dmy(through);
   const unless = vatUnknown
@@ -494,13 +494,12 @@ const toldWords = (r: ReadingOfAll) =>
   )}, unless the relief is extended: ${CHECK_FIRST}`;
 
 /**
- * For the answer that posted a shipment: the sales dated by the last day and
- * posted already, whose lines it delivers after it. Nobody could be asked when
- * they were approved, so the agent tells the Human now.
+ * The sales dated by the last day and posted already, whose lines a posted
+ * shipment delivers after it.
  */
-export async function invoicedBeforeField(
+export async function fuelInvoicedBefore(
   shipment: Doc
-): Promise<{ fuelInvoicedBefore?: InvoicedBefore }> {
+): Promise<{ sale: Doc; day: string; reading: ReadingOfAll }[]> {
   const { fyo } = shipment;
   const day = storedCalendarDate(shipment.date as string | Date) ?? '';
   if (
@@ -510,26 +509,37 @@ export async function invoicedBeforeField(
     !isVietnamCompany(fyo) ||
     day <= VN_FUEL_VAT_RELIEF.through
   )
-    return {};
-  const invoices: InvoicedBefore['invoices'] = [];
-  const said: string[] = [];
-  try {
-    for (const { sale, isDelivered } of await salesShipped(shipment)) {
-      if (vatInvoiceDate(sale) > VN_FUEL_VAT_RELIEF.through) continue;
-      const r = await readingOf(sale, undefined, true);
-      const rows = (sale.items ?? []) as Doc[];
-      const lines = (r?.lines ?? []).filter(({ line }) =>
-        isDelivered(rows[line - 1])
-      );
-      if (!r || !lines.length) continue;
-      const name = String(sale.name);
-      invoices.push({ name, lines: lines.map((l) => l.line) });
-      said.push(`${name} was posted before. ${toldWords({ ...r, lines })}`);
-    }
-  } catch {
-    // A note never undoes what has posted.
-    return {};
+    return [];
+  const out: { sale: Doc; day: string; reading: ReadingOfAll }[] = [];
+  for (const { sale, isDelivered } of await salesShipped(shipment)) {
+    if (vatInvoiceDate(sale) > VN_FUEL_VAT_RELIEF.through) continue;
+    const r = await readingOf(sale, undefined, true);
+    const rows = (sale.items ?? []) as Doc[];
+    const lines = (r?.lines ?? []).filter(({ line }) =>
+      isDelivered(rows[line - 1])
+    );
+    if (r && lines.length) out.push({ sale, day, reading: { ...r, lines } });
   }
+  return out;
+}
+
+/**
+ * For the answer that posted a shipment. Nobody could be asked when those
+ * sales were approved, so the agent tells the Human now.
+ */
+export async function invoicedBeforeField(
+  shipment: Doc
+): Promise<{ fuelInvoicedBefore?: InvoicedBefore }> {
+  // A note never undoes what has posted.
+  const found = await fuelInvoicedBefore(shipment).catch(() => []);
+  const invoices = found.map(({ sale, reading }) => ({
+    name: String(sale.name),
+    lines: reading.lines.map((l) => l.line),
+  }));
+  const said = found.map(
+    ({ sale, reading }) =>
+      `${String(sale.name)} was posted before. ${toldWords(reading)}`
+  );
   return invoices.length
     ? {
         fuelInvoicedBefore: {

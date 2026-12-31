@@ -12421,6 +12421,8 @@ export default language({
     'worthOutside.title': 'Wartość pozostałych towarów nie pasuje do ich cen',
     'returnsWrongWay.title': 'Konto zapasów jest niedokładne po zwrocie od klienta',
     'offAfterCancel.title': 'Wartość zapasów może być niedokładna po anulowaniu dokumentu',
+    'vatShippedLater.cut': 'VAT 8%, ale towar wyszedł po końcu tej stawki',
+    'vatShippedLater.fuel': 'Bez VAT, a towar wyszedł po 31 grudnia: czy jest tu paliwo?',
     'averageRest.title': 'Różnica wobec średniego kosztu',
     'averageRest.goods': '{item} w {location}',
     'averageRest.more':

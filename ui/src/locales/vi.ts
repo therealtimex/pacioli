@@ -11600,6 +11600,8 @@ export default language({
     'worthOutside.title': 'Giá trị hàng còn lại không khớp với giá mua',
     'returnsWrongWay.title': 'Tài khoản hàng tồn kho bị lệch sau khi khách trả hàng',
     'offAfterCancel.title': 'Giá trị hàng tồn có thể bị lệch sau khi hủy chứng từ',
+    'vatShippedLater.cut': 'Thuế GTGT 8%, nhưng hàng xuất sau khi thuế suất này hết hiệu lực',
+    'vatShippedLater.fuel': 'Không có thuế GTGT, và hàng xuất sau ngày 31/12: có xăng dầu không?',
     'averageRest.title': 'Chênh lệch so với giá bình quân',
     'averageRest.goods': '{item} tại {location}',
     'averageRest.more':

@@ -805,6 +805,19 @@ const owner = computed(hasOwnerMenu);
                 v-if="check.data.value.goodsAcrossYearEnd"
                 :goods="check.data.value.goodsAcrossYearEnd"
               />
+              <!-- Issues 258, 462: goods that left after a VAT rate ended. -->
+              <RestStaysNotice
+                v-if="check.data.value.vatCutShippedLater"
+                :rests="check.data.value.vatCutShippedLater"
+                :title="t('vatShippedLater.cut')"
+                data-test="vat-cut-shipped-later"
+              />
+              <RestStaysNotice
+                v-if="check.data.value.fuelShippedLater"
+                :rests="check.data.value.fuelShippedLater"
+                :title="t('vatShippedLater.fuel')"
+                data-test="fuel-shipped-later"
+              />
               <!-- Issues 208, 404: it stops nothing either. -->
               <StockOffValueNotice
                 v-if="check.data.value.stockOffValue"

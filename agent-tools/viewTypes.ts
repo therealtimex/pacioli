@@ -98,6 +98,16 @@ export interface RestStaysView {
 }
 
 /**
+ * Issues 258 and 462, at Month end: sales posted at 8 %, or without VAT, whose
+ * goods left after the rate's last day (vatShippedLater.ts). `invoices` and
+ * `lines` are in one order, cut like the other lists; `count`: all.
+ */
+export interface VatShippedLaterView extends RestStaysView {
+  count: number;
+  invoices: { name: string; lines: number[]; shipments: string[] }[];
+}
+
+/**
  * agent-tools/closedOrder.ts, in the stock unit. `back`: units on a draft
  * invoice that went back, with no note for them; `cancel`: units that can't be
  * invoiced from the order again.
