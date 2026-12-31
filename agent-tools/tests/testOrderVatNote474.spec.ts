@@ -305,9 +305,9 @@ async function moved() {
     }
   };
   /** Cost of goods sold against 3389. */
-  const entry = async (sum: number, remark: string) => {
+  const entry = async (sum: number, remark: string, date = '2026-08-26') => {
     const doc = h.fyo.doc.getNewDoc('JournalEntry', {
-      ...{ date: day('2026-08-26'), entryType: 'Journal Entry' },
+      ...{ date: day(date), entryType: 'Journal Entry' },
       userRemark: remark,
     });
     const [debit, credit, none] = [sum, sum, 0].map((x) => h.fyo.pesa(x));
@@ -358,6 +358,117 @@ async function moved() {
     prices: () => list(leftAtOtherPrice),
   };
 }
+
+/**
+ * Of 10 on an order all come in August, and 5 are billed then, at `rate`; the
+ * same of `other` item, at its own price.
+ */
+async function halfBilled(rate = 100000, other = false) {
+  const h = await moved();
+  const item = await h.item();
+  const its = [item, ...(other ? [await h.item()] : [])];
+  const o = await h.order(...its.map((x) => ({ item: x, quantity: 10 })));
+  const five = async (date: string, at: number, quantity = 5) => {
+    const { draft } = await h.write('draft_invoice_from_order', {
+      ...{ order: o.name, date },
+      lines: o.lines.map((orderItem: string) => ({ orderItem, quantity })),
+    });
+    const doc = await h.fyo.doc.getDoc(PI, draft.name);
+    await doc.items[0].set('rate', h.fyo.pesa(at));
+    await doc.sync();
+    await h.post(PI, draft.name);
+    return draft.name as string;
+  };
+  const receipt = await h.receive(o, ...its.map(() => 10));
+  const bill = await five('2026-08-20', rate);
+  const note = async (quantity: number) => {
+    const doc = h.fyo.doc.getNewDoc(PI, {
+      ...{ party: 'NCC', date: day('2026-09-05'), account: h.acc('331') },
+      ...{ returnAgainst: bill, returnReason: 'Mẫu' },
+    });
+    await doc.append('items', {
+      ...{ item, quantity: -quantity, rate: h.fyo.pesa(rate), tax: VAT },
+      account: h.acc('3389'),
+    });
+    await doc.sync();
+    await h.post(PI, doc.name);
+    return doc.name as string;
+  };
+  const both = async () => [await h.vat(), await h.prices()];
+  return { ...h, receipt, bill, five, note, both };
+}
+
+test('a later bill at another price hides no VAT of the month before', async (t) => {
+  for (const at of [100000, 105000]) {
+    const h = await halfBilled();
+    t.deepEqual(await h.both(), [{ [h.receipt]: -50000 }, {}], 'August');
+    await h.five('2026-09-03', at);
+    t.deepEqual(
+      await h.both(),
+      [{ [h.receipt]: -50000 }, {}],
+      `after September’s bill at ${at}`
+    );
+    const [left] = (await h.words())!.receipts;
+    t.match(left.words.en, /50,000 .* is left on the account/);
+    const page = await h.monthEnd();
+    t.equal(page.orderVatLeft?.receipts.length, 1, 'on the page');
+    if (at === 100000) continue;
+    // Put right as a whole: with September's part.
+    await h.entry(127500, `Cả hai ${h.receipt}`, '2026-09-20');
+    t.equal(await h.open(), 0, 'nothing stays');
+    t.deepEqual(await h.both(), [{}, {}], 'silent');
+  }
+  // The same with goods that no bill has yet.
+  const some = await halfBilled();
+  await some.five('2026-09-03', 105000, 3);
+  await some.entry(96500, `Cả hai ${some.receipt}`, '2026-09-20');
+  t.equal(await some.open(), -200000, 'two are still to be billed');
+  t.deepEqual(await some.both(), [{}, {}], 'silent');
+  // August's put right, by an entry of August or of September.
+  for (const date of ['2026-08-26', '2026-09-02']) {
+    const h = await halfBilled();
+    await h.entry(50000, `VAT ${h.receipt}`, date);
+    t.deepEqual(await h.both(), [{}, {}], `put right on ${date}`);
+    await h.five('2026-09-03', 105000);
+    t.deepEqual(await h.both(), [{}, {}], 'and it stays silent');
+  }
+  await closeAll();
+  t.end();
+});
+
+test('a later debit note: what it can have put right', async (t) => {
+  // For the goods at another price: the VAT of the others is left, on the list
+  // that it was on.
+  const price = await halfBilled(105000, true);
+  t.deepEqual(await price.both(), [{}, { [price.receipt]: -127500 }]);
+  await price.note(5);
+  t.equal(await price.open(), 50000 - 1500000, '15 to be billed, and the VAT');
+  t.deepEqual(await price.both(), [{}, { [price.receipt]: -50000 }]);
+
+  // A part, and then another price: it can't be told.
+  const part = await halfBilled();
+  const note = await part.note(1);
+  await part.five('2026-09-06', 105000);
+  t.deepEqual(await part.both(), [{ [part.receipt]: null }, {}]);
+  const [left] = (await part.words())!.receipts;
+  t.match(
+    left.words.en,
+    new RegExp(`Debit notes for these bills came later: ${note}\\.`)
+  );
+  t.ok(
+    left.documents.some((d: Any) => d.schemaName === PI && d.name === note),
+    'and its link'
+  );
+  isWhole(t, left);
+
+  // The whole bill: what is left is of the later one.
+  const all = await halfBilled();
+  await all.note(5);
+  await all.five('2026-09-06', 105000);
+  t.deepEqual(await all.both(), [{}, {}], 'August is put right');
+  await closeAll();
+  t.end();
+});
 
 test('stock movements put the VAT into the goods: silent', async (t) => {
   const h = await moved();

@@ -24,11 +24,12 @@ import {
   CLOSE,
   inLines,
   leftList,
-  MOVED,
+  namedBy,
   NONE,
   OPEN,
   OPEN_AFTER,
   unnamedWords,
+  unsureWords,
 } from './otherPriceNote';
 import type { OrderVatView, OtherPricesLeft } from './viewTypes';
 
@@ -203,7 +204,7 @@ export async function orderVatLeft(
   if (!found || !its.length) return null;
   const { account, unnamed } = found;
   const leftWords = (x: LeftAtOtherPrice) =>
-    x.isUnsure ? MOVED : after(x).length ? OPEN_AFTER : OPEN;
+    x.isUnsure ? unsureWords(x) : after(x).length ? OPEN_AFTER : OPEN;
   return leftList(fyo, {
     ...{ its, account, isYearEnd: options.isYearEnd },
     listed: its.slice(0, options.limit),
@@ -223,7 +224,7 @@ export async function orderVatLeft(
       fillReturnWords(leftWords(x), {
         amount: amountIn(fyo, abs(x.amount)),
         account,
-        entries: (x.isUnsure ? x.moves : after(x)).join(', '),
+        entries: namedBy(x),
       }),
       ...(!x.isUnsure && after(x).length ? [PART] : []),
     ],

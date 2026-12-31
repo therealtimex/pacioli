@@ -132,11 +132,20 @@ const WITH_VAT: Record<'open' | 'after', HouseholdWords> = {
   },
 };
 /** Instead of any of them. */
-export const MOVED: HouseholdWords = {
+const MOVED: HouseholdWords = {
   en: 'Stock movements of these goods are on the account “{account}” too: {entries}. They may have put it right already, in full or in part. Look at them with your accountant before you correct anything.',
   vi: 'Trên tài khoản “{account}” cũng có phiếu kho của các mặt hàng này: {entries}. Có thể các phiếu đó đã điều chỉnh rồi, toàn bộ hoặc một phần. Hãy cùng kế toán xem lại trước khi điều chỉnh gì thêm.',
   pl: 'Na koncie „{account}” są też dokumenty magazynowe tych towarów: {entries}. Mogły już to poprawić, w całości lub w części. Sprawdź je z księgowym, zanim cokolwiek poprawisz.',
 };
+/** The same for debit notes of a later day. */
+const NOTED: HouseholdWords = {
+  en: 'Debit notes for these bills came later: {entries}. They may have put it right already, in full or in part. Look at them with your accountant before you correct anything.',
+  vi: 'Sau đó đã có phiếu trả hàng cho các hóa đơn này: {entries}. Có thể các phiếu đó đã điều chỉnh rồi, toàn bộ hoặc một phần. Hãy cùng kế toán xem lại trước khi điều chỉnh gì thêm.',
+  pl: 'Później doszły korekty zakupu do tych faktur: {entries}. Mogły już to poprawić, w całości lub w części. Sprawdź je z księgowym, zanim cokolwiek poprawisz.',
+};
+/** Where the amount can't be told: why, and what to look at. */
+export const unsureWords = (x: LeftAtOtherPrice) =>
+  x.moves.length ? MOVED : NOTED;
 const FOREIGN: HouseholdWords = {
   en: 'The bill is in {currency}: the difference can come from the exchange rate alone.',
   vi: 'Hóa đơn bằng {currency}: chênh lệch có thể chỉ do tỷ giá.',
@@ -261,7 +270,7 @@ export async function otherPricesLeft(
   const isInCost = (x: LeftAtOtherPrice) =>
     x.receipt.invoices.some((name) => bills.get(name)?.vatPostedTo === 'Cost');
   const leftWords = (x: LeftAtOtherPrice) => {
-    if (x.isUnsure) return MOVED;
+    if (x.isUnsure) return unsureWords(x);
     if (x.amount.isZero() && !after(x).length) return LEFT_EVEN;
     if (isInCost(x)) return WITH_VAT[after(x).length ? 'after' : 'open'];
     return after(x).length ? OPEN_AFTER : OPEN;
@@ -301,7 +310,7 @@ export async function otherPricesLeft(
       fillReturnWords(leftWords(x), {
         amount: amountIn(fyo, abs(x.amount)),
         account,
-        entries: (x.isUnsure ? x.moves : after(x)).join(', '),
+        entries: namedBy(x),
       }),
       ...currenciesOf(x).map((currency) =>
         fillReturnWords(FOREIGN, { currency })
@@ -309,6 +318,10 @@ export async function otherPricesLeft(
     ],
   });
 }
+
+/** What `entries` is in the words for one of them. */
+export const namedBy = (x: LeftAtOtherPrice) =>
+  (!x.isUnsure ? after(x) : x.moves.length ? x.moves : x.notes).join(', ');
 
 /** What put a part of it right. */
 export const after = (x: LeftAtOtherPrice) => [...x.entries, ...x.moves];
@@ -356,7 +369,7 @@ export function leftList(
           schemaName: PurchaseReceipt as string,
           name,
         })),
-        ...x.receipt.invoices.map((name) => ({
+        ...[...x.receipt.invoices, ...x.notes].map((name) => ({
           schemaName: PurchaseInvoice as string,
           name,
         })),
