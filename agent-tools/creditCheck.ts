@@ -86,6 +86,25 @@ const namedIn = (error: unknown): DocumentRef[] =>
     : namedSteps(error)?.first ?? [];
 
 /**
+ * The debit notes among `again`, which no other words name: one that isn't
+ * entered again leaves too much owed to the supplier. A goods return has its
+ * own check above, so this doesn't say that the notes are all.
+ */
+function notesAgain(again: DocumentRef[]): string[] {
+  const notes = again
+    .filter((d) => d.schemaName === ModelNameEnum.PurchaseInvoice)
+    .map((d) => d.name);
+  if (!notes.length) return [];
+  return [
+    notes.length === 1
+      ? `Debit note ${notes[0]} is still needed: re-enter it afterwards, with its original date, details and links.`
+      : `Debit notes ${notes.join(
+          ', '
+        )} are still needed: re-enter them afterwards, in that order, each with its original date, details and links.`,
+  ];
+}
+
+/**
  * Issue 485: a debit note's cancel is refused by the first check that finds a
  * document in the way, and that one doesn't know what the others find, or what
  * its own documents need first. All of it is worked out here, around the
@@ -127,12 +146,13 @@ export async function wholeOrder(
   }));
   const namesOf = (docs: DocumentRef[]) => docs.map((d) => d.name).join(' ');
   if (!first.length || namesOf(first) === namesOf(named)) return error;
-  if (own) {
-    const words = await undoWords(fyo, why, item.name, first);
-    return new SwapsSinceError(item.name, why, words, first);
-  }
   // Entered again as they were posted, whatever their dates.
   const again = await toEnterAgain(fyo, first);
+  if (own) {
+    const undo = await undoWords(fyo, why, item.name, first);
+    const words = [undo, ...notesAgain(again)].join(' ');
+    return new SwapsSinceError(item.name, why, words, first);
+  }
   const words = [
     await undoWords(fyo, `${why} ${YEAR_FILED}`, item.name, first),
     again.length === 1

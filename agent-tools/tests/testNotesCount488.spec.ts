@@ -433,6 +433,73 @@ test('488: the words name all that is entered again', async (t) => {
   t.end();
 });
 
+/** The debit notes that #485's words say are still needed, in their order. */
+const stillNeeded = (words: string) =>
+  (/Debit notes? (.+?) (?:is|are) still needed/.exec(words)?.[1] ?? '')
+    .split(', ')
+    .filter(Boolean);
+
+test('485: debit notes among its steps are named to enter again', async (t) => {
+  const V4: Step = ['V', 'U4', 2];
+  // N, K, L and the goods return B; B's place among them; the steps.
+  const cases: [string[], number, string, Step?][] = [
+    [['N1@50000', 'N2@80000', 'N1@80000', 'B1@80000'], 3, 'B L'],
+    [['N1@80000', 'N2@50000', 'N1@50000', 'B1@50000'], 2, 'L B'],
+    [['N1@50000', 'N2@80000', 'N1@80000', 'B1@80000'], 2, 'L B'],
+    [['N1@80000', 'N2@50000', 'N1@50000', 'B1@50000'], 1, 'L K B'],
+    [['N1@80000', 'N2@50000', 'N1@50000', 'B1@50000'], 3, 'B L'],
+    // One later note only.
+    [['N1@50000', 'N1@80000', '', 'B1@80000'], 1, 'K B', ['V', 'U2', 2]],
+  ];
+  for (const [whats, place, expected, used = V4] of cases) {
+    const steps = ['N', 'K', 'L'].flatMap((id, i) =>
+      whats[i] ? [[id, whats[i], 3 + 2 * i] as Step] : []
+    );
+    steps.splice(place, 0, ['B', whats[3], 2 + 2 * place]);
+    const all = [used, ...steps];
+    const label = all.map(([id, what]) => `${id} ${what}`).join(', ');
+    const s = await shop(FIFO, 'tt133', TWO, all, 20000);
+    const { first, words } = await s.asked('N');
+    t.equal(first, expected, `${label}: to cancel`);
+    t.match(words, /whether the supplier credited all/, 'the credit first');
+    const named = stillNeeded(words).map((name) =>
+      Object.keys(s.docs).find((k) => s.docs[k].name === name)
+    );
+    const notes = steps.filter(
+      ([id]) => id !== 'B' && first.split(' ').includes(id)
+    );
+    t.deepEqual(
+      named,
+      notes.map(([id]) => id),
+      `${label}: ${words}`
+    );
+    t.equal(
+      words.includes('re-enter them afterwards, in that order'),
+      notes.length > 1,
+      'the order where there is one'
+    );
+    for (const id of [...first.split(' '), 'N'])
+      t.equal(await s.cancel(id), '', `${label}: ${id} goes`);
+    for (const id of named)
+      await s.enter(steps.find((x) => x[0] === id) as Step);
+    const owed = async (x: typeof s) => (await x.books())['331 '];
+    const noReturn = await shop(
+      ...([FIFO, 'tt133', TWO] as const),
+      ...([all.filter(([id]) => !['N', 'B'].includes(id)), 20000] as const)
+    );
+    t.equal(await owed(s), await owed(noReturn), `${label}: what is owed`);
+    // The goods did go back: it is recorded again, and all is right.
+    await s.enter(steps.find(([id]) => id === 'B') as Step);
+    const twin = await shop(
+      ...([FIFO, 'tt133', TWO] as const),
+      ...([all.filter(([id]) => id !== 'N'), 20000] as const)
+    );
+    t.deepEqual(await s.books(), await twin.books(), `${label}: as if never`);
+    await closeAll();
+  }
+  t.end();
+});
+
 test('488: a reading that does not give what it posted', async (t) => {
   const s = await shop(FIFO, 'household', TWO, [N, V, K]);
   // As in a file where the times don't tell what was there: read again, the
