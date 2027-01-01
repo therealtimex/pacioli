@@ -11914,6 +11914,12 @@ export default language({
       'At the prices on this return, the expected debit to {account} for {item} is {atPrice}. Pacioli would post nothing to this account for it.',
     'returnPrice.approve':
       'Before approving, check what went back, the receipt, quantities and prices. Show your accountant both amounts, even if the goods have already gone back. Stock value and the cost of goods sold or used may also be wrong.',
+    'beforeReturn.title':
+      'The cost of goods may be wrong on this document',
+    'beforeReturn.line':
+      '{item}: this document is dated {date}. Goods went back to the supplier on {returnDate} ({return}), and that return was entered first.',
+    'beforeReturn.approve':
+      'Pacioli may use the price of units that went back. Before approving, check the day the goods were sold, used or moved. If it was a later day, have the draft corrected to that day. If the date is right, show this document and the return to your accountant first.',
     'controlFindings.title': 'This may be a duplicate',
     'controlFindings.billExact': 'It looks like the same bill as {others}: {what}.',
     'controlFindings.billLikely': 'It may be the same bill as {others}: the same supplier and total, dated no more than a week apart.',

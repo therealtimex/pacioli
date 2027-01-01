@@ -11679,6 +11679,12 @@ export default language({
       'Theo đơn giá trên phiếu trả hàng, số tiền dự kiến ghi Nợ tài khoản {account} cho mặt hàng {item} là {atPrice}. Pacioli sẽ không ghi số tiền nào vào tài khoản này cho mặt hàng đó.',
     'returnPrice.approve':
       'Trước khi duyệt, hãy kiểm tra hàng thực tế đã trả, phiếu nhập kho, số lượng và đơn giá. Hãy cho kế toán xem cả hai số tiền, kể cả khi đã trả hàng cho nhà cung cấp. Giá trị hàng tồn kho, giá vốn hàng bán hoặc chi phí của hàng đã sử dụng cũng có thể bị sai.',
+    'beforeReturn.title':
+      'Giá vốn của hàng trên chứng từ này có thể bị sai',
+    'beforeReturn.line':
+      '{item}: chứng từ này ghi ngày {date}. Ngày {returnDate}, hàng đã được trả lại nhà cung cấp ({return}), và phiếu trả hàng đó đã được nhập trước.',
+    'beforeReturn.approve':
+      'Pacioli có thể lấy đơn giá của số hàng đã trả lại. Trước khi duyệt, hãy kiểm tra ngày thực tế bán, sử dụng hoặc chuyển hàng. Nếu thực tế là một ngày sau đó, hãy yêu cầu sửa bản nháp theo ngày ấy. Nếu ngày đã đúng, hãy cho kế toán xem chứng từ này và phiếu trả hàng trước khi duyệt.',
     'controlFindings.title': 'Có thể bị trùng',
     'controlFindings.billExact': 'Có vẻ là cùng một hóa đơn với {others}: {what}.',
     'controlFindings.billLikely': 'Có thể là cùng một hóa đơn với {others}: cùng nhà cung cấp và tổng tiền, ngày cách nhau không quá một tuần.',

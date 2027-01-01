@@ -90,6 +90,7 @@ import {
 } from '../lib/tillPrices';
 import AverageRestNote from '../components/AverageRestNote.vue';
 import RestStaysNotice from '../components/RestStaysNotice.vue';
+import BeforeReturnNote from '../components/BeforeReturnNote.vue';
 import ReturnPriceNote from '../components/ReturnPriceNote.vue';
 import TillPricesNotice from '../components/TillPricesNotice.vue';
 import RulesOnRequest from '../components/RulesOnRequest.vue';
@@ -1992,6 +1993,12 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
                   v-if="item.returnPrice"
                   :rows="item.returnPrice"
                   :currency="companyCurrency"
+                  class="mt-2 ml-0 sm:ml-11"
+                />
+                <!-- Issue 478: dated before goods went back, entered after. -->
+                <BeforeReturnNote
+                  v-if="item.beforeReturn"
+                  :rows="item.beforeReturn"
                   class="mt-2 ml-0 sm:ml-11"
                 />
                 <!-- Issue 404: goods sent back at average cost. -->

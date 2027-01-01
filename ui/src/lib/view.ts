@@ -252,6 +252,19 @@ export interface ReturnPriceView {
 }
 
 /**
+ * Issue 478: a stock document dated before goods went back to the supplier,
+ * entered after that return: its goods can be costed at the price of units
+ * that went back. One for each item and return.
+ */
+export interface BeforeReturnView {
+  item: string;
+  /** The document's own day. */
+  date: string;
+  return: string;
+  returnDate: string;
+}
+
+/**
  * Issue 221: why a Vietnamese purchase invoice posts to stock and to the cost
  * of goods sold (agent-tools/viewTypes.ts).
  */
@@ -643,6 +656,8 @@ export interface BatchItem {
   averageRest?: AverageRestView[];
   /** Issue 489: it posts another amount than its prices say; display only. */
   returnPrice?: ReturnPriceView[];
+  /** Issue 478: dated before a goods return entered earlier; display only. */
+  beforeReturn?: BeforeReturnView[];
   /** Issue 440: what can stay on the cost of goods sold; display only. */
   restStays?: RestStaysView;
   /** The same after goods were used, or made into others. */
@@ -2149,6 +2164,8 @@ export interface Approval extends RulesView {
   averageRest?: AverageRestView[];
   /** Issue 489: it posts another amount than its prices say; display only. */
   returnPrice?: ReturnPriceView[];
+  /** Issue 478: dated before a goods return entered earlier; display only. */
+  beforeReturn?: BeforeReturnView[];
   /** Issue 440: what can stay on the cost of goods sold; display only. */
   restStays?: RestStaysView;
   /** The same after goods were used, or made into others. */
