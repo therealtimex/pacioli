@@ -7,7 +7,11 @@
  */
 import type { Doc } from 'fyo/model/doc';
 import { setPeriodLock } from 'models/closing/periodLock';
-import { notesCountingOn, NotesSince } from 'models/inventory/notesSince';
+import {
+  notesCountingOn,
+  NotesSince,
+  returnStaysBetween,
+} from 'models/inventory/notesSince';
 import test from 'tape';
 import { exemptBooksRule } from 'tests/booksSound';
 import { withReturnReason } from 'tests/helpers';
@@ -64,7 +68,10 @@ async function shop(
       );
       await note.set('date', day(on));
       for (const [i, row] of [...[...note.items].entries()].reverse())
-        if (batch ? row.batch !== batch : Math.round(row.rate.float) !== +p)
+        if (
+          (batch && row.batch !== batch) ||
+          (p && Math.round(row.rate.float) !== +p)
+        )
           await note.remove('items', i);
       await note.items[0].set('quantity', -Number(q));
       await note.sync();
@@ -82,7 +89,13 @@ async function shop(
       await pay.submit();
       docs[id] = pay;
     } else if (k === 'B')
-      docs[id] = await g.sendBack(docs.R, item, on, Number(q), Number(p));
+      docs[id] = batch
+        ? await g.post(
+            'PurchaseReceipt',
+            { party: 'NCC', date: day(on), returnAgainst: docs.R.name },
+            [{ item, location, quantity: -Number(q), rate: Number(p), batch }]
+          )
+        : await g.sendBack(docs.R, item, on, Number(q), Number(p));
     else
       docs[id] = await g.post(
         'StockMovement',
@@ -149,6 +162,14 @@ async function shop(
       (await notesCountingOn(await fresh(id)))
         .map((c) => `${idOf(c.name)}:${c.off ? Math.abs(c.off.float) : '?'}`)
         .join(' '),
+    /** A goods return between it and `steps` that isn't one of them. */
+    between: async (id: string, steps: string) =>
+      returnStaysBetween(
+        await fresh(id),
+        steps.split(' ').map((x) => ({
+          ...{ schemaName: docs[x].schemaName, name: String(docs[x].name) },
+        }))
+      ),
     asked: async (id: string) => {
       const { schemaName, name } = docs[id];
       const error = await invokeAgentTool(fyo, 'request_approval', {
@@ -160,7 +181,11 @@ async function shop(
       );
       return {
         words: String(error?.message ?? ''),
-        first: ((error?.details?.inTheWay ?? []) as Any[])
+        first: (
+          (error?.details?.cancelFirst ??
+            error?.details?.inTheWay ??
+            []) as Any[]
+        )
           .map((d) => idOf(d.name))
           .join(' '),
       };
@@ -308,6 +333,109 @@ test('488: goods that went back first', async (t) => {
   );
   t.equal(await two.counting('N'), 'K:?', 'without an amount');
   t.match(await two.cancel('N'), /on its own/, 'refused');
+  await closeAll();
+  t.end();
+});
+
+test('488: goods that went back between the two', async (t) => {
+  const lines = [
+    [4, 200000],
+    [4, 120000],
+  ];
+  const [used, sent]: Step[] = [
+    ['V', 'U2', 2],
+    ['B', 'B2@120000', 4],
+  ];
+  const first: Step = ['N', 'N1@200000', 3];
+  const later: Step = ['K', 'N2@200000', 5];
+  // At average cost the goods return counted on the first note, too. It isn't
+  // among the steps, and with them the later note would count that once more.
+  for (const kind of ['tt133', 'household']) {
+    const twin = await shop(AVERAGE, kind, lines, [used, sent, later]);
+    const s = await shop(AVERAGE, kind, lines, [used, first, sent, later]);
+    t.equal(await s.counting('N'), 'K:?', `${kind}: it counts on it`);
+    const asked = await s.asked('N');
+    t.deepEqual(asked, { words: '', first: '' }, 'the agent may ask');
+    t.equal(await s.cancel('N'), '', 'cancelled alone');
+    const [is, was] = [await s.books(), await twin.books()];
+    const off = Object.keys({ ...is, ...was }).filter(
+      (key) => Math.abs((is[key] ?? 0) - (was[key] ?? 0)) > 1
+    );
+    t.deepEqual(off, [], 'the books are right, to the đồng');
+    t.equal(await s.monthEnd(), null, 'and Month end says nothing');
+  }
+  const steps = [used, first, sent, later];
+  const between = async (...a: Parameters<typeof shop>) =>
+    (await shop(...a)).between('N', 'K');
+  t.ok(await between(AVERAGE, 'tt133', lines, steps), 'such a one');
+  t.notOk(await between(FIFO, 'tt133', lines, steps), 'first in, first out');
+  const one = [[8, 200000]];
+  const alike = steps.map(
+    ([id, what, d]) => [id, what.replace('120000', '200000'), d] as Step
+  );
+  t.notOk(await between(AVERAGE, 'tt133', one, alike), 'one price');
+  // 4.1 times the price, divided by 4.1 again, isn't the price to the last bit.
+  const weighed = [
+    [4.1, 120000],
+    [4, 120000],
+  ];
+  const same = steps.map(
+    ([id, what, d]) => [id, what.replace('200000', '120000'), d] as Step
+  );
+  t.notOk(await between(AVERAGE, 'tt133', weighed, same), 'one price, 4.1 kg');
+  const after = await shop(AVERAGE, 'tt133', lines, [
+    ...([used, first, later, ['B', 'B2@120000', 6]] as Step[]),
+  ]);
+  t.notOk(await after.between('N', 'K'), 'after both');
+  const s = await shop(AVERAGE, 'tt133', lines, steps);
+  t.notOk(await s.between('N', 'K B'), 'it is a step itself');
+  t.notOk(await s.between('B', 'K'), 'asked for a goods return');
+  const refused = async (why: string, ...a: Parameters<typeof shop>) =>
+    t.match(await (await shop(...a)).cancel('N'), /on its own/, why);
+  await refused('before both', AVERAGE, 'tt133', lines, [
+    ...([used, ['B', 'B2@120000', 3], ['N', 'N1@200000', 4], later] as Step[]),
+  ]);
+  const batches = [...TWO.map((l) => [...l, 'A']), [5, 60000, 'B']];
+  await refused('goods of another batch', AVERAGE, 'household', batches, [
+    ...([['N', 'N2@50000#A', 3]] as Step[]),
+    ...([['V', 'U4#A', 4]] as Step[]),
+    ...([['B', 'B1@60000#B', 5]] as Step[]),
+    ...([['K', 'N3@80000#A', 6]] as Step[]),
+  ]);
+  await closeAll();
+  t.end();
+});
+
+test('488: a goods return between them, in a longer list', async (t) => {
+  // N waits for C, and C for K. L stands after B, which stays: with L among
+  // the steps, too, it would count once more what B had counted.
+  const lines = [
+    [5, 200000],
+    [5, 120000],
+  ];
+  const [V2, N1, B, L, C, K2]: Step[] = [
+    ['V', 'U3', 2],
+    ['N', 'N1@120000', 3],
+    ['B', 'B2@200000', 4],
+    ['L', 'N2@120000', 5],
+    ['C', 'B2@200000', 6],
+    ['K', 'N2@120000', 7],
+  ];
+  for (const kind of ['tt133', 'household']) {
+    const twin = await shop(AVERAGE, kind, lines, [V2, B, L, C, K2]);
+    const s = await shop(AVERAGE, kind, lines, [V2, N1, B, L, C, K2]);
+    const { words, first } = await s.asked('N');
+    t.equal(first, 'K C', words);
+    for (const id of ['K', 'C', 'N'])
+      t.equal(await s.cancel(id), '', `${id} can go`);
+    await s.enter(C);
+    await s.enter(K2);
+    const [is, was] = [await s.books(), await twin.books()];
+    const off = Object.keys({ ...is, ...was }).filter(
+      (key) => Math.abs((is[key] ?? 0) - (was[key] ?? 0)) > 1
+    );
+    t.deepEqual(off, [], `${kind}: as if it had never been there`);
+  }
   await closeAll();
   t.end();
 });

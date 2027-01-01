@@ -14,6 +14,7 @@ import { calendarDateString } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
 import {
   EVERY_DAY,
+  keyOf,
   noteBackParts,
   postedAt,
   PostedNotes,
@@ -24,9 +25,11 @@ import { creditFirst } from './creditFirst';
 import { receiptOf, receivedNotBilledAccount } from './receiptDiscount';
 import { refsOf, SwapsSinceError } from './standsFirst';
 import type { DocumentRef } from './standsFirst';
-import { receiptRatesOf, sourceOf } from './valuation';
+import { ValuationMethod } from './types';
+import { receiptRatesOf, sourceOf, valuationMethodOf } from './valuation';
 
 const INVOICE = ModelNameEnum.PurchaseInvoice as string;
+const RECEIPT = ModelNameEnum.PurchaseReceipt as string;
 export const LEAST = 1e-6;
 
 /** A later debit note that counts on the one that is cancelled. */
@@ -232,6 +235,73 @@ async function orderBefore(
   return order.steps.map(({ schemaName, name }) => ({ schemaName, name }));
 }
 
+/**
+ * At average cost, with several prices of an item of `note` on the receipt:
+ * whether a goods return posted after it, and before one of the notes in
+ * `steps`, stays. It counted on `note`, and a later note that is entered again
+ * counts the same units once more.
+ */
+export async function returnStaysBetween(
+  note: Invoice,
+  steps: DocumentRef[],
+  without: Set<string> = new Set()
+): Promise<boolean> {
+  const { fyo } = note;
+  if (note.schemaName !== INVOICE || !note.isReturn) return false;
+  if (valuationMethodOf(fyo) === ValuationMethod.FIFO) return false;
+  const notes = steps.filter((s) => s.schemaName === INVOICE);
+  if (!notes.length || !note.returnAgainst) return false;
+  const bill = (await fyo.doc.getDoc(INVOICE, note.returnAgainst)) as Invoice;
+  const receipt = await receiptOf(bill);
+  if (!receipt) return false;
+  const rates = await receiptRatesOf(fyo, receipt);
+  const several = new Set(
+    (note.items ?? [])
+      .map((i) => keyOf(String(i.item), i.batch))
+      .filter((key) => (rates.get(key)?.prices ?? 0) > 1)
+  );
+  if (!several.size) return false;
+  const gone = new Set([
+    ...without,
+    ...steps.map((s) => sourceOf(s.schemaName, s.name)),
+  ]);
+  const names = (
+    (await fyo.db.getAllRaw(RECEIPT, {
+      fields: ['name'],
+      filters: { returnAgainst: receipt, submitted: true, cancelled: false },
+    })) as { name: string }[]
+  )
+    .map((r) => r.name)
+    .filter((name) => !gone.has(sourceOf(RECEIPT, name)));
+  if (!names.length) return false;
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
+    fields: ['referenceName', 'item', 'batch'],
+    filters: { referenceType: RECEIPT, referenceName: ['in', names] },
+  })) as { referenceName: string; item: string; batch: string | null }[];
+  const returns = [
+    ...new Set(
+      rows
+        .filter((r) => several.has(keyOf(r.item, r.batch)))
+        .map((r) => r.referenceName)
+    ),
+  ];
+  if (!returns.length) return false;
+  const own = String(note.name);
+  const at = await postedAt(fyo, [
+    ...[own, ...returns],
+    ...notes.map((n) => n.name),
+  ]);
+  const since = at.get(own) ?? '';
+  const last = notes
+    .map((n) => at.get(n.name) ?? '')
+    .sort()
+    .pop()!;
+  return returns.some((name) => {
+    const time = at.get(name) ?? '';
+    return time > since && time < last;
+  });
+}
+
 const latestFirst = (counting: CountsOnIt[]) =>
   refsOf(INVOICE, counting.map((c) => c.name).reverse());
 
@@ -255,8 +325,11 @@ async function assertNoneCounts(
   const counting = await notesCountingOn(note, without);
   if (!counting.length) return;
   const later = latestFirst(counting);
+  if (without && (await returnStaysBetween(note, later, without))) return;
   const first = without ? later : await orderBefore(note, later);
   if (!first) return;
+  if (!without && (await returnStaysBetween(note, [...later, ...first])))
+    return;
   const name = String(note.name);
   // All of them are entered again, also one that only counts on a later note.
   const { toEnterAgain } = await import('./costsTaken');
