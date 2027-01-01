@@ -83,13 +83,16 @@ function shapeOf(text: string): Shape {
 export interface TwoWays extends FileCell {
   whole: string;
   decimal: string;
+  /** The file leaves it open. Else it is read as its mark is by default. */
+  isOpen: boolean;
 }
 
 /**
- * The cells that the file leaves open. `used` are those that the import takes:
- * the others still show how the file writes. `decimals` is the currency's.
+ * The cells that can be read in two ways. `used` are those that the import
+ * takes: the others still show how the file writes. `decimals` is the
+ * currency's.
  */
-export function twoWayCells(
+export function readInTwoWays(
   cells: FileCell[],
   decimals: number,
   used: (cell: FileCell) => boolean = () => true
@@ -129,7 +132,7 @@ export function twoWayCells(
       );
     };
     for (const { cell, shape } of all)
-      if (shape.two && used(cell) && isOpen(shape.two, cell.column)) {
+      if (shape.two && used(cell)) {
         const sign = /^\s*[(\-\u2012-\u2014\u2212\uFF0D]/.test(cell.text)
           ? '-'
           : '';
@@ -137,38 +140,63 @@ export function twoWayCells(
           ...cell,
           whole: sign + shape.two.whole,
           decimal: sign + shape.two.decimal,
+          isOpen: isOpen(shape.two, cell.column),
         });
       }
   }
   return out.sort((a, b) => a.line - b.line);
 }
 
-const MOST = 5;
+/** Those that are asked about. */
+export const twoWayCells = (...args: Parameters<typeof readInTwoWays>) =>
+  readInTwoWays(...args).filter((c) => c.isOpen);
 
-/** The refusal, before anything is recorded or kept. */
-export function twoWayIssues(
-  open: TwoWays[],
-  answer = 'decimalSeparator'
-): FieldIssue[] {
-  if (!open.length) return [];
-  const shown = open
+const MOST = 5;
+const listed = (cells: TwoWays[], say: (c: TwoWays) => string) =>
+  cells
     .slice(0, MOST)
     .map(
       (c) =>
-        `line ${c.line}, ${c.column}: ${JSON.stringify(c.text.trim())} is ${
-          c.whole
-        } or ${c.decimal}`
+        `line ${c.line}, ${c.column}: ${JSON.stringify(c.text.trim())} ${say(
+          c
+        )}`
     )
-    .join('; ');
-  const more =
-    open.length > MOST ? `; and ${open.length - MOST} more like these` : '';
+    .join('; ') +
+  (cells.length > MOST ? `; and ${cells.length - MOST} more like these` : '');
+
+/**
+ * What isn't asked about has its dot for decimals and its comma for
+ * thousands. The answer "," turns both round, without a refusal.
+ */
+function alsoChanged(cells: TwoWays[]): string {
+  const others = cells.filter((c) => !c.isOpen);
+  if (!others.length) return '';
+  const list = listed(others, (c) => {
+    const [after, now] = c.text.includes('.')
+      ? [c.whole, c.decimal]
+      : [c.decimal, c.whole];
+    return `would be ${after}, not ${now}`;
+  });
+  return ` With "," these would change too, though they aren't in doubt by themselves: ${list}.`;
+}
+
+/** The refusal, before anything is recorded or kept. */
+export function twoWayIssues(
+  cells: TwoWays[],
+  answer = 'decimalSeparator'
+): FieldIssue[] {
+  const open = cells.filter((c) => c.isOpen);
+  if (!open.length) return [];
+  const shown = listed(open, (c) => `is ${c.whole} or ${c.decimal}`);
   const [grouped, point] = open[0].text.includes('.') ? [',', '.'] : ['.', ','];
   const { text, whole, decimal } = open[0];
   const cell = JSON.stringify(text.trim());
   return [
     {
       field: answer,
-      message: `The file has numbers that can be read in two ways, and they aren't guessed: ${shown}${more}. Nothing was imported or recorded. Find out first which it is: from the program that made the file, or show the Human one of these lines with both values and ask. In a sheet converted with \`yarn xlsx:csv\`, number cells have "." for decimals and never end in 0 after it: 500.000 or 12.500 there was typed as text and is often meant as thousands, so ask. Don't choose one only to get on: the amounts would be a thousand times too small or too large. Then send the same call again with ${answer} "${grouped}" if ${cell} means ${whole} there, or "${point}" if it means ${decimal}. The answer holds for every number in the file, quantities and rates too: if some are written the other way, have those cells corrected first. Send it with dryRun: true and a key of its own first, and show the Human amountsRead`,
+      message: `The file has numbers that can be read in two ways, and they aren't guessed: ${shown}.${alsoChanged(
+        cells
+      )} Nothing was imported or recorded. Find out first which it is: from the program that made the file, or show the Human one of these lines with both values and ask. In a sheet converted with \`yarn xlsx:csv\`, number cells have "." for decimals and never end in 0 after it: 500.000 or 12.500 there was typed as text and is often meant as thousands, so ask. Don't choose one only to get on: the amounts would be a thousand times too small or too large. Then send the same call again with ${answer} "${grouped}" if ${cell} means ${whole} there, or "${point}" if it means ${decimal}. The answer holds for every number in the file, quantities and rates too: if some are written the other way, have those cells corrected first. Send it with dryRun: true and a key of its own first, and show the Human amountsRead`,
     },
   ];
 }

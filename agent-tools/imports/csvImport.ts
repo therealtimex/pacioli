@@ -491,7 +491,7 @@ export function otherSign(texts: string[], decimal?: '.' | ','): string {
   return texts.some(isRead)
     ? ` with "${
         decimal ?? '.'
-      }" for decimals. If the file has "${other}" for them, send the import again with decimalSeparator "${other}"`
+      }" for decimals. If the file has "${other}" for them, send the import again with decimalSeparator "${other}" and a new idempotencyKey`
     : '';
 }
 

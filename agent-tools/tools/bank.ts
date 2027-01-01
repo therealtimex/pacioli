@@ -69,7 +69,7 @@ import {
 import {
   FileCell,
   amountsRead,
-  twoWayCells,
+  readInTwoWays,
   twoWayIssues,
 } from '../imports/fileAmounts';
 import {
@@ -432,7 +432,7 @@ export const importBankStatement: WriteTool = {
       if (!cells.length) return [];
     }
     return twoWayIssues(
-      twoWayCells(cells, decimals),
+      readInTwoWays(cells, decimals),
       'mapping.decimalSeparator'
     );
   },

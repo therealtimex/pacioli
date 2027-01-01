@@ -32,7 +32,7 @@ import { decimalSeparatorInput } from '../imports/decimalSign';
 import {
   FileCell,
   amountsRead,
-  twoWayCells,
+  readInTwoWays,
   twoWayIssues,
 } from '../imports/fileAmounts';
 import { NkcVoucher, parseNkc } from '../imports/nkc';
@@ -286,7 +286,7 @@ export const importJournalTool: WriteTool = {
     const used = linesOf(vouchers, input);
     return Promise.resolve(
       twoWayIssues(
-        twoWayCells(cells, companyDecimals(fyo), (c) => used.has(c.line))
+        readInTwoWays(cells, companyDecimals(fyo), (c) => used.has(c.line))
       )
     );
   },

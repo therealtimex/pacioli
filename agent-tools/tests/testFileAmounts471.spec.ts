@@ -415,6 +415,33 @@ test('what was chosen or shown isn’t asked again', async (t) => {
   });
   t.ok(many.message.includes('and 2 more like these'), many.message);
   t.ok(many.message.includes('"1.500" is 1500 or 1.5'));
+
+  // What the answer would change besides, without a refusal.
+  const also = 'With "," these would change too';
+  const sheet = async (...cells: string[]) => {
+    const e = await refused('import_csv', {
+      mapping: 'sales',
+      content: lines(cells.map((c, i) => `F${i};Buyer;2026-03-03;Hour;${c}`)),
+    });
+    return e.message;
+  };
+  const kilos = await sheet('1.234;500.000', '1500;9');
+  t.ok(kilos.includes('line 2, price: "500.000" is 500000 or 500. With'));
+  t.ok(
+    kilos.includes(
+      `${also}, though they aren't in doubt by themselves: line 2, count: "1.234" would be 1234, not 1.234. Nothing`
+    ),
+    kilos
+  );
+  t.notOk((await sheet('1;500.000', '1500;9')).includes(also), 'none');
+  const comma = await sheet('12,500;500,000');
+  t.ok(comma.includes('count: "12,500" is 12500 or 12.5'), comma);
+  t.ok(comma.includes('price: "500,000" would be 500, not 500000'), comma);
+  const dated = await sheet(
+    ...Array.from({ length: 7 }, () => '1.234;500.000'),
+    '1500;9'
+  );
+  t.equal(dated.split('and 2 more like these').length, 3, 'five of each');
 });
 
 const itemMapping = (name: string, delimiter: string) =>

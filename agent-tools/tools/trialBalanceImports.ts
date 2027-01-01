@@ -66,7 +66,7 @@ import {
   FileCell,
   SeeCell,
   amountsRead,
-  twoWayCells,
+  readInTwoWays,
   twoWayIssues,
 } from '../imports/fileAmounts';
 import { InferShape, s, writeFields } from '../spec';
@@ -117,7 +117,7 @@ async function loadTrialBalance(
     );
     throw fieldError(
       'content',
-      `Nothing was saved. Correct the amounts below and import again. Use a decimal point and no thousands separators, or say with decimalSeparator which sign the file has. Không có dữ liệu nào được lưu. Hãy sửa các số tiền sau rồi nhập lại. Dùng dấu chấm thập phân và không phân cách hàng nghìn. ${details.join(
+      `Nothing was saved. Correct the amounts below and import again. Use a decimal point and no thousands separators, or say with decimalSeparator which sign the file has (and give a new idempotencyKey). Không có dữ liệu nào được lưu. Hãy sửa các số tiền sau rồi nhập lại. Dùng dấu chấm thập phân và không phân cách hàng nghìn. ${details.join(
         '; '
       )}`
     );
@@ -562,7 +562,7 @@ export const importOpeningBalancesTool: WriteTool = {
     );
     return Promise.resolve(
       twoWayIssues(
-        twoWayCells(cells, companyDecimals(fyo), balancesOf(input.balances))
+        readInTwoWays(cells, companyDecimals(fyo), balancesOf(input.balances))
       )
     );
   },

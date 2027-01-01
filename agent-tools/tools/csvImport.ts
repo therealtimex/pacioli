@@ -60,7 +60,7 @@ import {
   amountsRead,
   commaRateIssues,
   companyMinor,
-  twoWayCells,
+  readInTwoWays,
   twoWayIssues,
 } from '../imports/fileAmounts';
 import { findImportRecord, writeImportRecord } from '../imports/records';
@@ -427,7 +427,7 @@ export const importCsvTool: WriteTool = {
     const cells = amountCells(mapping, rows);
     return [input.decimalSeparator, mapping.decimalSeparator].includes(',')
       ? commaRateIssues(cells, companyMinor(fyo))
-      : twoWayIssues(twoWayCells(cells, companyMinor(fyo)));
+      : twoWayIssues(readInTwoWays(cells, companyMinor(fyo)));
   },
   async run(ctx, input: ImportArgs, call) {
     const { fyo } = ctx;

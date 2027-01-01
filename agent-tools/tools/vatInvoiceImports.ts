@@ -67,7 +67,7 @@ import {
   FileCell,
   SeeCell,
   amountsRead,
-  twoWayCells,
+  readInTwoWays,
   twoWayIssues,
 } from '../imports/fileAmounts';
 import { findImportRecord, writeImportRecord } from '../imports/records';
@@ -1773,7 +1773,7 @@ function askList(fyo: Fyo, side: Side, input: ListInput) {
   );
   const used = linesOf(invoices, input);
   return twoWayIssues(
-    twoWayCells(cells, companyDecimals(fyo), (c) => used.has(c.line))
+    readInTwoWays(cells, companyDecimals(fyo), (c) => used.has(c.line))
   );
 }
 
