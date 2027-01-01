@@ -3,11 +3,12 @@
  * Issue 366: an entry on 3389 for a receipt whose documents left nothing there.
  * Two debit notes against one bill, the first cancelled, the goods of the later
  * one sent back (issue 377): the amounts are right then, and the entry alone
- * puts them off. Month end names it. Synthetic (shared rule 9).
+ * puts them off. Month end names it. Since issue 488 that cancel is refused, so
+ * it is made here as earlier versions made it. Synthetic (shared rule 9).
  */
 import test from 'tape';
-import { ModelNameEnum } from 'models/types';
 import { wrongAmountList } from '../wrongAmounts';
+import { cancelAlone } from './cancelAlone488';
 import { Any, closeAll } from './vatCompany287';
 import { day, goods, METHODS } from './vatGoods287';
 
@@ -27,9 +28,7 @@ async function start(method: typeof METHODS[number], inside?: Any) {
   const first = await g.noteOf(bill, '2026-12-03', { [item]: 2 });
   await g.ship(item, '2026-12-04', 1);
   const second = await g.noteOf(bill, '2026-12-05', { [item]: 1 });
-  await (
-    await g.fyo.doc.getDoc(ModelNameEnum.PurchaseInvoice, first.name)
-  ).cancel();
+  const refusal = await cancelAlone(g.fyo, String(first.name));
   const back = (on = '2026-12-09') => g.sendBack(receipt, item, on, 1, 100000);
   /** More than 0: a debit on 3389, a credit on 632. */
   const entry = async (amount: number, date = Y26, remark?: string) => {
@@ -63,12 +62,13 @@ async function start(method: typeof METHODS[number], inside?: Any) {
       cost: l?.cost ?? [],
     };
   };
-  return { g, item, receipt, bill, second, back, entry, line };
+  return { g, item, receipt, bill, second, refusal, back, entry, line };
 }
 
 for (const method of METHODS)
   test(`an entry for a receipt that is right: ${method}`, async (t) => {
     const x = await start(method);
+    t.match(x.refusal, /on its own/, 'an earlier version cancelled it');
     await x.back();
     t.equal((await x.line()).state, 'none', 'right without an entry');
     const numbers = [x.receipt.name, x.bill.name, x.second.name] as string[];

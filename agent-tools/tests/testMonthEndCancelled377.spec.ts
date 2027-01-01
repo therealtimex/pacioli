@@ -3,14 +3,16 @@
  * Issue 377: a debit note is cancelled after a later one was entered. What
  * month end says is held against the same books without the cancelled note:
  * where they are the same it names nothing, where they aren't it names the
- * difference. Synthetic (shared rule 9).
+ * difference. Since issue 488 that cancel is refused, so it is made here as
+ * earlier versions made it. Synthetic (shared rule 9).
  */
 import test from 'tape';
-import { ModelNameEnum } from 'models/types';
 import { wrongAmounts } from 'models/inventory/wrongAmounts';
+import { cancelAlone } from './cancelAlone488';
 import { Any, closeAll } from './vatCompany287';
 import { goods, METHODS } from './vatGoods287';
 
+const ALONE = /can't cancel debit note \S+ on its own/;
 type Books = { stock: number; open: number; cost: number };
 const NOTHING: Books = { stock: 0, open: 0, cost: 0 };
 const less = (a: Books, b: Books): Books => ({
@@ -36,6 +38,8 @@ async function start(
     [item]: { quantity: units, ...line },
   });
   const notes: Any[] = [];
+  /** What the cancel of the first note says now. */
+  let refusal = '';
   const enter = async (step: string, on: string) => {
     const [what, n, price] = step.split(' ');
     if (what === 'note')
@@ -48,10 +52,7 @@ async function start(
       await g.billOf(await g.receive([its], on), on, {
         [item]: { quantity: Number(n) },
       });
-    } else
-      await (
-        await g.fyo.doc.getDoc(ModelNameEnum.PurchaseInvoice, notes[0].name)
-      ).cancel();
+    } else refusal = await cancelAlone(g.fyo, String(notes[0].name));
   };
   /** From the ledger alone, to the end of a year. */
   const books = async (to: string): Promise<Books> => {
@@ -87,7 +88,7 @@ async function start(
       },
     };
   };
-  return { enter, books, named };
+  return { enter, books, named, refusal: () => refusal };
 }
 
 // Units in, the steps, and at how many of them the amounts are off.
@@ -148,7 +149,10 @@ for (const method of METHODS)
         for (const [i, step] of steps.entries()) {
           const on = `2026-12-${String(i + 3).padStart(2, '0')}`;
           await mine.enter(step, on);
-          isCancelled ||= step === 'cancel';
+          if (step === 'cancel') {
+            isCancelled = true;
+            t.match(mine.refusal(), ALONE, `${label}: refused now`);
+          }
           // The first note is never entered in the twin.
           if (step !== 'cancel' && i !== steps.findIndex((s) => /note/.test(s)))
             await twin.enter(step, on);
@@ -188,6 +192,7 @@ test('month end after a cancelled note: the goods go back next year', async (t) 
       await x.enter('note 1', '2026-12-05');
     }
     await mine.enter('cancel', '');
+    t.match(mine.refusal(), ALONE, `${company}: refused now`);
     for (const x of [mine, twin]) await x.enter('back 1', '2027-01-06');
 
     const old = less(await mine.books('2026'), await twin.books('2026'));
