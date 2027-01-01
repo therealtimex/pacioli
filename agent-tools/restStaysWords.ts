@@ -466,3 +466,51 @@ export const MADE_STAYS = {
   stop: paragraphs([MADE_STOP], ...MADE_CARE),
   route: paragraphs(...MADE_CARE, [MADE_CREDIT, MADE_BILLED], [MADE_ROUTE]),
 };
+
+/** Issue 488: a debit note is cancelled, and a later one that depends on it stays. */
+export const NOTES_LEFT_OFF_TITLE: Words = {
+  en: 'A later debit note may depend on this one',
+  vi: 'Chứng từ trả lại hàng mua lập sau có thể phụ thuộc vào chứng từ này',
+  pl: 'Późniejsza korekta zakupu może zależeć od tej korekty',
+};
+export const NOTES_LEFT_OFF_LINE: Record<'exact' | 'unsure', Words> = {
+  exact: {
+    en: 'If you cancel {note}, the difference for {later} on account {account} will be {amount}. Check the costs affected by {later} too.',
+    vi: 'Nếu hủy {note}, số tiền chênh lệch trên tài khoản {account} đối với {later} sẽ là {amount}. Hãy kiểm tra cả các khoản chi phí chịu ảnh hưởng của {later}.',
+    pl: 'Jeśli anulujesz {note}, różnica na koncie {account} z tytułu {later} wyniesie {amount}. Sprawdź też koszty, na które wpływa {later}.',
+  },
+  unsure: {
+    en: 'If you cancel {note}, the amount recorded for {later} on account {account} and the related costs may be wrong. Pacioli can’t tell by how much.',
+    vi: 'Nếu hủy {note}, số tiền đã ghi cho {later} trên tài khoản {account} và các chi phí liên quan có thể bị sai. Pacioli không xác định được mức chênh lệch.',
+    pl: 'Jeśli anulujesz {note}, kwota zaksięgowana dla {later} na koncie {account} i powiązane koszty mogą być błędne. Pacioli nie może określić wielkości różnicy.',
+  },
+};
+export const NOTES_LEFT_OFF: Words = {
+  en: 'Pacioli found no safe sequence of steps. Before approving the cancellation, show your accountant the bill and all its debit notes. Ask them to check the costs and the value of any finished goods.',
+  vi: 'Pacioli không tìm được cách hủy an toàn. Trước khi duyệt yêu cầu hủy, hãy đưa hóa đơn mua hàng và tất cả chứng từ trả lại hàng mua liên quan cho kế toán kiểm tra chi phí và giá trị thành phẩm (nếu có).',
+  pl: 'Pacioli nie znalazło bezpiecznego sposobu anulowania. Przed zatwierdzeniem anulowania pokaż księgowej lub księgowemu fakturę zakupu i wszystkie jej korekty. Poproś o sprawdzenie kosztów i wartości ewentualnych wyrobów gotowych.',
+};
+
+/** Issue 488, at Month end: an earlier debit note was cancelled, a later one stands. */
+export const NOTES_AFTER_CANCEL_TITLE: Words = {
+  en: 'Check costs after a debit note was cancelled',
+  vi: 'Kiểm tra chi phí sau khi hủy chứng từ trả lại hàng mua',
+  pl: 'Sprawdź koszty po anulowaniu korekty zakupu',
+};
+export const NOTES_AFTER_CANCEL_LINE: Record<'exact' | 'unsure', Words> = {
+  exact: {
+    en: 'Cancelled debit notes · {cancelled}. Later debit notes to check · {later}. For goods receipt {receipt}, the net difference on account {account} before any journal corrections is {amount}.',
+    vi: 'Chứng từ trả lại hàng mua đã hủy · {cancelled}. Chứng từ lập sau cần kiểm tra · {later}. Với phiếu nhập kho {receipt}, chênh lệch ròng trên tài khoản {account} trước khi tính các bút toán điều chỉnh là {amount}.',
+    pl: 'Anulowane korekty zakupu · {cancelled}. Późniejsze korekty do sprawdzenia · {later}. Dla przyjęcia towaru {receipt} różnica netto na koncie {account} przed uwzględnieniem zapisów korygujących wynosi {amount}.',
+  },
+  unsure: {
+    en: 'Cancelled debit notes · {cancelled}. Later debit notes to check · {later}. The amount on account {account} and the related costs may be wrong. Pacioli can’t tell by how much.',
+    vi: 'Chứng từ trả lại hàng mua đã hủy · {cancelled}. Chứng từ lập sau cần kiểm tra · {later}. Số tiền trên tài khoản {account} và các chi phí liên quan có thể bị sai. Pacioli không xác định được mức chênh lệch.',
+    pl: 'Anulowane korekty zakupu · {cancelled}. Późniejsze korekty do sprawdzenia · {later}. Kwota na koncie {account} i powiązane koszty mogą być błędne. Pacioli nie może określić wielkości różnicy.',
+  },
+};
+export const NOTES_AFTER_CANCEL: Words = {
+  en: 'Don’t cancel anything else or make an entry just to clear the account. Show your accountant the receipt, bill, all debit notes and any corrections. Ask them to check costs and the value of any finished goods. This notice can remain after a journal entry. Don’t correct the same difference twice.',
+  vi: 'Đừng hủy thêm chứng từ nào hoặc lập bút toán chỉ để đưa số dư tài khoản về 0. Hãy đưa phiếu nhập kho, hóa đơn mua hàng, tất cả chứng từ trả lại hàng mua và các bút toán điều chỉnh (nếu có) cho kế toán kiểm tra chi phí và giá trị thành phẩm (nếu có). Thông báo này có thể vẫn còn sau khi đã ghi bút toán điều chỉnh. Đừng điều chỉnh cùng một khoản chênh lệch hai lần.',
+  pl: 'Nie anuluj niczego więcej ani nie wprowadzaj zapisu tylko po to, by wyzerować konto. Pokaż księgowej lub księgowemu dokument przyjęcia, fakturę zakupu, wszystkie jej korekty i ewentualne zapisy korygujące. Poproś o sprawdzenie kosztów i wartości wyrobów gotowych. Komunikat może pozostać po zaksięgowaniu korekty. Nie koryguj tej samej różnicy dwa razy.',
+};

@@ -63,7 +63,7 @@ import { postedOn } from './noteSwaps';
 import { isNothing, isShort, quantityText, SHORT } from './quantities';
 import type { DocumentRef } from './standsFirst';
 import { creditFirst } from './creditFirst';
-import { StandsFirstError } from './standsFirst';
+import { NoStepsError, StandsFirstError } from './standsFirst';
 import { swapsThatStay } from './swapStays';
 import {
   addLine,
@@ -448,11 +448,19 @@ export const ANOTHER_WAY =
 export const BILLS_FILED =
   'Is one of the bills or debit notes named here on a VAT return, or another tax return, that is filed already? Then cancel nothing before the accountant has agreed.';
 /** Before steps that cancel: whoever works from the top has begun by then. */
+export const YEAR_FILED =
+  'Is one of these documents dated in a year whose accounts or tax return are filed already? Then cancel nothing before the accountant has agreed.';
 const beforeSteps = (bills: boolean, n: number) => [
-  'Read all the steps before you cancel anything, and cancel only if all of them are wanted. Is one of these documents dated in a year whose accounts or tax return are filed already? Then cancel nothing before the accountant has agreed.',
+  `Read all the steps before you cancel anything, and cancel only if all of them are wanted. ${YEAR_FILED}`,
   ...(bills ? [BILLS_FILED] : []),
   ...(n > 5 ? [ANOTHER_WAY] : []),
 ];
+/** Those whose cost stays as it is, after the steps. */
+export const keepWords = (keeps: KeepsCost[]) =>
+  `${keeps.length} more ${
+    keeps.length > 1 ? 'keep their cost' : 'keeps its cost'
+  } in any case: ${list(keeps.map(whyItKeeps))}.`;
+
 /** An amount in an English sentence. */
 export function amountText(fyo: Fyo, m: Money): string {
   const currency = fyo.singles.SystemSettings?.currency || 'VND';
@@ -514,9 +522,9 @@ const isBillStep = (d: Pick<StockDocument, 'referenceType'>) =>
   d.referenceType === ModelNameEnum.PurchaseInvoice;
 
 /** When each of `all` was posted, by `sourceOf`. */
-async function postedTimes(
+export async function postedTimes(
   fyo: Fyo,
-  all: LaterDocument[]
+  all: Pick<StockDocument, 'referenceType' | 'referenceName'>[]
 ): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   const names = (bills: boolean) =>
@@ -539,6 +547,25 @@ async function postedTimes(
     if (!was || r.created < was) out.set(id, r.created);
   }
   return out;
+}
+
+/** `latestFirst`, a list to cancel, as it is entered again: as it was posted. */
+export async function toEnterAgain(
+  fyo: Fyo,
+  latestFirst: DocumentRef[]
+): Promise<DocumentRef[]> {
+  const idOf = (d: DocumentRef) => sourceOf(d.schemaName, d.name);
+  const times = await postedTimes(
+    fyo,
+    latestFirst.map((d) => ({
+      referenceType: d.schemaName,
+      referenceName: d.name,
+    }))
+  );
+  const at = (d: DocumentRef) => times.get(idOf(d)) ?? '';
+  return [...latestFirst]
+    .reverse()
+    .sort((a, b) => (at(a) === at(b) ? 0 : at(a) < at(b) ? -1 : 1));
 }
 
 /** Those of `all` that brought goods in somewhere, or value (a bill). */
@@ -1015,17 +1042,25 @@ const puts = (bills: VatReader[]) =>
  * Issue 287: `bills` read `doc`, and can't be cancelled as they are. `warning`
  * goes before what they say to cancel first, such as a payment.
  */
-const billStandsError = (doc: Doc, bills: VatReader[], warning: string[]) =>
-  new StandsFirstError(
-    [
-      standWords(String(doc.name), bills),
-      ...warning,
-      ...new Set(bills.map((b) => b.stays!)),
-      'Nothing was cancelled.',
-      ...(bills.every((b) => b.told) ? [] : [NO_STEPS]),
-    ].join(' '),
+const billStandsError = (doc: Doc, bills: VatReader[], warning: string[]) => {
+  const isTold = bills.every((b) => b.told);
+  // Without steps for all of them, those of one are none either.
+  const why = (b: VatReader) =>
+    b.told && !isTold
+      ? `${b.referenceName} can't be cancelled as the books are now.`
+      : b.stays!;
+  const words = [
+    standWords(String(doc.name), bills),
+    ...warning,
+    ...new Set(bills.map(why)),
+    'Nothing was cancelled.',
+    ...(isTold ? [] : [NO_STEPS]),
+  ].join(' ');
+  return new (isTold ? StandsFirstError : NoStepsError)(
+    words,
     bills.map(refOf)
   );
+};
 
 /** Why bills are among the steps, in words. */
 const billsWords = (bills: VatReader[]) =>
@@ -1213,13 +1248,7 @@ export async function assertCancelCosts(doc: Doc): Promise<KeepsCost[]> {
         : `Then make ${all[0]} again with its own date${invoices}.`,
       ...discountWords,
       ...(onlyBills ? [] : billsWords(bills)),
-      ...(keeps.length
-        ? [
-            `${keeps.length} more ${
-              keeps.length > 1 ? 'keep their cost' : 'keeps its cost'
-            } in any case: ${list(keeps.map(whyItKeeps))}.`,
-          ]
-        : []),
+      ...(keeps.length ? [keepWords(keeps)] : []),
     ].join(' '),
     cancelFirst,
     keeps

@@ -19,8 +19,24 @@ export class StandsFirstError extends ValidationError {
   }
 }
 
+/**
+ * It ends without steps: `first` is what stands in the way, for who works out
+ * a list (cancelOrder.ts), and is not to be named as what to cancel.
+ */
+export class NoStepsError extends StandsFirstError {}
+
 /** Issue 485: it says itself what to do; with no steps, `first` is empty. */
-export class SwapsSinceError extends StandsFirstError {}
+export class SwapsSinceError extends StandsFirstError {
+  constructor(
+    /** The debit note, and why it can't go. */
+    readonly note: string,
+    readonly why: string,
+    message: string,
+    first: DocumentRef[]
+  ) {
+    super(message, first);
+  }
+}
 
 export const refsOf = (schemaName: string, names: string[]): DocumentRef[] =>
   names.map((name) => ({ schemaName, name }));

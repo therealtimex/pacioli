@@ -255,6 +255,8 @@ export interface PeriodCloseCheck {
   returnsWrongWay?: RestStaysView;
   /** Issue 467: stock off after a cancel, at the end of a year; the same. */
   offAfterCancel?: RestStaysView;
+  /** Issue 488: a debit note stands, and an earlier one was cancelled. */
+  notesAfterCancel?: RestStaysView;
   /** Issue 425: goods that went back before their bill; a reminder. */
   backBeforeBill?: { count: number; bills: FreeGoods[] };
   /** Issue 369: returns posted the wrong way round; a reminder. */
@@ -417,6 +419,7 @@ export function readFirst(c: PeriodCloseCheck): boolean {
     !!c.worthOutside ||
     !!c.returnsWrongWay ||
     !!c.offAfterCancel ||
+    !!c.notesAfterCancel ||
     !!c.backBeforeBill?.count ||
     !!c.raisedByReturn?.count ||
     // Issue 452: a question, asked only twice.

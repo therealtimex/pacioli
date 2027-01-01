@@ -887,6 +887,12 @@ const owner = computed(hasOwnerMenu);
                 :title="t('offAfterCancel.title')"
                 data-test="off-after-cancel"
               />
+              <!-- Issue 488: an earlier debit note was cancelled. -->
+              <RestStaysNotice
+                v-if="check.data.value.notesAfterCancel"
+                :rests="check.data.value.notesAfterCancel"
+                data-test="notes-after-cancel"
+              />
               <!-- Issue 361: it stops nothing, but whoever closes has seen it. -->
               <BooksChangedNotice
                 ref="booksNotice"

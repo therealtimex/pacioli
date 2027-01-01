@@ -105,6 +105,10 @@ test('issue 440: Month end asks to read it first', (t) => {
   t.ok(readFirst(made as unknown as PeriodCloseCheck), 'issue 480');
   const off = { offAfterCancel: { lines: [], words: OFF_AFTER_CANCEL.known } };
   t.ok(readFirst(off as unknown as PeriodCloseCheck), 'issue 467');
+  const notes = {
+    notesAfterCancel: { lines: [], words: OFF_AFTER_CANCEL.known },
+  };
+  t.ok(readFirst(notes as unknown as PeriodCloseCheck), 'issue 488');
   for (const key of ['vatCutShippedLater', 'fuelShippedLater'])
     t.ok(
       readFirst({

@@ -25,6 +25,7 @@ import { receiptBilling } from './receiptBilling';
 import { receivedNotBilledAccount } from './receiptDiscount';
 import { creditFirst } from './creditFirst';
 import { refsOf, StandsFirstError, SwapsSinceError } from './standsFirst';
+import type { DocumentRef } from './standsFirst';
 import { putOnGoods } from './stockReturn';
 import { isSeenIn } from './swapStays';
 import { sourceOf, valuationMethodOf } from './valuation';
@@ -249,23 +250,34 @@ async function assertSameSwaps(
   } ${all}.`;
   if (taken.length)
     throw new SwapsSinceError(
+      name,
+      why,
       `${why} More of the same item went out (${taken.join(
         ', '
       )}). Cancel nothing. Ask your accountant to check these documents first.`,
       []
     );
   const first = refsOf(RECEIPT, names);
+  const words = await undoWords(fyo, why, name, first);
+  throw new SwapsSinceError(name, why, words, first);
+}
+
+/** What to do about debit note `name`: `first` go before it, in that order. */
+export async function undoWords(
+  fyo: Fyo,
+  why: string,
+  name: string,
+  first: DocumentRef[]
+): Promise<string> {
   const credit = await creditFirst(fyo, first);
-  throw new SwapsSinceError(
-    `${why} ${
-      credit
-        ? `${credit.words} Only if those checks pass and you need`
-        : 'If you need'
-    } to undo ${name}, cancel ${all} first${
-      one ? '' : ', in the order shown'
-    }, then ${name}.`,
-    first
-  );
+  const all = first.map((d) => d.name).join(', ');
+  return `${why} ${
+    credit
+      ? `${credit.words} Only if those checks pass and you need`
+      : 'If you need'
+  } to undo ${name}, cancel ${all} first${
+    first.length === 1 ? '' : ', in the order shown'
+  }, then ${name}.`;
 }
 
 /** Called through this, so that a spec can cancel as before issue 485. */
