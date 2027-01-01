@@ -657,7 +657,8 @@ export const keepLinks = (
   ].join(' ');
 
 /** After what a discount loses, before any step. */
-const NO_METHOD = 'If no workable method has been agreed, cancel nothing.';
+export const NO_METHOD =
+  'If no workable method has been agreed, cancel nothing.';
 
 /**
  * What to ask before the first of `steps`, where a bill or a debit note is

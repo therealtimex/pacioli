@@ -17,6 +17,7 @@ import { discountGoes, withLostDiscount } from 'models/inventory/billDiscount';
 import {
   ANOTHER_WAY,
   BILLS_FILED,
+  NO_METHOD,
   whyItKeeps,
 } from 'models/inventory/costsTaken';
 import type { KeepsCost } from 'models/inventory/costsTaken';
@@ -136,7 +137,7 @@ async function theList(
         ]
       : []),
     BILLS_FILED,
-    ...(discounts.length ? [discountGoes(discounts)] : []),
+    ...(discounts.length ? [discountGoes(discounts), NO_METHOD] : []),
     ...(steps.length > 5 ? [ANOTHER_WAY] : []),
     ...(keeps.length
       ? [

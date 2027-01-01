@@ -301,6 +301,12 @@ test('a bill that keeps a sale in place, and could go itself', async (t) => {
     words.includes(` ${String(other.name)} has a discount before tax. Pacioli`),
     'and what can’t be entered again'
   );
+  const stop = 'If no workable method has been agreed, cancel nothing.';
+  t.equal(words.split(stop).length, 2, 'when to stop, once');
+  t.ok(
+    words.indexOf(stop) < words.indexOf('first cancel'),
+    'before the first step'
+  );
   for (const name of [bill.name, other.name, note])
     t.ok(list?.includes(name), `with ${String(name)}`);
   t.ok(await s.follow(r.name), 'to its end');
@@ -327,6 +333,7 @@ test('a bill with a discount on the whole of it isn’t named for it', async (t)
   const { list, words } = await s.says(r.name);
   t.ok(list?.includes(other.name as string), 'it goes first');
   t.notOk(words.includes('discount before tax'), 'and can be made again');
+  t.notOk(words.includes('no workable method'), 'so no reason to stop');
   t.ok(await s.follow(r.name), 'to its end');
   t.end();
 });
