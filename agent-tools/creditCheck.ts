@@ -9,7 +9,7 @@ import type { CreditFirst } from 'models/inventory/creditFirst';
 import { cancelOrder } from 'models/inventory/cancelOrder';
 import {
   keepWords,
-  postedTimes,
+  toEnterAgain,
   YEAR_FILED,
 } from 'models/inventory/costsTaken';
 import { LaterGoodsError } from 'models/inventory/noteSwaps';
@@ -22,7 +22,6 @@ import {
 } from 'models/inventory/standsFirst';
 import type { DocumentRef } from 'models/inventory/standsFirst';
 import { LaterDocumentsError } from 'models/inventory/stockWorth';
-import { sourceOf } from 'models/inventory/valuation';
 import { ModelNameEnum } from 'models/types';
 
 export interface CreditCheck {
@@ -133,16 +132,7 @@ export async function wholeOrder(
     return new SwapsSinceError(item.name, why, words, first);
   }
   // Entered again as they were posted, whatever their dates.
-  const refs = first.map((d) => ({
-    referenceType: d.schemaName,
-    referenceName: d.name,
-  }));
-  const times = await postedTimes(fyo, refs);
-  const at = (d: DocumentRef) =>
-    times.get(sourceOf(d.schemaName, d.name)) ?? '';
-  const again = [...first]
-    .reverse()
-    .sort((a, b) => (at(a) === at(b) ? 0 : at(a) < at(b) ? -1 : 1));
+  const again = await toEnterAgain(fyo, first);
   const words = [
     await undoWords(fyo, `${why} ${YEAR_FILED}`, item.name, first),
     again.length === 1

@@ -549,6 +549,25 @@ export async function postedTimes(
   return out;
 }
 
+/** `latestFirst`, a list to cancel, as it is entered again: as it was posted. */
+export async function toEnterAgain(
+  fyo: Fyo,
+  latestFirst: DocumentRef[]
+): Promise<DocumentRef[]> {
+  const idOf = (d: DocumentRef) => sourceOf(d.schemaName, d.name);
+  const times = await postedTimes(
+    fyo,
+    latestFirst.map((d) => ({
+      referenceType: d.schemaName,
+      referenceName: d.name,
+    }))
+  );
+  const at = (d: DocumentRef) => times.get(idOf(d)) ?? '';
+  return [...latestFirst]
+    .reverse()
+    .sort((a, b) => (at(a) === at(b) ? 0 : at(a) < at(b) ? -1 : 1));
+}
+
 /** Those of `all` that brought goods in somewhere, or value (a bill). */
 async function broughtIn(
   fyo: Fyo,

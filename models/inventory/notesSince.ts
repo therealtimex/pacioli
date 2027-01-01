@@ -258,9 +258,13 @@ async function assertNoneCounts(
   const first = without ? later : await orderBefore(note, later);
   if (!first) return;
   const name = String(note.name);
-  const again = [...later].reverse().map((d) => d.name);
-  const isOne = again.length === 1;
-  const notes = again.join(', ');
+  // All of them are entered again, also one that only counts on a later note.
+  const { toEnterAgain } = await import('./costsTaken');
+  const all = await toEnterAgain(note.fyo, first);
+  const namesOf = (docs: DocumentRef[]) => docs.map((d) => d.name).join(', ');
+  const its = all.filter((d) => d.schemaName === INVOICE);
+  const isOne = its.length === 1;
+  const notes = namesOf(its);
   const why =
     `Pacioli can't cancel debit note ${name} on its own. Cancelling it could ` +
     `change how Pacioli calculates the amounts for ${notes}.`;
@@ -273,16 +277,20 @@ async function assertNoneCounts(
     } notes against the supplier's documents.`,
     `If ${name} is correct, leave it in place.`,
     ...(credit ? [credit.words] : []),
-    `If only ${name} is wrong and you can enter ${notes} again exactly as before, cancel ${first
-      .map((d) => d.name)
-      .join(', ')} first${
+    `If only ${name} is wrong and you can enter ${namesOf(
+      all
+    )} again exactly as before, cancel ${namesOf(first)} first${
       first.length === 1 ? '' : ', in the order shown'
     }, then ${name}.`,
-    `Re-enter only ${notes} in Pacioli${
-      isOne ? '' : ', in that order,'
-    } against the same bill, with ${
-      isOne ? 'its original date' : 'their original dates'
-    }, lines, quantities, prices, discounts and VAT.`,
+    its.length === all.length
+      ? `Re-enter only ${notes} in Pacioli${
+          isOne ? '' : ', in that order,'
+        } against the same bill, with ${
+          isOne ? 'its original date' : 'their original dates'
+        }, lines, quantities, prices, discounts and VAT.`
+      : `Then re-enter only ${namesOf(
+          all
+        )}, in that order, each with its original date, details and links.`,
     'Use the existing supplier credit.',
     'If unsure, cancel nothing and ask your accountant.',
   ].join(' ');

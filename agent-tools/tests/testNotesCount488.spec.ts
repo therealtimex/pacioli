@@ -376,6 +376,63 @@ test('488: three notes, the latest first', async (t) => {
   t.end();
 });
 
+/** What the words say to enter again, by letter, in their order. */
+const againIn = (words: string, docs: Record<string, Doc>) =>
+  (/re-enter only (.+?)(?: in Pacioli|, in that order)/i.exec(words)?.[1] ?? '')
+    .split(', ')
+    .map(
+      (name) => Object.keys(docs).find((k) => docs[k].name === name) ?? name
+    );
+
+test('488: the words name all that is entered again', async (t) => {
+  const at = '@200000';
+  const V0: Step = ['V', 'U3', 2];
+  const notes: Step[] = [
+    ['N', `N1${at}`, 3],
+    ['K', `N2${at}`, 4],
+    ['L', `N1${at}`, 5],
+  ];
+  // The last one counts on the second only; a goods return goes before both.
+  const cases: [string, number, Step[], string, string][] = [
+    ['a third note', 5, [V0, ...notes], 'L K', 'K L'],
+    [
+      'a goods return since',
+      5,
+      [V0, ...notes, ['B', `B1${at}`, 6]],
+      'B L K',
+      'K L B',
+    ],
+  ];
+  for (const method of [FIFO, AVERAGE])
+    for (const [what, units, steps, cancelled, again] of cases) {
+      const label = `${String(method)}, ${what}`;
+      const lines = [[units, 200000]];
+      const twin = await shop(
+        ...([method, 'tt133', lines] as const),
+        ...([steps.filter(([id]) => id !== 'N'), 20000] as const)
+      );
+      const s = await shop(method, 'tt133', lines, steps, 20000);
+      const { first, words } = await s.asked('N');
+      const [n, k] = [s.docs.N.name, s.docs.K.name].map(String);
+      const named = againIn(words, s.docs);
+      t.equal(first, cancelled, `${label}: to cancel`);
+      t.equal(named.join(' '), again, `${label}: to enter again`);
+      t.ok(words.includes(n) && words.includes(k), `${label}: both by name`);
+      const own = await s.cancel('N');
+      t.ok(own, `${label}: the cancel itself is refused too`);
+      // A goods return has a check of its own, which comes before this one.
+      if (!first.includes('B'))
+        t.equal(againIn(own, s.docs).join(' '), again, `${label}: its words`);
+      for (const id of [...first.split(' '), 'N'])
+        t.equal(await s.cancel(id), '', `${label}: ${id} goes`);
+      // The words alone are followed, in their order.
+      for (const id of named) await s.enter(steps.find((x) => x[0] === id)!);
+      t.deepEqual(await s.books(), await twin.books(), `${label}: as if never`);
+      await closeAll();
+    }
+  t.end();
+});
+
 test('488: a reading that does not give what it posted', async (t) => {
   const s = await shop(FIFO, 'household', TWO, [N, V, K]);
   // As in a file where the times don't tell what was there: read again, the
