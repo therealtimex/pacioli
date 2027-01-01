@@ -61,7 +61,7 @@ async function shop(method: Any, steps: Step[]) {
       return { words: String(words), first: first.join(' ') };
     }
   };
-  return { fyo: g.fyo, docs, nameOf, ask };
+  return { fyo: g.fyo, acc: g.acc, docs, nameOf, ask };
 }
 
 const FILED = 'Is one of the bills or debit notes named here on a VAT return';
@@ -144,6 +144,32 @@ test('485: a later bill alone, named by an older refusal', async (t) => {
         t.equal(before.includes(said), !!percent, `${label}: ${said}`);
       await closeAll();
     }
+  t.end();
+});
+
+// Another refusal that names a bill, not one of billed-again units: it asks
+// where the discount is lost, before it says what goes first.
+test('485: a paid bill with a discount, that read a goods return', async (t) => {
+  for (const method of METHODS) {
+    const s = await shop(method, [['B', 'back', 2], J(10)]);
+    const payment = await s.docs.J.getPayment();
+    await payment.set('account', s.acc('1111'));
+    await payment.set('paymentAccount', s.acc('331'));
+    await payment.sync();
+    await payment.submit();
+    const { words } = await s.ask('B');
+    const step = words.indexOf(`cancel ${String(payment.name)} first`);
+    t.ok(step > 0, `${method}: ${words}`);
+    for (const said of [
+      FILED,
+      `${s.nameOf('J')} has a discount before tax`,
+      'If no workable method has been agreed, cancel nothing.',
+    ]) {
+      t.equal(words.split(said).length, 2, `${method}, once: ${said}`);
+      t.ok(words.slice(0, step).includes(said), 'before the step');
+    }
+    await closeAll();
+  }
   t.end();
 });
 
