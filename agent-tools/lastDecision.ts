@@ -1182,6 +1182,26 @@ export const whoDecidesAfter = (w: Withdrawal): string =>
     ? `${w.approverId} or the owner`
     : 'the owner';
 
+/**
+ * Issue 268: how the agent asks again for a draft that waits after a withdrawal
+ * with no new request. One that was ever rejected alone isn't asked for alone
+ * again as it is, and it can't be changed either.
+ */
+export async function askAgainWords(
+  fyo: Fyo,
+  { schemaName, name }: Document,
+  action: ApprovalAction
+): Promise<string> {
+  const isRejected =
+    action === 'submit' &&
+    (await listApprovalRecords(fyo, { schemaName, name, action })).some(
+      (a) => a.status === 'rejected'
+    );
+  return isRejected
+    ? `Ask for its approval again in a batch with only this draft (request_batch_approval { documents: [{ schemaName: "${schemaName}", name: "${name}" }] }), as it was rejected before`
+    : 'Ask for its approval again';
+}
+
 /** Issue 268: the same for a withdrawal, and what the agent does now. */
 export async function withdrawnWords(
   fyo: Fyo,
@@ -1203,13 +1223,16 @@ export async function withdrawnWords(
       approved.id
     } doesn't count. Ask for approval again, for ${who} to decide.`;
   const its = w.documents.filter((d) => d.name === approved.name);
-  const next = (its.length ? its : w.documents).every(
-    (d) => d.then === 'change'
-  )
+  const of = its.length ? its : w.documents;
+  const next = of.every((d) => d.then === 'change')
     ? `It has to change first: correct the draft, or discard it and make it again, and then ask for approval; only ${who} can approve it.`
     : w.newRequest
     ? `Don't change the draft and don't ask again: ${w.newRequest.id} waits for ${who} to decide.`
-    : `Don't change the draft. Ask for its approval again, for ${who} to decide.`;
+    : `Don't change the draft. ${
+        of.length === 1
+          ? await askAgainWords(fyo, of[0], w.action)
+          : 'Ask for its approval again'
+      }, for ${who} to decide.`;
   if (w.overtaken)
     return `this company file was put back from a backup. After that backup was made, ${
       w.approverId

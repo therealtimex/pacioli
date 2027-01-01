@@ -6,6 +6,8 @@
  */
 import { withDbTransaction } from 'models/dbTransaction';
 import { getApproval } from '../approvals';
+import { requestFromUi } from '../approverPost';
+import { getBatch } from '../batches';
 import { approverActionVerifies } from '../selfApproval';
 import { withdrawApproval } from '../withdraw';
 import { withdrawalsIn } from '../withdrawals';
@@ -601,3 +603,118 @@ for (const [what, error, holds] of [
     await c.post(name);
     t.ok(await c.posted(name), 'asked for again by the agent');
   });
+
+// 74ded1b8, v0.4.100: rejected alone before, it isn't asked for alone again.
+for (const size of [1, 2, 5])
+  for (const isRejected of [true, false])
+    withCompany(
+      `268, withdrawn from a batch of ${size}, ${
+        isRejected ? 'rejected alone before' : 'never rejected'
+      }`,
+      async (t, c) => {
+        const names: string[] = [];
+        for (let i = 0; i < size; i++) names.push(await c.sale(++total));
+        const [name] = names;
+        if (isRejected) await c.decide(await c.ask(name), c.minh, 'reject');
+        const { id } = await c.askAll(...names);
+        await c.decideAll(id, c.lan);
+        const w = await withdraw(c, id, c.lan, {
+          documents: [{ schemaName: 'SalesInvoice', name, then: 'wait' }],
+        });
+        t.equal(w.newRequest?.isBatch, isRejected, 'a batch only where needed');
+        const next = w.newRequest!.id;
+        const said = await refusal(() =>
+          c.tool('discard_draft', { schemaName: 'SalesInvoice', name })
+        );
+        t.match(
+          said.message,
+          new RegExp(`Lan or the owner to decide in ${next}`)
+        );
+        await refusal(() => c.post(name));
+        t.notOk(await c.posted(name), 'nothing posts while it waits');
+        if (isRejected) {
+          const items = await knexRows(c, 'AgentApprovalBatchItem', {
+            batch: next,
+          });
+          t.deepEqual(
+            items.map((i) => i.referenceName),
+            [name],
+            'with only this draft'
+          );
+          await c.decideAll(next, c.lan);
+        } else await c.decide(next, c.lan);
+        await c.post(name);
+        t.ok(await c.posted(name));
+      }
+    );
+
+withCompany('268, rejected to an agent, approved on the page', async (t, c) => {
+  const name = await c.sale(++total);
+  const agents = await c.ask(name);
+  const { approval } = (await requestFromUi(c.fyo, {
+    ...{ schemaName: 'SalesInvoice', name, draftedBy: 'Hoa' },
+    reason: 'asked on the page',
+  })) as Any;
+  await c.decide(agents, c.minh, 'reject');
+  await c.decide(approval.id, c.lan);
+  const w = await withdraw(c, approval.id, c.lan, { then: 'wait' });
+  t.ok(w.newRequest, 'asked for again');
+  const { id, isBatch } = w.newRequest!;
+  await (isBatch ? c.decideAll(id, c.lan) : c.decide(id, c.lan));
+  const batch = isBatch ? await getBatch(c.fyo, id) : null;
+  t.equal((batch ?? (await getApproval(c.fyo, id)))!.draftedBy, 'Hoa');
+});
+
+// Where no new request can be made at all, the refusals name what works.
+for (const isRejected of [true, false])
+  withCompany(
+    `268, no new request, ${isRejected ? 'rejected before' : 'never rejected'}`,
+    async (t, c) => {
+      const name = await c.sale(++total);
+      if (isRejected) await c.decide(await c.ask(name), c.minh, 'reject');
+      const { id } = await c.askAll(name);
+      await c.decideAll(id, c.lan);
+      const proto = (c.fyo.doc.models.SalesInvoice as Any).prototype;
+      const own = Object.getOwnPropertyDescriptor(proto, 'getPosting');
+      const was = proto.getPosting;
+      const acts = { action: 'approval_withdrawn' };
+      proto.getPosting = async function (this: Any) {
+        if ((await knexRows(c, 'ApproverAction', acts)).length)
+          throw new Error('No such account');
+        return await was.call(this);
+      };
+      try {
+        const w = await withdraw(c, id, c.lan, { then: 'wait' });
+        t.equal(w.newRequest, null);
+      } finally {
+        if (own) Object.defineProperty(proto, 'getPosting', own);
+        else delete proto.getPosting;
+      }
+      const of = { schemaName: 'SalesInvoice', name };
+      for (const act of [
+        () => c.post(name),
+        () => c.tool('discard_draft', of),
+      ]) {
+        const { code, message } = await refusal(act);
+        t.equal(code, 'APPROVAL_WITHDRAWN');
+        t.match(message, /Ask for its approval again/);
+        t.equal(
+          message.includes('request_batch_approval'),
+          isRejected,
+          message
+        );
+      }
+      const { message } = await refusal(() => c.post(name));
+      const named = /documents: (\[.*?\]) \}/.exec(message)?.[1];
+      // As it says: the tool and the documents that it names.
+      if (named) {
+        const documents = JSON.parse(
+          named.replace(/(schemaName|name):/g, '"$1":')
+        ) as Any[];
+        const { batch } = await c.tool('request_batch_approval', { documents });
+        await c.decideAll(batch.id, c.lan);
+      } else await c.decide(await c.ask(name), c.lan);
+      await c.post(name);
+      t.ok(await c.posted(name), 'and it ends');
+    }
+  );

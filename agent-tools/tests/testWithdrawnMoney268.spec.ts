@@ -277,7 +277,8 @@ withCompany('268, books: an entry by its line on the account', async (t, c) => {
     const { fyo } = c;
     const [none, all] = [fyo.pesa(0), fyo.pesa(amount)];
     const doc = fyo.doc.getNewDoc(ENTRY, {
-      ...{ entryType: 'Journal Entry', date: new Date(date) },
+      // As text: a Date of it is the day before, west of UTC.
+      ...{ entryType: 'Journal Entry', date },
       accounts: [
         { account: cost, debit: all, credit: none },
         { account: cash, debit: none, credit: all },

@@ -650,15 +650,14 @@ async function askedAgain(
   input: WithdrawInput,
   record: (newRequest: WithdrawalDetail['newRequest']) => Promise<string>
 ): Promise<string | null> {
-  const isBatch = !('schemaName' in of) && waits.length > 1;
-  const id = await (isBatch ? nextBatchId : nextApprovalId)(fyo);
   const args = {
     agentId: of.requestedBy,
     reason: `Asked again when the approval in ${of.id} was withdrawn. ${of.requestReason}`,
     draftedBy: of.draftedBy,
     askedBy: of.draftedBy ? input.approverId : null,
   };
-  try {
+  const ask = async (isBatch: boolean) => {
+    const id = await (isBatch ? nextBatchId : nextApprovalId)(fyo);
     return await withDbTransaction(fyo, async () => {
       // The act first: what it says of older requests decides which stand.
       const actionId = await record({ id, isBatch });
@@ -690,6 +689,20 @@ async function askedAgain(
           { field: 'id' }
         );
       return actionId;
+    });
+  };
+  const several = !('schemaName' in of) && waits.length > 1;
+  try {
+    return await ask(several).catch((error) => {
+      // Rejected alone before, it isn't asked for alone again as it is; a
+      // batch with only that draft is.
+      if (
+        several ||
+        action !== 'submit' ||
+        (error as AgentToolError)?.code !== 'APPROVAL_REJECTED'
+      )
+        throw error;
+      return ask(true);
     });
   } catch (error) {
     // A database error stops the withdrawal too: nothing can be saved now.

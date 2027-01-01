@@ -8,7 +8,7 @@ import type { Fyo } from 'fyo';
 import { listApprovalRecords } from './approvals';
 import { AGENT_APPROVAL_BATCH_ITEM, getBatch } from './batches';
 import { AgentToolError } from './errors';
-import { whoDecidesAfter } from './lastDecision';
+import { askAgainWords, whoDecidesAfter } from './lastDecision';
 import type { Withdrawal } from './withdrawals';
 import { isBefore, numberOf, withdrawalsIn } from './withdrawals';
 
@@ -79,7 +79,9 @@ export async function assertNotWaitingAfterWithdrawal(
     }“${w.reason}”), and the draft waits as it is for ${who} to decide${
       w.newRequest ? ` in ${w.newRequest.id}` : ''
     }. Nothing was changed.${
-      w.newRequest ? '' : ' Ask for its approval again.'
+      w.newRequest
+        ? ''
+        : ` ${await askAgainWords(fyo, { schemaName, name }, w.action)}.`
     } If it has to change, tell the Human: once ${who} rejects it, you can.`,
     {
       field: 'name',
