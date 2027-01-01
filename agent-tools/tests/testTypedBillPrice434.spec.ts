@@ -45,15 +45,59 @@ async function company(kind: 'tt133' | 'household' = 'tt133') {
   return { c, supplier, receive, type };
 }
 
+/** What it names, and whether it sends to a bill made from that receipt. */
+const said = (note: Any) =>
+  note && {
+    amount: note.amount === null ? null : Number(note.amount),
+    receipts: [...new Set(note.goods.flatMap((x: Any) => x.receipts))],
+    made: /replace this draft with the linked draft/.test(note.words.en),
+  };
+const clean = (t: test.Test, note: Any) => {
+  for (const w of [note.words.en, note.words.vi, note.words.pl]) {
+    t.equal(w.split('\n').length, 3);
+    t.notOk(/[{}]|undefined|null/.test(w), 'no placeholder left');
+  }
+  t.equal(
+    /draft_invoice_from_receipt/.test(note.next),
+    said(note).made,
+    'the agent is told the same'
+  );
+};
+
 test('which typed bills are asked about', async (t) => {
   const { supplier, receive, type } = await company();
   const usd = { exchangeRate: '25340' };
-  const rows: [string, Line[][], Line[], number | null, Any?][] = [
+  const MADE = true;
+  const rows: [
+    name: string,
+    came: Line[][],
+    billed: Line[],
+    /** The amount, the goods receipts by number, and `made`. */
+    expected: null | [number | null, number[], boolean],
+    more?: Any
+  ][] = [
     ['the same price', [[[8, '80000']]], [[8, '80000']], null],
-    ['dearer', [[[8, '80000']]], [[8, '90000']], -80000],
-    ['cheaper', [[[8, '80000']]], [[8, '70000']], 80000],
-    ['two receipts', [[[5, '80000']], [[3, '80000']]], [[8, '90000']], -80000],
-    ['fewer than came', [[[8, '80000']]], [[5, '90000']], -50000],
+    ['dearer', [[[8, '80000']]], [[8, '90000']], [-80000, [0], MADE]],
+    ['cheaper', [[[8, '80000']]], [[8, '70000']], [80000, [0], MADE]],
+    [
+      'two receipts, all of both',
+      [[[5, '80000']], [[3, '80000']]],
+      [[8, '90000']],
+      [-80000, [0, 1], false],
+    ],
+    [
+      'two receipts, each has all of it, at one price',
+      [[[8, '80000']], [[8, '80000']]],
+      [[8, '90000']],
+      [-80000, [0], false],
+    ],
+    [
+      'two receipts, each has all of it, at two prices',
+      [[[8, '80000']], [[8, '85000']]],
+      [[8, '90000']],
+      [null, [0, 1], false],
+    ],
+    ['fewer than came', [[[8, '80000']]], [[5, '90000']], [-50000, [0], MADE]],
     ['one more than came', [[[8, '80000']]], [[9, '90000']], null],
     ['nothing came', [], [[8, '90000']], null],
     [
@@ -63,40 +107,216 @@ test('which typed bills are asked about', async (t) => {
       null,
     ],
     [
-      'one fewer waits at its price',
+      'one fewer waits at its price: the other can be its receipt',
       [[[8, '80000']], [[7, '90000']]],
       [[8, '90000']],
-      -10000,
+      [null, [0, 1], false],
+    ],
+    [
+      'one receipt with two prices, and a part of it billed',
+      [
+        [
+          [5, '80000'],
+          [5, '85000'],
+        ],
+      ],
+      [[5, '90000']],
+      [null, [0], false],
     ],
     ['in dollars, the same', [[[10, '222739']]], [[10, '8.79']], null, usd],
     ['rounded to tens', [[[10, '222740']]], [[10, '8.79']], null, usd],
-    ['another rate', [[[10, '222387']]], [[10, '8.79']], -3516, usd],
+    [
+      'another rate',
+      [[[10, '222387']]],
+      [[10, '8.79']],
+      [-3516, [0], MADE],
+      usd,
+    ],
     [
       'a discount, and the goods at the price before it',
       [[[10, '100000']]],
       [[10, '100000']],
-      100000,
-      { discountPercent: 10 },
+      [100000, [0], MADE],
+      { discountPercent: '10' },
     ],
     [
       'a discount, and the goods at the price after it',
       [[[10, '90000']]],
       [[10, '100000']],
       null,
-      { discountPercent: 10 },
+      { discountPercent: '10' },
     ],
   ];
-  for (const [name, came, billed, amount, more] of rows) {
+  for (const [name, came, billed, expected, more] of rows) {
     const party = await supplier(more === usd ? 'USD' : undefined);
-    for (const lines of came) await receive(party, lines);
+    const names: string[] = [];
+    for (const lines of came) names.push(await receive(party, lines));
     const { otherPrice } = await type(party, billed, more);
-    t.equal(
-      otherPrice ? Number(otherPrice.amount) : null,
-      amount,
+    t.deepEqual(
+      said(otherPrice) ?? null,
+      expected && {
+        amount: expected[0],
+        receipts: expected[1].map((i) => names[i]),
+        made: expected[2],
+      },
       `${name}: ${otherPrice?.words.en ?? 'silent'}`
     );
-    if (otherPrice) t.equal(otherPrice.isTyped, true);
+    if (!otherPrice) continue;
+    t.equal(otherPrice.isTyped, true);
+    clean(t, otherPrice);
+    t.equal(
+      /Don’t cancel a receipt just because/.test(otherPrice.words.en),
+      more === usd,
+      'the rate, on a bill in another currency only'
+    );
+    t.equal(
+      /includes the discount/.test(otherPrice.words.en),
+      !!more?.discountPercent
+    );
   }
+  await closeAll();
+  t.end();
+});
+
+test('a bill with more than its goods receipt has', async (t) => {
+  const { c, supplier, receive, type } = await company();
+  await c.write('create_item', {
+    ...{ name: 'Hộp', for: 'Both', itemType: 'Product', tax: null },
+    ...{ incomeAccount: c.acc('5111'), trackItem: true },
+  });
+  const items = (...more: Any[]) => ({
+    items: [{ item: 'Hàng', quantity: 8, rate: '90000' }, ...more].map((l) => ({
+      ...l,
+      tax: 'VAT-10-IN',
+    })),
+  });
+  for (const [why, line] of [
+    ['goods of which nothing came', { item: 'Hộp', quantity: 5, rate: '1000' }],
+    ['goods that are free', { item: 'Hộp', quantity: 1, rate: '0' }],
+  ] as const) {
+    const party = await supplier();
+    const receipt = await receive(party, [[8, '80000']]);
+    const { otherPrice } = await type(party, [], items(line));
+    t.deepEqual(
+      said(otherPrice),
+      { amount: null, receipts: [receipt], made: false },
+      why
+    );
+    clean(t, otherPrice);
+  }
+  // Both came, with one goods receipt.
+  const party = await supplier();
+  const { name } = await c.write('create_draft_purchase_receipt', {
+    ...{ party, date: '2026-08-01' },
+    items: [
+      { item: 'Hàng', quantity: 8, rate: '80000', location: c.location },
+      { item: 'Hộp', quantity: 5, rate: '1000', location: c.location },
+    ],
+  });
+  await c.post('PurchaseReceipt', name);
+  const both = await type(
+    party,
+    [],
+    items({ item: 'Hộp', quantity: 5, rate: '1000' })
+  );
+  t.deepEqual(said(both.otherPrice), {
+    ...{ amount: -80000, receipts: [name], made: true },
+  });
+  await closeAll();
+  t.end();
+});
+
+test('a goods receipt with two prices, a part of it billed', async (t) => {
+  const { c, supplier, receive, type } = await company();
+  const lines: Line[] = [
+    [5, '80000'],
+    [5, '85000'],
+  ];
+  const billPart = async (party: string, receipt: string, rate: string) => {
+    const head = { date: '2026-08-02' };
+    const made = await c.write('draft_invoice_from_receipt', {
+      ...{ receipt, ...head },
+    });
+    await c.write('update_draft_invoice', {
+      ...{ schemaName: PI, name: made.name, party, ...head },
+      items: [{ item: 'Hàng', quantity: 5, rate, tax: 'VAT-10-IN' }],
+    });
+    await c.post(PI, made.name);
+  };
+  const party = await supplier();
+  const receipt = await receive(party, lines);
+  await billPart(party, receipt, '80000');
+  const { otherPrice } = await type(party, [[5, '90000']]);
+  t.deepEqual(said(otherPrice), {
+    ...{ amount: -25000, receipts: [receipt], made: true },
+  });
+  t.equal(Number(otherPrice.goods[0].receiptRate), 85000, 'not the billed one');
+  // Billed at a price that it doesn't have: nobody can tell which are left.
+  const other = await supplier();
+  const second = await receive(other, lines);
+  await billPart(other, second, '82000');
+  const unknown = (await type(other, [[5, '90000']])).otherPrice;
+  t.deepEqual(said(unknown), {
+    ...{ amount: null, receipts: [second], made: false },
+  });
+  t.equal(unknown.goods[0].receiptRate, null);
+  t.ok(/more than one price/.test(unknown.words.en), unknown.words.en);
+  clean(t, unknown);
+  await closeAll();
+  t.end();
+});
+
+test('a batch: what it posts before the bill counts', async (t) => {
+  const { c, supplier, receive, type } = await company();
+  const batchOf = async (...documents: [string, string][]) =>
+    (
+      await c.write('request_batch_approval', {
+        documents: documents.map(([schemaName, name]) => ({
+          schemaName,
+          name,
+        })),
+      })
+    ).batch.otherPrices ?? [];
+  // The goods have their bill in the batch.
+  const party = await supplier();
+  const receipt = await receive(party, [[8, '80000']]);
+  const own = await c.write('draft_invoice_from_receipt', {
+    ...{ receipt, date: '2026-08-02' },
+  });
+  const typed = await type(party, [[8, '90000']]);
+  t.ok(typed.otherPrice, 'by itself: asked, as the other is a draft');
+  t.deepEqual(await batchOf([PI, own.name], [PI, typed.name]), []);
+  // The goods come in the batch: no bill can be made from them yet.
+  const other = await supplier();
+  const draft = await c.write('create_draft_purchase_receipt', {
+    ...{ party: other, date: '2026-08-01' },
+    items: [{ item: 'Hàng', quantity: 8, rate: '80000', location: c.location }],
+  });
+  const bill = await type(other, [[8, '90000']]);
+  t.notOk(bill.otherPrice, 'nothing came yet');
+  const [note] = await batchOf(
+    ['PurchaseReceipt', draft.name],
+    [PI, bill.name]
+  );
+  t.deepEqual(said(note), {
+    ...{ amount: -80000, receipts: [draft.name], made: false },
+  });
+  await closeAll();
+  t.end();
+});
+
+test('many goods receipts: the first five, and how many more', async (t) => {
+  const { supplier, receive, type } = await company();
+  const party = await supplier();
+  for (let i = 0; i < 7; i++)
+    await receive(party, [[2, `${80000 + i * 1000}`]]);
+  const { otherPrice } = await type(party, [[2, '90000']]);
+  t.equal(said(otherPrice).receipts.length, 5);
+  t.ok(
+    /More goods receipts have Hàng.*: 2\./.test(otherPrice.words.en),
+    otherPrice.words.en
+  );
+  clean(t, otherPrice);
   await closeAll();
   t.end();
 });
@@ -107,14 +327,11 @@ test('the way it names clears the account', async (t) => {
   const receipt = await receive(party, [[8, '90000']]);
   const typed = await type(party, [[8, '90500']]);
   const { words, next } = typed.otherPrice;
-  t.ok(words.en.includes(`make the bill from ${receipt}`), words.en);
+  t.ok(words.en.includes(`covers only goods on ${receipt}`), words.en);
   t.ok(
     next.includes(`make it from ${receipt} with draft_invoice_from_receipt`)
   );
-  for (const w of [words.en, words.vi, words.pl]) {
-    t.equal(w.split('\n').length, 3);
-    t.notOk(/[{}]/.test(w), 'no placeholder left');
-  }
+  t.ok(/never make a second bill beside it/.test(next));
   const asked = await c.write('request_approval', {
     ...{ schemaName: PI, name: typed.name },
   });
@@ -147,25 +364,6 @@ test('made from the receipt instead: the price is compared there', async (t) => 
   });
   t.equal(Number(put.otherPrice.amount), -80000);
   t.notOk(put.otherPrice.isTyped, 'a fact now, not a question');
-  await closeAll();
-  t.end();
-});
-
-test('goods on more than one receipt: the accountant compares first', async (t) => {
-  const { supplier, receive, type } = await company();
-  const party = await supplier();
-  await receive(party, [[5, '80000']]);
-  await receive(party, [[3, '80000']]);
-  const both = (await type(party, [[8, '90000']])).otherPrice;
-  t.ok(/first have your accountant compare/.test(both.words.en), both.words.en);
-  t.notOk(/make the bill from/.test(both.words.en));
-  t.notOk(/draft_invoice_from_receipt/.test(both.next));
-  // Each of two has all of it: nobody can tell which.
-  const twice = await supplier();
-  await receive(twice, [[8, '80000']]);
-  await receive(twice, [[8, '85000']]);
-  const either = (await type(twice, [[8, '90000']])).otherPrice;
-  t.notOk(/make the bill from/.test(either.words.en), either.words.en);
   await closeAll();
   t.end();
 });

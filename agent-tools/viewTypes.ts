@@ -3003,15 +3003,18 @@ export interface OtherPriceView {
    * (agent-tools/typedBillPrice.ts): a question, not a fact.
    */
   isTyped?: true;
-  /** What would stay there: above 0 on its credit side. */
-  amount: string;
+  /**
+   * What would stay there: above 0 on its credit side. Null, as are the prices
+   * and amounts below, where a typed bill can be for other goods as well.
+   */
+  amount: string | null;
   goods: {
     item: string;
     receipts: string[];
     units: number;
-    receiptRate: string;
-    billRate: string;
-    amount: string;
+    receiptRate: string | null;
+    billRate: string | null;
+    amount: string | null;
   }[];
   /** A paragraph on each line. */
   words: { en: string; vi: string; pl: string };

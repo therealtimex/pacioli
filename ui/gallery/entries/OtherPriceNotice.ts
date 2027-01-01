@@ -46,6 +46,16 @@ const byRate: OtherPrice = {
   },
   next: '',
 };
+/** Issue 434, as agent-tools/typedBillPrice.ts words it. */
+const typed: OtherPrice = {
+  ...note,
+  isTyped: true,
+  words: {
+    en: 'Tea box: Pacioli found no matching bill for 8 units on PREC-1001 at 80,000 đồng per unit. This draft shows 90,000 đồng per unit.\nIs this bill for the goods on PREC-1001? Check the supplier’s invoice, quantities, prices and exchange rate. For the units shown, the price difference could leave 80,000 đồng on account “Goods received, not yet invoiced”. If this invoice covers only goods on PREC-1001, don’t approve this draft. Have your agent check that the bill can be made from that receipt, replace this draft with the linked draft and compare it with the supplier’s invoice. Check any remaining price difference before approving. Don’t receive the goods again.\nIf it’s a separate purchase, this warning alone is no reason to reject it.',
+    vi: 'Hộp trà: Pacioli chưa tìm thấy hóa đơn khớp với 8 đơn vị trên phiếu nhập kho PREC-1001, đơn giá 80.000 đồng. Đơn giá trên bản nháp này là 90.000 đồng.\nHóa đơn này có phải cho số hàng trên PREC-1001 không? Hãy kiểm tra hóa đơn của nhà cung cấp, số lượng, giá và tỷ giá. Với số hàng nêu trên, chênh lệch giá có thể khiến tài khoản “Hàng đã nhận, chưa có hóa đơn” còn dư 80.000 đồng. Nếu hóa đơn này chỉ gồm hàng trên phiếu nhập kho PREC-1001, đừng duyệt bản nháp này. Hãy yêu cầu trợ lý kiểm tra xem có thể lập hóa đơn từ phiếu đó không, thay bản nháp này bằng bản nháp lập từ phiếu và đối chiếu với hóa đơn của nhà cung cấp. Hãy kiểm tra phần chênh lệch giá còn lại trước khi duyệt. Đừng nhập kho số hàng này lần nữa.\nNếu đây là một lần mua khác, riêng cảnh báo này không phải là lý do để từ chối.',
+    pl: 'pl',
+  },
+};
 const row = (n: number): OtherPricesLeft['receipts'][number] => ({
   receipt: `PREC-${1000 + n}`,
   receipts: [`PREC-${1000 + n}`],
@@ -188,6 +198,18 @@ export default defineEntry({
       kind: 'other',
       label: 'The same in Vietnamese',
       render: () => show({ notes: [byRate] }, 'vi'),
+    },
+    {
+      id: 'typed',
+      kind: 'other',
+      label: 'A bill typed by itself: is it for these goods?',
+      render: () => show({ notes: [typed] }),
+    },
+    {
+      id: 'typed-vi',
+      kind: 'other',
+      label: 'The same in Vietnamese',
+      render: () => show({ notes: [typed] }, 'vi'),
     },
     {
       id: 'month-end',

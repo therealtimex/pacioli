@@ -49,7 +49,7 @@ interface Came {
 /** What came in and has no bill, for a goods receipt or a bill that is a draft. */
 export async function cameWithoutBill(
   draft: Doc,
-  /** Goods receipts that a batch posts before it: they count as posted. */
+  /** What a batch posts before it, goods receipts and bills: as if posted. */
   before: string[] = []
 ): Promise<Came[]> {
   const { fyo } = draft;
@@ -109,19 +109,22 @@ export async function cameWithoutBill(
       )
     ).filter((r) => isLive(r) && !r.returnAgainst),
   ];
-  receipts.push(
-    ...(await inParts(fyo, PurchaseReceipt, OF_GOODS, 'name', before))
+  const inBatch = async (schemaName: string) =>
+    (await inParts(fyo, schemaName, OF_GOODS, 'name', before))
       .filter(
         (r) =>
           !Number(r.cancelled) &&
           !r.returnAgainst &&
+          r.name !== draft.name &&
           text(r.party) === text(draft.party)
       )
-      .map((r) => ({ ...r, submitted: 1 }))
-  );
+      .map((r) => ({ ...r, submitted: 1 }));
+  receipts.push(...(await inBatch(PurchaseReceipt)));
   if (!receipts.length) return [];
   const bills = [
     ...(await near(PurchaseInvoice)),
+    // Issue 434: else the goods that they bill would seem to have none.
+    ...(await inBatch(PurchaseInvoice)),
     ...(source
       ? await inParts(fyo, PurchaseInvoice, OF_GOODS, 'name', [source])
       : []),
