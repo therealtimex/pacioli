@@ -21479,6 +21479,10 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
     );
     const PL_YEAR_BY_MONTH =
       '/pl?from=2026-01-01&to=2026-12-31&periodicity=monthly';
+    // The ledger opens on the financial year of the browser's real day; the
+    // entry it has to show is of 2026, whatever the day or the server's clock.
+    const addressOf = (route: string) =>
+      route === '/gl' ? '/gl?from=2026-01-01&to=2026-12-31' : route;
     // r95 (#71): page widths in a wide window, 1920 with the sidebar and
     // 1440 with it hidden: each capped page's main is no wider than its cap
     // and starts at the content's left edge; a full page fills the content;
@@ -21514,7 +21518,7 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
     const wideWalk = async () => {
       const out: Record<string, unknown> = {};
       for (const [route, cap] of Object.entries(capOf)) {
-        await page.goto(`${server!.url}/#${route}`);
+        await page.goto(`${server!.url}/#${addressOf(route)}`);
         await page.waitForSelector(tableOf[route] ?? 'main h1');
         const m = await page.evaluate(() => {
           const c = document
@@ -21567,7 +21571,7 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
       await page.goto(`${server!.url}/#${PL_YEAR_BY_MONTH}`);
       await page.waitForSelector('[data-test=pl-table] tbody tr');
       out.plMonthlyUncapped = (await capPx('[data-test=pl-table]')) !== '768px';
-      await page.goto(`${server!.url}/#/gl`);
+      await page.goto(`${server!.url}/#${addressOf('/gl')}`);
       await page.waitForSelector('[data-test=gl-table]');
       out.glNotStretched = await page.evaluate(() => {
         const tbl = document.querySelector('[data-test=gl-table]')!;
@@ -21616,7 +21620,7 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
     // six, so the page fills the content and the table is not capped.
     const plEdge = async (to: string, cells: number) => {
       // Through another page, so the P&L is mounted afresh with its range.
-      await page.goto(`${server!.url}/#/gl`);
+      await page.goto(`${server!.url}/#${addressOf('/gl')}`);
       await page.waitForSelector('[data-test=gl-table]');
       await page.goto(
         `${server!.url}/#/pl?from=2026-01-01&to=${to}&periodicity=monthly`
@@ -21684,7 +21688,7 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
     for (const w of [1024, 1152, 1279]) {
       await page.setViewportSize({ width: w, height: 900 });
       for (const route of ['/approvals?status=decided', '/gl']) {
-        await page.goto(`${server!.url}/#${route}`);
+        await page.goto(`${server!.url}/#${addressOf(route)}`);
         await page.waitForSelector(
           route === '/gl' ? '[data-test=gl-table]' : 'main h1'
         );
@@ -21849,7 +21853,7 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
         [1920, '/gl', '[data-test=gl-table]'],
       ] as const) {
         await page.setViewportSize({ width: w, height: 900 });
-        await page.goto(`${server!.url}/#${route}`);
+        await page.goto(`${server!.url}/#${addressOf(route)}`);
         await page.waitForSelector(sel);
         await setTheme(th);
         await page.evaluate(() => document.fonts.ready);
