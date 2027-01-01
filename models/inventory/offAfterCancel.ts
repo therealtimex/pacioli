@@ -9,7 +9,7 @@ import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { storedCalendarDate } from 'utils/dates';
-import { costOf, exactValuer } from './costsTaken';
+import { costOf, exactValuer, postedTimes } from './costsTaken';
 import { isNothing } from './quantities';
 import { postedAt } from './receiptBilling';
 import { enteredAt, postedBefore } from './stockOrder';
@@ -177,6 +177,7 @@ async function salesReturned(fyo: Fyo): Promise<Map<string, string>> {
 /** A stock movement that makes goods from others: a line is one or the other. */
 interface Making {
   id: string;
+  name: string;
   used: Set<string>;
   made: Set<string>;
 }
@@ -196,7 +197,10 @@ async function makings(fyo: Fyo): Promise<Making[]> {
   const all = new Map<string, Making>(
     docs.map(({ name }) => [
       name,
-      { id: sourceOf(StockMovement, name), used: new Set(), made: new Set() },
+      {
+        ...{ id: sourceOf(StockMovement, name), name },
+        ...{ used: new Set(), made: new Set() },
+      },
     ])
   );
   const lines = (await fyo.db.getAllRaw(`${StockMovement}Item`, {
@@ -215,6 +219,37 @@ function madeSince(all: Making[], from: Set<string>): Set<string> {
     if (from.has(m.id) || [...m.used].some((item) => out.has(item)))
       for (const item of m.made) out.add(item);
   return out;
+}
+
+/**
+ * Issue 491: a goods return also changes the value of what had been made from
+ * its goods by then, so its cancel can leave a wrong cost there, too: it is
+ * added to `cancelled` for those goods.
+ */
+async function addMadeBefore(
+  fyo: Fyo,
+  cancelled: Map<string, Cancelled[]>,
+  all: Making[]
+): Promise<void> {
+  const returns = [...cancelled].flatMap(([item, docs]) =>
+    docs.filter((c) => c.of).map((c) => ({ item, c }))
+  );
+  if (!returns.length || !all.length) return;
+  // By its stock entries: one that only makes stock from stock posts nothing
+  // to the accounts.
+  const posted = await postedTimes(
+    fyo,
+    all.map((m) => ({ referenceType: StockMovement, referenceName: m.name }))
+  );
+  const at = (m: Making) => enteredAt({ created: posted.get(m.id) }) ?? 0;
+  for (const { item, c } of returns) {
+    const before = all.filter((m) => at(m) <= (c.entered ?? 0));
+    const from = before.filter((m) => m.used.has(item)).map((m) => m.id);
+    for (const made of madeSince(before, new Set(from))) {
+      const its = cancelled.get(made) ?? [];
+      if (!its.includes(c)) cancelled.set(made, [...its, c]);
+    }
+  }
 }
 
 interface Compared {
@@ -370,6 +405,8 @@ export async function offAfterCancel(
 ): Promise<OffAfterCancel[]> {
   const cancelled = await cancelledSince(fyo, fromDate, toDate);
   if (!cancelled.size) return [];
+  const all = await makings(fyo);
+  await addMadeBefore(fyo, cancelled, all);
   const byItem = new Map<string, Row[]>();
   for (const r of await rawEntries(fyo, [...cancelled.keys()])) {
     if (String(r.calendarDate) > toDate) continue;
@@ -379,7 +416,6 @@ export async function offAfterCancel(
     else byItem.set(item, [r]);
   }
   const saleOf = await salesReturned(fyo);
-  const all = await makings(fyo);
   const its = new Map<string, Compared>();
   for (const [item, rows] of byItem) {
     const docs = cancelled.get(item) ?? [];

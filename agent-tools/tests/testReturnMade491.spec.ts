@@ -186,7 +186,16 @@ async function shop(method: Any, kind: Any, lines: number[][], steps: Step[]) {
         filters: { referenceName: docs[id].name },
       })) as Any[]
     ).reduce((a, r) => a - Number(r.value), 0);
-  return { cancel, enter, books, costOf, docs };
+  /** What Month end says of stock that is off after a cancel. */
+  const yearEnd = async () =>
+    (
+      (
+        (await invokeAgentTool(fyo, 'get_period_close_check', {
+          ...{ fromDate: '2026-12-01', toDate: '2026-12-31' },
+        })) as Any
+      ).result.offAfterCancel?.lines as Any[] | undefined
+    )?.map((l) => String(l.en)) ?? null;
+  return { cancel, enter, books, costOf, yearEnd, docs, items };
 }
 
 const START: Step[] = [
@@ -492,6 +501,77 @@ test('491: a goods return as a step has its own steps before it', async (t) => {
         t.equal((await c.cancel(of)).words, '', `${method}: ${of} goes then`);
       await closeAll();
     }
+  t.end();
+});
+
+test('491: Month end names what a cancelled return left on goods made', async (t) => {
+  // Invoiced, so the sale stays, and the return is cancelled all the same.
+  const sold: Step[] = [
+    ['O', 'sale', 7, 'a', 1],
+    ['X', 'invoice', 8, 'O'],
+  ];
+  for (const method of METHODS) {
+    const c = await shop(method, 'tt133', TWO, [...START, B, ...sold]);
+    t.equal(await c.yearEnd(), null, `${method}: nothing while it stands`);
+    t.equal((await c.cancel('B')).words, '', 'it goes');
+    const never = await shop(method, 'tt133', TWO, [...START, ...sold]);
+    const off = (await c.books()).a1 - (await never.books()).a1;
+    t.ok(off > 0, 'the stock is worth too much');
+    const lines = (await c.yearEnd()) as string[];
+    t.equal(lines.length, 1, 'one line');
+    t.ok(lines[0].startsWith(`${c.items.a}: `), 'of the goods made');
+    t.ok(lines[0].includes(String(c.docs.B.name)), 'the return');
+    const amount = /about ([\d,.]+)/.exec(lines[0])?.[1].replace(/\D/g, '');
+    t.ok(Math.abs(Number(amount) - off) <= 2, `${off}: ${lines[0]}`);
+    await closeAll();
+    // Made into others before the goods went back: those are named.
+    const row: Step[] = [
+      ...[...START, ['Q', 'make', 4, 'a', 4, 4] as Step, B],
+      ...[['O', 'sale', 7, 'z', 1] as Step, sold[1]],
+    ];
+    const d = await shop(method, 'tt133', TWO, row);
+    t.equal((await d.cancel('B')).words, '', 'made on: it goes');
+    const named = ((await d.yearEnd()) ?? []) as string[];
+    t.ok(
+      named.some((l) => l.startsWith(`${d.items.z}: `)),
+      `what was made last: ${named.join(' ')}`
+    );
+    await closeAll();
+    // One price: nothing is off, and nothing is said.
+    const same = await shop(method, 'tt133', ONE, [
+      ...[...START, ['B', 'back', 5, 2, 70000] as Step, ...sold],
+    ]);
+    t.equal((await same.cancel('B')).words, '', 'one price: it goes');
+    t.equal(await same.yearEnd(), null, 'nothing is said');
+    await closeAll();
+  }
+  t.end();
+});
+
+test('491: Month end blames only what can have done it', async (t) => {
+  // Two productions at other prices; the sale between them is cancelled, and
+  // the one after them stays with a wrong cost.
+  const rest = (from: number): Step[] => [
+    ['S', 'sale', from, 'a', 2],
+    ['Q', 'make', from + 1, 'm', 1, 4],
+    ['O', 'sale', from + 2, 'a', 1],
+    ['X', 'invoice', from + 2, 'O'],
+  ];
+  const cases: [string, Step[], string][] = [
+    ['made after the return', [START[0], B, ['P', 'make', 6, 'm', 4, 4]], 'B'],
+    ['not a return', [...START, ['U', 'use', 4, 'm', 1]], 'U'],
+  ];
+  for (const [what, steps, other] of cases) {
+    const all = [...steps, ...rest(7)];
+    const c = await shop('MovingAverage', 'tt133', TWO, all);
+    for (const id of ['S', other])
+      t.equal((await c.cancel(id)).words, '', `${what}: ${id} goes`);
+    const lines = (await c.yearEnd()) ?? [];
+    const its = lines.find((l) => l.startsWith(`${c.items.a}: `)) ?? '';
+    t.ok(its.includes(String(c.docs.S.name)), `${what}: ${lines.join(' ')}`);
+    t.notOk(its.includes(String(c.docs[other].name)), 'the other is not named');
+    await closeAll();
+  }
   t.end();
 });
 
