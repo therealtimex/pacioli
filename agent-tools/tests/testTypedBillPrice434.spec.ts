@@ -237,6 +237,28 @@ test('a bill with more than its goods receipt has', async (t) => {
   t.deepEqual(said(both.otherPrice), {
     ...{ amount: -80000, receipts: [name], made: true },
   });
+  // Other goods came with that receipt: a linked bill would have them too.
+  for (const [rate, made] of [
+    ['1000', false],
+    ['0', true],
+  ] as const) {
+    const party = await supplier();
+    const { name } = await c.write('create_draft_purchase_receipt', {
+      ...{ party, date: '2026-08-01' },
+      items: [
+        { item: 'Hàng', quantity: 8, rate: '80000', location: c.location },
+        { item: 'Hộp', quantity: 5, rate, location: c.location },
+      ],
+    });
+    await c.post('PurchaseReceipt', name);
+    const { otherPrice } = await type(party, [[8, '90000']]);
+    t.deepEqual(
+      said(otherPrice),
+      { amount: -80000, receipts: [name], made },
+      `the other goods at ${rate}`
+    );
+    clean(t, otherPrice);
+  }
   await closeAll();
   t.end();
 });
