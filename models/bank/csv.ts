@@ -337,7 +337,11 @@ function parseDate(value: string, format: DateFormat): string {
  */
 const DASHES = /[\u2012-\u2014\u2212\uFF0D]/g;
 
-function parseAmount(value: string, decimalSeparator: '.' | ',' = '.'): string {
+/** One amount as `parseBankCsv` reads it; it throws on what isn't one. */
+export function parseAmount(
+  value: string,
+  decimalSeparator: '.' | ',' = '.'
+): string {
   // A bank may put the sign before or after its currency prefix. Keep
   // signs out of the prefix so that USD -42 cannot become a deposit.
   const currency = /^[\p{L}\p{Sc}]+/u;

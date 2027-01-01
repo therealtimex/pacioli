@@ -49,6 +49,7 @@ import {
 import {
   BankCsvMapping,
   ParsedBankLine,
+  parseAmount,
   parseBankCsv,
   parseCsv,
 } from 'models/bank/csv';
@@ -65,7 +66,12 @@ import {
   NormalizedStatement,
   normalizeStatement,
 } from '../imports/bankLayouts';
-import { FileCell, twoWayCells, twoWayIssues } from '../imports/fileAmounts';
+import {
+  FileCell,
+  amountsRead,
+  twoWayCells,
+  twoWayIssues,
+} from '../imports/fileAmounts';
 import {
   APP_DATE_FORMATS,
   AppLine,
@@ -312,7 +318,7 @@ const importInput = s.object({
   ),
   dryRun: s.optional(
     s.boolean(
-      'Read and check the statement, import nothing; returns the lines read (default false).'
+      'Read and check the statement, import nothing; returns the lines read and, with a mapping, its amounts as they were read (amountsRead) (default false).'
     )
   ),
   source: s.optional(
@@ -518,9 +524,22 @@ export const importBankStatement: WriteTool = {
       closingBalance: layout.closingBalance,
     };
 
+    const cells: FileCell[] = [];
     const lines = await bankCall(() =>
-      Promise.resolve(parseBankCsv(content, mapping, layout?.sourceLines))
+      Promise.resolve(
+        parseBankCsv(content, mapping, layout?.sourceLines, (c) =>
+          cells.push(c)
+        )
+      )
     );
+    // Issue 471. A ready layout's cells are rewritten before they come here.
+    const read = layout
+      ? {}
+      : {
+          amountsRead: amountsRead(cells, (x) =>
+            parseAmount(x, mapping.decimalSeparator)
+          ),
+        };
     if (args.dryRun) {
       return {
         result: {
@@ -530,6 +549,7 @@ export const importBankStatement: WriteTool = {
           ...layoutInfo,
           linesInFile: lines.length,
           lines,
+          ...read,
         },
         reference: null,
       };
@@ -556,6 +576,7 @@ export const importBankStatement: WriteTool = {
         createdLines: result.created,
         duplicateLines: result.duplicates,
         ...layoutInfo,
+        ...read,
         postedToLedger: false,
       },
       reference: result.statement

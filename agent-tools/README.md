@@ -89,7 +89,8 @@ Failure: `{ "success": false, "tool", "error", "code", "details" }`.
   in the call. Answer with `decimalSeparator` (for a bank statement
   `mapping.decimalSeparator`) and the same key. Go by who made the file, and ask
   the Human if you can't tell. The preview and the result say what was read
-  (`amountsRead`: count, sum, smallest, largest and examples).
+  (`amountsRead`: count, sum, smallest, largest and examples); a ready bank
+  layout lists its lines only.
 - **Words for people may group figures; data fields never do.** Every
   amount field is a decimal string as typed (`"95000000.00"`); only PDFs
   and an answer's owner `sentence` (`{ en, vi, parts }`, issue 239) write a

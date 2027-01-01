@@ -288,18 +288,18 @@ for (const [label, w] of Object.entries(WAYS))
         ...answerOf(w, input, sign),
         dryRun: true,
       });
-      if (dry.amountsRead) {
-        const read = (dry.amountsRead as Any[]).find(
-          (x) => !['count', 'vat'].includes(x.column as string)
-        );
-        t.equal(read.examples[0].written, '500.000');
-        t.equal(Number(read.examples[0].read), amount, 'the preview shows it');
-        t.equal(Number(read.largest), amount);
-      } else t.equal(Number(dry.lines[0].amount), amount, 'the preview shows');
+      const read = (dry.amountsRead as Any[]).find(
+        (x) => !['count', 'vat'].includes(x.column as string)
+      );
+      t.equal(read.examples[0].written, '500.000');
+      t.equal(Number(read.examples[0].read), amount, 'the preview shows it');
+      t.equal(Number(read.largest), amount);
+      if (dry.lines) t.equal(Number(dry.lines[0].amount), amount, 'its line');
       t.equal(await count(w.table), before, 'a preview makes nothing');
 
       const done = await run(w.tool, answerOf(w, input, sign), k);
       t.equal(await w.saved(done), amount, `${label}: "${sign}", ${amount}`);
+      t.deepEqual(done.amountsRead, dry.amountsRead, 'and so does the result');
       const again = await run(w.tool, answerOf(w, input, sign), k);
       t.deepEqual(again, done, 'the same call again is answered');
       t.equal(await count(w.table), before + 1, 'and made once');
@@ -384,6 +384,28 @@ test('a bank account in dinars, and a file that was imported before', async (t) 
   const dinars = { ...w.file('12.345', ++no), account: 'Bank KWD' };
   const out = await run(w.tool, { ...dinars, dryRun: true });
   t.equal(Number(out.lines[0].amount), 12.345, 'by the account’s currency');
+
+  const two = await run(w.tool, {
+    account: 'Bank T',
+    content:
+      'day;in;out;text\n2026-03-04;1.500.000;;A\n2026-03-04;;500.000;B\n2026-03-04;250.000;;C\n',
+    mapping: {
+      date: 'day',
+      moneyIn: 'in',
+      moneyOut: 'out',
+      description: 'text',
+      delimiter: ';',
+      decimalSeparator: ',',
+    },
+    dryRun: true,
+  });
+  t.deepEqual(
+    (two.amountsRead as Any[]).map((x) =>
+      [x.column, x.cells, x.sum, x.smallest, x.largest].join(' ')
+    ),
+    ['moneyIn 2 1750000 250000 1500000', 'moneyOut 1 500000 500000 500000'],
+    'money in and money out apart'
+  );
 
   const j = WAYS.journal;
   const input = j.file('12.500', ++no);
