@@ -244,7 +244,7 @@ test('a batch: what is posted, what was refused, and gone once it posted', async
 });
 
 test('approved and refused since: in three languages', (t) => {
-  for (const [key, holds] of [
+  const KEYS: [string, string[]][] = [
     ['cancel', ['AT']],
     ['submit', ['AT']],
     ['next', []],
@@ -252,7 +252,8 @@ test('approved and refused since: in three languages', (t) => {
     ['nonePosted', []],
     ['posted', ['P1', 'D2', 'L3']],
     ['document', ['DOC', 'AT']],
-  ] as const) {
+  ];
+  for (const [key, holds] of KEYS) {
     const words = (['en', 'vi', 'pl'] as const).map((l) =>
       translate(l, `approval.refusedLast.${key}`, {
         at: 'AT',
