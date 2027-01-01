@@ -1,6 +1,6 @@
 /**
  * Issue 478: a sale, use or move dated before goods went back to the supplier
- * and entered after that return can take the price of units that went back.
+ * with that return in the books can take the price of units that went back.
  * Its approval names the return where that can be, and nowhere else. What is
  * posted and signed stays as it was. Synthetic.
  */
@@ -109,6 +109,17 @@ test('issue 478: the return is named where the cost can be wrong', async (t) => 
     t.equal(await c.says(late), undefined, `${how}: once posted, nothing`);
     await next();
   }
+  const item = await c.g.item();
+  const lot = await c.receive([item]);
+  const waits = await c.draft('Shipment', 5, [item]);
+  t.equal(await c.says(waits), undefined, 'drafted first: no return yet');
+  await next();
+  const gone = await c.back(lot, 10, [[item, 120000]]);
+  t.deepEqual(
+    (await c.says(waits))?.map((r) => r.return),
+    [gone.name],
+    'and read once the return is in the books'
+  );
   await closeAll();
   t.end();
 });

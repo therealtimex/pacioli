@@ -1,6 +1,6 @@
 /**
  * Issue 478: what the approval page says beside a stock document dated before
- * goods went back to the supplier, entered after that return. Synthetic.
+ * goods went back to the supplier, with that return in the books. Synthetic.
  */
 import path from 'path';
 import test from 'tape';

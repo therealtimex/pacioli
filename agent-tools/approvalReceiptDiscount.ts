@@ -454,7 +454,7 @@ async function withReturnPrice(fyo: Fyo, name: string): Promise<Shown> {
   }
 }
 
-/** Issue 478: a draft dated before goods went back, entered after that. */
+/** Issue 478: a draft dated before a goods return that is in the books. */
 async function withBeforeReturn(
   fyo: Fyo,
   schemaName: string,

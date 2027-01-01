@@ -253,8 +253,8 @@ export interface ReturnPriceView {
 
 /**
  * Issue 478: a stock document dated before goods went back to the supplier,
- * entered after that return: its goods can be costed at the price of units
- * that went back. One for each item and return.
+ * with that return in the books already, or earlier in the batch: its goods can
+ * be costed at the price of units that went back. One for each item and return.
  */
 export interface BeforeReturnView {
   item: string;
@@ -656,7 +656,7 @@ export interface BatchItem {
   averageRest?: AverageRestView[];
   /** Issue 489: it posts another amount than its prices say; display only. */
   returnPrice?: ReturnPriceView[];
-  /** Issue 478: dated before a goods return entered earlier; display only. */
+  /** Issue 478: dated before a goods return in the books; display only. */
   beforeReturn?: BeforeReturnView[];
   /** Issue 440: what can stay on the cost of goods sold; display only. */
   restStays?: RestStaysView;
@@ -2164,7 +2164,7 @@ export interface Approval extends RulesView {
   averageRest?: AverageRestView[];
   /** Issue 489: it posts another amount than its prices say; display only. */
   returnPrice?: ReturnPriceView[];
-  /** Issue 478: dated before a goods return entered earlier; display only. */
+  /** Issue 478: dated before a goods return in the books; display only. */
   beforeReturn?: BeforeReturnView[];
   /** Issue 440: what can stay on the cost of goods sold; display only. */
   restStays?: RestStaysView;

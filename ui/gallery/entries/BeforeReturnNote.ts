@@ -17,7 +17,7 @@ export default defineEntry({
   group: 'Document',
   source: 'BeforeReturnNote.vue',
   about:
-    'Issue 478: beside a sale, use, move or production dated before a goods return to the supplier that was entered first, where its goods may take the price of units that went back. It names the return and says what to check before approving. On its approval, and in a batch.',
+    'Issue 478: beside a sale, use, move or production dated before a goods return to the supplier that is in the books already, or comes first in the batch, where its goods may take the price of units that went back. It names the return and says what to check before approving. On its approval, and in a batch.',
   states: [
     {
       id: 'default',

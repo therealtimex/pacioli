@@ -4187,6 +4187,7 @@ async function maybeBeforeReturn(
   fyo: Fyo,
   items: BatchItem[]
 ): Promise<boolean> {
+  if (valuationMethodOf(fyo) !== ValuationMethod.FIFO) return false;
   const late = items.filter(mayBeLate);
   if (!late.length) return false;
   const contentOf = (i: BatchItem) => documentContentOf(i.snapshot ?? {}) ?? {};

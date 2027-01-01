@@ -1400,7 +1400,7 @@ const ratesAbove = computed(
               :rows="approval.returnPrice"
               :currency="companyCurrency"
             />
-            <!-- Issue 478: dated before goods went back, entered after. -->
+            <!-- Issue 478: dated before a goods return in the books. -->
             <BeforeReturnNote
               v-if="approval.beforeReturn"
               :rows="approval.beforeReturn"

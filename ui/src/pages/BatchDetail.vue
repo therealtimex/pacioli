@@ -1995,7 +1995,7 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
                   :currency="companyCurrency"
                   class="mt-2 ml-0 sm:ml-11"
                 />
-                <!-- Issue 478: dated before goods went back, entered after. -->
+                <!-- Issue 478: dated before a goods return in the books. -->
                 <BeforeReturnNote
                   v-if="item.beforeReturn"
                   :rows="item.beforeReturn"

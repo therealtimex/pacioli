@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * Issue 478: a stock document dated before goods went back to the supplier,
- * entered after that return, can cost its goods at the price of units that
- * went back. This names the returns. Read live, not part of what is signed.
+ * with that return in the books already, can cost its goods at the price of
+ * units that went back. This names the returns. Read live, not part of what is signed.
  */
 import { day } from '../lib/format';
 import { t } from '../lib/session';

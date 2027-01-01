@@ -1,7 +1,8 @@
 /**
  * Issue 478: goods went back to the supplier, and a sale, use, move or
- * production dated before that day is entered only now. First in, first out,
- * Pacioli can cost it at the price of units that went back. This finds such a
+ * production dated before that day posts only now, whether it was entered
+ * before that return or after. First in, first out, Pacioli can cost it at the
+ * price of units that went back. This finds such a
  * draft: its goods cost something else on the day of the last return after it
  * than on its own day, both by Pacioli's own valuation. It names the returns,
  * not an amount: the cost on that day isn't always the right one either. It
@@ -32,7 +33,7 @@ export interface BeforeReturn {
   item: string;
   /** The document's own day. */
   date: string;
-  /** A goods return to the supplier, entered earlier and dated later. */
+  /** A goods return dated later that is in the books, or earlier in the batch. */
   return: string;
   returnDate: string;
 }
