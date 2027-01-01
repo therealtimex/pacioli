@@ -270,6 +270,7 @@ for (const { method, kind } of CASES) {
 
   test(`${method}, ${kind}: at random, the cancelled bill leaves nothing behind`, async (t) => {
     let compared = 0;
+    let keeps = 0;
     for (let seed = 1; seed <= 15; seed++) {
       let x = seed * 7919 + (method === 'FIFO' ? 0 : 104729);
       const rnd = () => {
@@ -366,7 +367,7 @@ for (const { method, kind } of CASES) {
         }
       }
       const kept = steps.some((s) => s.startsWith('REFUSED'));
-      if (kept || named || !(await fresh(g, bill)).cancelled) {
+      if (kept || !(await fresh(g, bill)).cancelled) {
         t.comment(`seed ${seed}: ${steps.join(', ')}`);
         continue;
       }
@@ -390,6 +391,17 @@ for (const { method, kind } of CASES) {
         break;
       }
       if (!made) continue;
+      if (named) {
+        // What a sale that stays has of the bill is in the cost of sales: none
+        // of it is on goods received, not yet invoiced, or owed.
+        keeps++;
+        t.deepEqual(
+          await g.balances('3389', '331'),
+          await twin.balances('3389', '331'),
+          `seed ${seed}: ${steps.join(', ')}; a sale keeps its cost`
+        );
+        continue;
+      }
       compared++;
       t.equal(
         await books(g, a),
@@ -397,7 +409,10 @@ for (const { method, kind } of CASES) {
         `seed ${seed}: ${steps.join(', ')}; cancelled ${gone.length}`
       );
     }
-    t.ok(compared >= 10, `${compared} compared`);
+    t.ok(
+      compared >= 10,
+      `${compared} compared, ${keeps} more on 3389 and 331 only`
+    );
   });
 }
 

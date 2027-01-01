@@ -1533,7 +1533,6 @@ test('the lead: random vouchers mixing invoices, on account, a fee and exchange 
       sales && usd + extra > 10 && (n === 3 || rnd(3) === 0) && has >= 10 * rate
         ? 10
         : 0;
-    held.set(party, has - refund * rate);
     if (onAccount) lines.push({ account, party, [side]: String(onAccount) });
     if (refund)
       lines.push({
@@ -1544,6 +1543,7 @@ test('the lead: random vouchers mixing invoices, on account, a fee and exchange 
     if (fee) lines.push({ account: k.acc('6422'), debit: String(fee) });
     const bankUsd = usd + extra - refund + (sales || !fee ? 0 : 1);
     if (!bankUsd) continue;
+    held.set(party, has - refund * rate);
     lines.unshift({
       account: k.acc('1122-03'),
       [sales ? 'foreignDebit' : 'foreignCredit']: String(bankUsd),
