@@ -3016,6 +3016,8 @@ export interface OtherPriceView {
     billRate: string | null;
     amount: string | null;
   }[];
+  /** All goods receipts that a typed bill can be for, where more than shown. */
+  candidates?: string[];
   /** A paragraph on each line. */
   words: { en: string; vi: string; pl: string };
   /** What the agent does with it. */

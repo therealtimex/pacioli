@@ -89,7 +89,13 @@ test('which typed bills are asked about', async (t) => {
       'two receipts, each has all of it, at one price',
       [[[8, '80000']], [[8, '80000']]],
       [[8, '90000']],
-      [-80000, [0], false],
+      [-80000, [0, 1], false],
+    ],
+    [
+      'two receipts, all of both, and one fits',
+      [[[4, '80000']], [[4, '90000']]],
+      [[8, '90000']],
+      [-40000, [0, 1], false],
     ],
     [
       'two receipts, each has all of it, at two prices',
@@ -305,18 +311,74 @@ test('a batch: what it posts before the bill counts', async (t) => {
   t.end();
 });
 
-test('many goods receipts: the first five, and how many more', async (t) => {
+test('many goods receipts: the first five, and all for the agent', async (t) => {
   const { supplier, receive, type } = await company();
-  const party = await supplier();
-  for (let i = 0; i < 7; i++)
-    await receive(party, [[2, `${80000 + i * 1000}`]]);
-  const { otherPrice } = await type(party, [[2, '90000']]);
-  t.equal(said(otherPrice).receipts.length, 5);
-  t.ok(
-    /More goods receipts have Hàng.*: 2\./.test(otherPrice.words.en),
-    otherPrice.words.en
-  );
-  clean(t, otherPrice);
+  for (const step of [1000, 0]) {
+    const party = await supplier();
+    const names: string[] = [];
+    for (let i = 0; i < 7; i++)
+      names.push(await receive(party, [[2, `${80000 + i * step}`]]));
+    const { otherPrice } = await type(party, [[2, '90000']]);
+    t.deepEqual(said(otherPrice), {
+      ...{ amount: step ? null : -20000, made: false },
+      receipts: names.slice(0, 5),
+    });
+    t.deepEqual(otherPrice.candidates, names);
+    t.ok(
+      /Additional receipts to check for Hàng — 2\./.test(otherPrice.words.en),
+      otherPrice.words.en
+    );
+    t.ok(/any of the 7 goods receipts in `candidates`/.test(otherPrice.next));
+    clean(t, otherPrice);
+  }
+  await closeAll();
+  t.end();
+});
+
+test('other bills typed by themselves take goods at their price', async (t) => {
+  const { c, supplier, receive, type } = await company();
+  for (const isBatch of [false, true])
+    for (const [first, rate, isAsked] of [
+      ['90000', '80000', false],
+      ['91000', '80000', false],
+      ['90000', '85000', true],
+      ['91000', '85000', true],
+    ] as const) {
+      const party = await supplier();
+      const names = [
+        await receive(party, [[8, '80000']]),
+        await receive(party, [[8, '90000']]),
+      ];
+      const earlier = await type(party, [[8, first]]);
+      if (!isBatch) await c.post(PI, earlier.name);
+      const made = await type(party, [[8, rate]]);
+      const note = isBatch
+        ? (
+            (
+              await c.write('request_batch_approval', {
+                documents: [earlier, made].map(({ name }) => ({
+                  ...{ schemaName: PI, name },
+                })),
+              })
+            ).batch.otherPrices ?? []
+          ).find((x: Any) => x.name === made.name)
+        : made.otherPrice;
+      const why = `${first}, then ${rate}${isBatch ? ', in a batch' : ''}`;
+      t.equal(!!note, isAsked, why);
+      if (!note) continue;
+      const fits = first === '90000';
+      t.deepEqual(
+        said(note),
+        {
+          amount: fits ? -40000 : null,
+          receipts: fits ? [names[0]] : names,
+          made: fits,
+        },
+        note.words.en
+      );
+      t.equal(/Earlier bills for Hàng/.test(note.words.en), !fits);
+      clean(t, note);
+    }
   await closeAll();
   t.end();
 });

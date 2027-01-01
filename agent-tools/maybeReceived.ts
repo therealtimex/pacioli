@@ -46,12 +46,17 @@ interface Came {
   units: number;
 }
 
-/** What came in and has no bill, for a goods receipt or a bill that is a draft. */
-export async function cameWithoutBill(
+/** The goods receipts and bills that say what came and has no bill. */
+async function readGoods(
   draft: Doc,
   /** What a batch posts before it, goods receipts and bills: as if posted. */
   before: string[] = []
-): Promise<Came[]> {
+): Promise<{
+  receipts: Row[];
+  bills: Row[];
+  goods: Row[];
+  source: string;
+} | null> {
   const { fyo } = draft;
   const lines = ((draft.items ?? []) as Doc[]).map((l) => ({
     item: l.item,
@@ -72,7 +77,7 @@ export async function cameWithoutBill(
       .map((r) => text(r.name))
   );
   const goods = lines.filter((l) => tracked.has(text(l.item)));
-  if (!goods.length || !draft.party) return [];
+  if (!goods.length || !draft.party) return null;
   const isReceipt = draft.schemaName === PurchaseReceipt;
   const source = isReceipt ? text(draft.backReference) : '';
   const year = await fiscalYearOf(fyo, dayOf(draft as unknown as Row));
@@ -120,7 +125,7 @@ export async function cameWithoutBill(
       )
       .map((r) => ({ ...r, submitted: 1 }));
   receipts.push(...(await inBatch(PurchaseReceipt)));
-  if (!receipts.length) return [];
+  if (!receipts.length) return null;
   const bills = [
     ...(await near(PurchaseInvoice)),
     // Issue 434: else the goods that they bill would seem to have none.
@@ -129,6 +134,18 @@ export async function cameWithoutBill(
       ? await inParts(fyo, PurchaseInvoice, OF_GOODS, 'name', [source])
       : []),
   ];
+  return { receipts, bills, goods, source };
+}
+
+/** What came in and has no bill, for a goods receipt or a bill that is a draft. */
+export async function cameWithoutBill(
+  draft: Doc,
+  before: string[] = []
+): Promise<Came[]> {
+  const { fyo } = draft;
+  const read = await readGoods(draft, before);
+  if (!read) return [];
+  const { receipts, bills, goods, source } = read;
   const found = await unbilledReceived(fyo, receipts, bills, goods, source);
   if (!found.length) return [];
   const days = new Map(
@@ -144,6 +161,50 @@ export async function cameWithoutBill(
   );
   return found.map((x) => ({ ...x, date: days.get(x.name) ?? '' }));
 }
+
+/**
+ * Issue 434: the same for a bill typed by itself, where other bills were typed
+ * by themselves too. Nothing says which goods receipts these are for, and
+ * `cameWithoutBill` gives them the oldest. `units`: that, for how many there
+ * are. `open`: as if there were no such bills. `typed`: the bills.
+ */
+export async function cameForTyped(
+  draft: Doc,
+  before: string[] = []
+): Promise<{ units: Units[]; open: Units[]; typed: string[] }> {
+  const { fyo } = draft;
+  const read = await readGoods(draft, before);
+  if (!read) return { units: [], open: [], typed: [] };
+  const { receipts, goods } = read;
+  const bills = [...new Map(read.bills.map((b) => [text(b.name), b])).values()];
+  const names = bills.filter((b) => !b.backReference).map((b) => text(b.name));
+  const ofOrder = new Set(
+    (await inParts(fyo, PurchaseInvoice, ['name', 'order'], 'name', names))
+      .filter((r) => r.order)
+      .map((r) => text(r.name))
+  );
+  const received = new Set(
+    (
+      await inParts(
+        fyo,
+        PurchaseReceipt,
+        ['backReference', 'submitted', 'cancelled'],
+        'backReference',
+        names
+      )
+    )
+      .filter(isLive)
+      .concat(receipts)
+      .map((r) => text(r.backReference))
+  );
+  const typed = names.filter((n) => !ofOrder.has(n) && !received.has(n));
+  const units = await unbilledReceived(fyo, receipts, bills, goods);
+  if (!typed.length) return { units, open: units, typed };
+  const others = bills.filter((b) => !typed.includes(text(b.name)));
+  const open = await unbilledReceived(fyo, receipts, others, goods);
+  return { units, open, typed };
+}
+type Units = { name: string; item: string; units: number };
 
 const join = (all: HouseholdWords[]): HouseholdWords => ({
   en: all.map((w) => w.en).join(' '),

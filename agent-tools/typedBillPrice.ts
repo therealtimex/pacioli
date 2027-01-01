@@ -7,6 +7,7 @@
  *
  * Read live, for display only, as all of otherPriceNote.ts.
  */
+import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import {
@@ -26,7 +27,7 @@ import type { Money } from 'pesa';
 import { fillReturnWords } from 'regional/vnHouseholdReturns';
 import type { HouseholdWords } from 'regional/vnHouseholdTax';
 import { amountIn, joinWords } from './lateBills';
-import { cameWithoutBill } from './maybeReceived';
+import { cameForTyped } from './maybeReceived';
 import { moneyToString } from './money';
 import { inParts } from './salesAcrossPeriods';
 import type { OtherPriceView } from './viewTypes';
@@ -36,7 +37,7 @@ const LEAST = 1e-6;
 /** Goods receipts named for an item. */
 const NAMED = 5;
 
-/** finance-architect's words; MANY, UNKNOWN and the Polish are ours. */
+/** finance-architect's words; TAKEN, EITHER and most of the Polish are ours. */
 const FACT: HouseholdWords = {
   en: '{item}: Pacioli found no matching bill for {units} units on {receipt} at {came} per unit. This draft shows {billed} per unit.',
   vi: '{item}: Pacioli chưa tìm thấy hóa đơn khớp với {units} đơn vị trên phiếu nhập kho {receipt}, đơn giá {came}. Đơn giá trên bản nháp này là {billed}.',
@@ -44,14 +45,20 @@ const FACT: HouseholdWords = {
 };
 /** A goods receipt with several prices, and nothing says which one is open. */
 const UNKNOWN: HouseholdWords = {
-  en: '{item}: Pacioli found no matching bill for {units} units on {receipt}, which has more than one price for them. This draft shows {billed} per unit.',
-  vi: '{item}: Pacioli chưa tìm thấy hóa đơn khớp với {units} đơn vị trên phiếu nhập kho {receipt}, phiếu này có nhiều đơn giá cho mặt hàng đó. Đơn giá trên bản nháp này là {billed}.',
-  pl: '{item}: Pacioli nie znalazło pasującej faktury dla {units} szt. z {receipt}, gdzie ten towar ma kilka cen. Ten szkic ma {billed} za sztukę.',
+  en: '{item}: Pacioli found no matching bill for {units} units on {receipt}. This receipt lists several prices for the item. Pacioli can’t tell which apply to those units. This draft shows {billed} per unit.',
+  vi: '{item}: Pacioli chưa tìm thấy hóa đơn khớp với {units} đơn vị trên phiếu nhập kho {receipt}. Phiếu này có nhiều đơn giá cho mặt hàng đó. Pacioli không xác định được đơn giá nào áp dụng cho số hàng này. Đơn giá trên bản nháp là {billed}.',
+  pl: '{item}: Pacioli nie znalazło pasującej faktury dla {units} szt. z {receipt}. Na tym przyjęciu ten towar ma kilka cen. Nie wiadomo, które z nich dotyczą tych sztuk. Cena jednostkowa w szkicu wynosi {billed}.',
 };
 const MANY: HouseholdWords = {
-  en: 'More goods receipts have {item} without a matching bill: {count}.',
-  vi: 'Số phiếu nhập kho khác cũng có {item} chưa có hóa đơn khớp: {count}.',
-  pl: 'Inne przyjęcia z {item} bez pasującej faktury: {count}.',
+  en: 'Additional receipts to check for {item} — {count}. Ask your agent to show all possible matches before approving.',
+  vi: 'Còn {count} phiếu nhập kho khác cần kiểm tra cho mặt hàng {item}. Trước khi duyệt, hãy yêu cầu trợ lý cho xem tất cả các phiếu có thể khớp.',
+  pl: 'Liczba pozostałych przyjęć do sprawdzenia dla towaru {item} — {count}. Przed zatwierdzeniem poproś agenta o pokazanie wszystkich możliwych dopasowań.',
+};
+/** Earlier typed bills that fit none of these goods. */
+const TAKEN: HouseholdWords = {
+  en: 'Earlier bills for {item} may be for some of these units too.',
+  vi: 'Các hóa đơn trước của {item} cũng có thể là cho một phần số hàng này.',
+  pl: 'Wcześniejsze faktury za {item} też mogą dotyczyć części tych sztuk.',
 };
 const LESS: HouseholdWords = {
   en: 'The unit price used here for the bill includes the discount.',
@@ -68,6 +75,12 @@ const COULD: HouseholdWords = {
   en: 'For the units shown, the price difference could leave {amount} on account “{account}”.',
   vi: 'Với số hàng nêu trên, chênh lệch giá có thể khiến tài khoản “{account}” còn dư {amount}.',
   pl: 'Dla podanych sztuk różnica w cenie mogłaby zostawić {amount} na koncie „{account}”.',
+};
+/** The same with more goods receipts: counted once. */
+const EITHER: HouseholdWords = {
+  en: 'Whichever of these goods this bill is for, the price difference could leave {amount} on account “{account}”.',
+  vi: 'Dù hóa đơn này là cho số hàng nào trong số đó, chênh lệch giá có thể khiến tài khoản “{account}” còn dư {amount}.',
+  pl: 'Niezależnie od tego, których z tych towarów dotyczy faktura, różnica w cenie mogłaby zostawić {amount} na koncie „{account}”.',
 };
 const SAME: HouseholdWords = {
   en: 'If this invoice covers only goods on {receipts}, don’t approve this draft. Have your agent check that the bill can be made from that receipt, replace this draft with the linked draft and compare it with the supplier’s invoice. Check any remaining price difference before approving. Don’t receive the goods again.',
@@ -127,7 +140,7 @@ export async function typedBillPrice(
     })
     // Free goods are asked about by themselves.
     .filter((l) => l.quantity > LEAST && !l.rate.isZero());
-  const waiting = await cameWithoutBill(doc, batch);
+  const { units: waiting, open, typed } = await cameForTyped(doc, batch);
   const unitsOf = (its: Waits[], item: string) =>
     its.filter((x) => x.item === item).reduce((n, x) => n + x.units, 0);
   const onBill = (item: string) =>
@@ -142,14 +155,12 @@ export async function typedBillPrice(
   const decimals = decimalsOf(fyo);
   const isForeign =
     !!doc.currency && doc.currency !== fyo.singles.SystemSettings?.currency;
-  const came = await cameLines(
-    doc,
-    waiting.filter((x) => items.includes(x.item)),
-    billed,
-    batch
-  );
+  const all = await cameLines(doc, open, billed, batch);
+  const came = typed.length ? await lessTyped(fyo, all, typed) : all;
   const goods: Good[] = [];
   const more: HouseholdWords[] = [];
+  const candidates = new Set<string>();
+  let [isSure, total] = [true, fyo.pesa(0)];
   for (const item of items) {
     const its = came.filter((l) => l.item === item);
     const mine = billed.filter((l) => l.item === item);
@@ -162,22 +173,27 @@ export async function typedBillPrice(
       (x) => !isRounding(x, decimals) && !(isForeign && isToTens(x, decimals))
     );
     if (!differences.length) continue;
-    const isAll = Math.abs(unitsOf(waiting, item) - onBill(item)) <= LEAST;
+    const units = unitsOf(waiting, item);
+    const left = its.reduce((n, l) => n + Number(l.quantity), 0);
+    const isTaken = left > units + LEAST;
+    const isAll = Math.abs(units - onBill(item)) <= LEAST;
     const isOnePrice = its.every((l) => l.rate.eq(its[0].rate));
     // The same amount, whichever of these goods the bill is for.
-    if (its.every((l) => l.isKnown) && (isAll || isOnePrice)) {
+    const isOne =
+      Math.abs(left - units) <= LEAST &&
+      its.every((l) => l.isKnown) &&
+      (isAll || isOnePrice);
+    isSure &&= isOne;
+    for (const d of differences) total = total.sub(d.difference);
+    const names = [...new Set(its.map((l) => l.place))];
+    for (const name of names) candidates.add(name);
+    if (isOne && names.length === 1) {
       goods.push(...byReceipt(differences, its));
       continue;
     }
-    // Any of them can be the bill's: each as it is, those compared first.
-    const isUsed = (l: PricedCame) =>
-      differences.some((d) => d.receiptRate.eq(l.rate));
-    const names = [...its.filter(isUsed), ...its.filter((l) => !isUsed(l))].map(
-      (l) => l.place
-    );
-    const all = [...new Set(names)];
+    // Any of them can be the bill's, also one at its price.
     const rates = [...new Set(mine.map((l) => amountIn(fyo, l.rate)))];
-    for (const receipt of all.slice(0, NAMED)) {
+    for (const receipt of names.slice(0, NAMED)) {
       const own = its.filter((l) => l.place === receipt);
       const at = own.every((l) => l.isKnown)
         ? own
@@ -193,14 +209,14 @@ export async function typedBillPrice(
           difference: null,
         });
     }
-    if (all.length > NAMED)
+    if (isTaken) more.push(fillReturnWords(TAKEN, { item }));
+    if (names.length > NAMED)
       more.push(
-        fillReturnWords(MANY, { item, count: String(all.length - NAMED) })
+        fillReturnWords(MANY, { item, count: String(names.length - NAMED) })
       );
   }
   if (!goods.length) return null;
   const receipts = [...new Set(goods.map((x) => x.receipt))];
-  const isSure = goods.every((x) => x.difference);
   // All stock on the bill came, also goods that are free on it: these can't be
   // told from goods that never came.
   const isComplete = (await trackedOf(doc)).every(
@@ -208,14 +224,10 @@ export async function typedBillPrice(
       !(l.rate as Money).isZero() &&
       unitsOf(waiting, text(l.item)) + LEAST >= onBill(text(l.item))
   );
-  const places = new Set(waiting.map((x) => x.name));
+  const places = new Set(came.map((l) => l.place));
   // Not one that the batch posts first: no bill can be made from it yet.
   const one =
     isSure && isComplete && places.size === 1 && !batch.includes(receipts[0]);
-  const total = goods.reduce(
-    (a, x) => (x.difference ? a.sub(x.difference) : a),
-    fyo.pesa(0)
-  );
   const hasAmount = isSure && isComplete && !total.isZero();
   const fill = {
     receipts: receipts.join(', '),
@@ -238,7 +250,9 @@ export async function typedBillPrice(
     ]),
     joinWords([
       fillReturnWords(IS_IT, fill),
-      ...(hasAmount ? [fillReturnWords(COULD, fill)] : []),
+      ...(hasAmount
+        ? [fillReturnWords(candidates.size > 1 ? EITHER : COULD, fill)]
+        : []),
       fillReturnWords(one ? SAME : FIRST, fill),
       ...(isForeign ? [RATE] : []),
     ]),
@@ -262,7 +276,10 @@ export async function typedBillPrice(
       vi: paragraphs.map((w) => w.vi).join('\n'),
       pl: paragraphs.map((w) => w.pl).join('\n'),
     },
-    next: nextOf(fill.receipts, one, isForeign),
+    ...(candidates.size > receipts.length
+      ? { candidates: [...candidates] }
+      : {}),
+    next: nextOf([...candidates], receipts.length, one, isForeign),
   };
 }
 
@@ -282,18 +299,42 @@ interface Good {
   difference: Money | null;
 }
 
-const nextOf = (receipts: string, one: boolean, isForeign: boolean) =>
-  `Ask the Human whether this bill is for the goods on ${receipts}, and compare the supplier's invoice, quantities, prices and exchange rate. ${
+/** `shown`: how many of these goods receipts the page names. */
+function nextOf(
+  candidates: string[],
+  shown: number,
+  one: boolean,
+  isForeign: boolean
+): string {
+  const [first] = candidates;
+  const isMore = candidates.length > shown;
+  const which = isMore
+    ? `any of the ${candidates.length} goods receipts in \`candidates\``
+    : candidates.length > 1
+    ? `any of ${candidates.join(', ')}`
+    : first;
+  return [
+    `Ask the Human whether this bill is for the goods on ${which}, and compare the supplier's invoice, quantities, prices and exchange rate.`,
+    ...(isMore
+      ? [
+          `The page names only ${shown} of them: show the Human all of them before the bill is approved.`,
+        ]
+      : []),
     one
-      ? `If it covers only goods on ${receipts}: first check that the new bill can have all of this draft: its other lines (freight, fees), quantities, the supplier's prices, discounts, lineTaxes, ${
+      ? `If it covers only goods on ${first}: first check that the new bill can have all of this draft: its other lines (freight, fees), quantities, the supplier's prices, discounts, lineTaxes, ${
           isForeign ? 'currency, exchangeRate, ' : ''
-        }date, invoiceSeries, invoiceNumber and invoiceDate. Then discard_draft this bill, make it from ${receipts} with draft_invoice_from_receipt and put what differs on it with update_draft_invoice. Don't receive the goods again. If a request holds the draft (DRAFT_IN_APPROVAL): ask the approver to reject it, or to withdraw the approval if it was approved and isn't posted. If the draft can't be discarded, stop and tell the Human: never make a second bill beside it.`
-      : "If any of these goods are on it, or it isn't clear: don't request approval yet, and make no other bill. Tell the Human to have the accountant compare the supplier's invoice with each of these goods receipts first."
-  }${
-    isForeign
-      ? " Check which rate applies and any advance; don't cancel a receipt just because the rate changed."
-      : ''
-  } If it is a separate purchase, go on with this bill.`;
+        }date, invoiceSeries, invoiceNumber and invoiceDate. Then discard_draft this bill, make it from ${first} with draft_invoice_from_receipt and put what differs on it with update_draft_invoice. Don't receive the goods again. If a request holds the draft (DRAFT_IN_APPROVAL): ask the approver to reject it, or to withdraw the approval if it was approved and isn't posted. If the draft can't be discarded, stop and tell the Human: never make a second bill beside it.`
+      : "If any of these goods are on it, or it isn't clear: don't request approval yet, and make no other bill. Tell the Human to have the accountant compare the supplier's invoice with each of these goods receipts first.",
+    ...(isForeign
+      ? [
+          "Check which rate applies and any advance; don't cancel a receipt just because the rate changed.",
+        ]
+      : []),
+    candidates.length > 1
+      ? 'It is a separate purchase only if it is for none of them: then go on with this bill.'
+      : 'If it is a separate purchase, go on with this bill.',
+  ].join(' ');
+}
 
 /** The differences, by the goods receipts that they came with. */
 function byReceipt(differences: PriceDifference[], came: PricedCame[]): Good[] {
@@ -364,6 +405,72 @@ async function afterDiscount(
         : []
     )
   );
+}
+
+/**
+ * Without what other bills that were typed by themselves have, at their prices.
+ * Units of theirs at another price aren't taken off any: nobody can tell.
+ */
+async function lessTyped(
+  fyo: Fyo,
+  came: PricedCame[],
+  typed: string[]
+): Promise<PricedCame[]> {
+  const { PurchaseInvoice, PurchaseInvoiceItem } = ModelNameEnum;
+  const OFF = ['itemDiscountAmount', 'itemDiscountPercent'];
+  const left = came.map((l) => ({ ...l }));
+  const items = new Set(came.map((l) => l.item));
+  const heads = new Map(
+    (
+      await inParts(
+        fyo,
+        PurchaseInvoice,
+        ['name', 'exchangeRate', 'discountAmount', 'discountPercent'],
+        'name',
+        typed
+      )
+    ).map((r) => [text(r.name), r])
+  );
+  const lines = (
+    await inParts(
+      fyo,
+      PurchaseInvoiceItem,
+      ['parent', 'idx', 'item', 'rate', 'quantity', ...OFF],
+      'parent',
+      typed
+    )
+  ).filter((l) => items.has(text(l.item)));
+  const isOff = (r: Record<string, unknown>, fields: string[]) =>
+    fields.some((f) => Math.abs(Number(r[f] ?? 0)) > 0);
+  const nets = new Map<string, Awaited<ReturnType<typeof afterDiscount>>>();
+  for (const l of lines) {
+    const name = text(l.parent);
+    const head = heads.get(name)!;
+    if (
+      !nets.has(name) &&
+      (isOff(l, OFF) || isOff(head, ['discountAmount', 'discountPercent']))
+    )
+      nets.set(
+        name,
+        await afterDiscount(
+          (await fyo.doc.getDoc(PurchaseInvoice, name)) as Invoice
+        )
+      );
+    const at: BilledLine = {
+      ...billedLine(fyo, l, Number(head.exchangeRate ?? 1) || 1),
+      ...(nets.get(name)?.get(Number(l.idx)) ?? {}),
+    };
+    let units = at.quantity;
+    for (const x of left) {
+      if (x.item !== at.item) continue;
+      if (Math.abs(x.rate.sub(at.rate).float) > (at.near ?? 0) + LEAST)
+        continue;
+      const off = Math.min(units, x.quantity);
+      units -= off;
+      x.quantity -= off;
+    }
+  }
+  return left.filter((l) => l.quantity > LEAST);
 }
 
 /**
