@@ -75,6 +75,10 @@
           "label": "Bank Line Unreconciled"
         },
         {
+          "value": "BankLineRemoved",
+          "label": "Bank Line Removed"
+        },
+        {
           "value": "LedgerMigration",
           "label": "Ledger migration"
         },

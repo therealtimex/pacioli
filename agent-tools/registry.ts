@@ -28,6 +28,7 @@ import {
   suggestMatchesTool,
   unreconcileBankLineTool,
 } from './tools/bank';
+import { removeBankLineTool } from './tools/bankLineRemoval';
 import {
   getApprovalTool,
   listApprovals,
@@ -884,6 +885,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     suggestMatchesTool,
     reconcileBankLineTool,
     unreconcileBankLineTool,
+    removeBankLineTool,
     createDraftFromBankLineTool,
     getBankReconciliationTool,
     createDraftJournalEntryTool,

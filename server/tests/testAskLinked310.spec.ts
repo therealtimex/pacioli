@@ -282,6 +282,52 @@ test('310 linked: the draft of the bank line that was asked about', async (t) =>
   t.end();
 });
 
+test('497: a line that somebody was asked about is taken out again', async (t) => {
+  const bring = async (amount: string) =>
+    (
+      await made('import_bank_statement', {
+        account: bank,
+        content: `Date,Description,Amount\n2026-06-12,NHAP SAI ${amount},${amount}`,
+        mapping: { date: 'Date', description: 'Description', amount: 'Amount' },
+      })
+    ).createdLines[0] as string;
+  const check = async () => {
+    const { json } = await send(
+      'GET',
+      '/api/view/period-close?from=2026-06-01&to=2026-06-30',
+      OWNER
+    );
+    return json.periodClose.removedBankLines?.count ?? 0;
+  };
+  const before = await check();
+  const line = await bring('-500');
+  const q = await asked(ids.hung, 'BankStatementLine', line);
+  const n = await answered(q.number, HUNG);
+  const other = await bring('-700');
+  const { id } = await made('write_question', {
+    ...{ person: ids.hung, ready: 'whatFor' },
+    about: { type: 'BankStatementLine', name: other },
+  });
+  await made('withdraw_question', { question: id });
+  const out = await made('remove_bank_line', { lines: [line, other] });
+  t.deepEqual(out.asked, [q.id], 'the one that was asked is named');
+  // Every page that tells of the questions still opens.
+  t.ok(await onPage(n), 'its answer is on the page');
+  const { json } = await send(
+    'POST',
+    '/api/agent-tools/list_questions',
+    AGENT,
+    {}
+  );
+  const listed = json.result.questions as Any[];
+  t.deepEqual(
+    [q.id, id].map((x) => listed.find((l) => l.id === x)?.state),
+    ['asked', 'closed']
+  );
+  t.equal(await check(), before + 2, 'and so does the month end');
+  t.end();
+});
+
 test('310 linked: answered, though noted as not sent', async (t) => {
   const about = await posted();
   const q = await asked(ids.lan, 'SalesInvoice', about, 'failed');

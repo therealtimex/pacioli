@@ -84,7 +84,8 @@ async function shown(
   lang: string,
   // Home's card needs a month that has ended: September 2026.
   lockDate = file === 'Home' ? '2026-08-31' : '2026-12-31',
-  isUnsure = false
+  isUnsure = false,
+  isClosing = false
 ) {
   const session = ses();
   const saved = { ...session };
@@ -151,8 +152,18 @@ async function shown(
     ((n.children ?? []) as TestNode[]).forEach(walk);
   };
   if (notice) walk(notice);
+  if (isClosing) {
+    const typed = page.one('close-reason')?.props.onInput;
+    for (const f of Array.isArray(typed) ? typed : [typed])
+      if (typeof f === 'function') f({ target: { value: 'sample reason' } });
+    await settle(2);
+    await page.click('close-send-ask');
+    await settle(2);
+  }
   const out = {
     items,
+    asked: flat(page.one('close-confirm-removed')),
+    stays: flat(page.one('close-confirm-open')),
     ready: flat(page.one('check-ready')),
     unsure: flat(page.one('lock-unsure')),
     notice: flat(notice),
@@ -160,6 +171,7 @@ async function shown(
     mayClose: flat(page.one('year-start-may-close')),
     review: flat(page.one('close-review-open')),
     links,
+    removed: flat(page.one('check-bank-removed')),
     close: flat(
       page.byTest('needs-you-card').find((c) => c.props['data-key'] === 'close')
     ),
@@ -516,5 +528,96 @@ test('issue 349: an entry to ask about, only while it is of use', async (t) => {
     [true, false, false],
     'and when that start blocks: asked first, nothing to draft yet'
   );
+  t.end();
+});
+
+test('issue 497: a bank line taken out is named, with who and why', async (t) => {
+  const line = {
+    name: 'BSL-sample',
+    account: '1121 - Sample Bank',
+    date: '2027-01-05',
+    amount: '600000.00',
+    currency: 'VND',
+    foreignAmount: null,
+    description: 'Paid in',
+    removedAt: null,
+    removedBy: 'sample-agent',
+    reason: 'typed wrongly',
+    auditRecord: 'sample',
+  };
+  const check = (count: number, closed: boolean, earlier: number) => ({
+    ...CHECK_READY,
+    ready: !count,
+    ...(count ? { notReady: ['bank' as const] } : {}),
+    removedBankLines: {
+      count,
+      lines: [{ ...line, closed }],
+      earlier: Array.from({ length: earlier }, () => ({
+        ...line,
+        date: '2026-12-05',
+      })),
+      earlierCount: earlier,
+      ...(earlier ? { earlierNotListed: 7 } : {}),
+    },
+  });
+  t.deepEqual(
+    checkItems(check(1, false, 0))
+      .filter((i) => !i.ok)
+      .map((i) => i.key),
+    ['bankRemoved'],
+    'not as a line to match, and not as something unnamed'
+  );
+  t.deepEqual(
+    checkItems(check(0, true, 1)).filter((i) => !i.ok),
+    [],
+    'closed: nothing is open'
+  );
+  for (const { code } of LANGUAGES) {
+    const w = (key: string, v = {}) => translate(code, key, v);
+    const m = await shown('MonthEnd', check(1, false, 1), code);
+    t.deepEqual(m.items, [w('close.item.bankRemoved', { count: 1 })], code);
+    const words = w('close.removed.by', {
+      who: 'sample-agent',
+      reason: 'typed wrongly',
+    });
+    t.equal(m.removed.split(words).length, 3, `${code}: both lines`);
+    t.ok(
+      m.removed.includes(w('close.removed.earlier')),
+      `${code}: the earlier`
+    );
+    t.ok(m.removed.includes(w('close.removed.more', { count: 7 })), code);
+    t.notOk(m.removed.includes(w('close.removed.closed')), code);
+    const closed = await shown('MonthEnd', check(0, true, 0), code);
+    t.deepEqual(closed.items, [], `${code}: closed`);
+    t.ok(closed.removed.includes(w('close.removed.closed')), code);
+    t.notOk(closed.removed.includes(w('close.removed.earlier')), code);
+    // Closing this month closes the earlier one too: said where it's decided.
+    const last = '2026-11-30';
+    const asked = (earlier: number) =>
+      shown('MonthEnd', check(0, true, earlier), code, last, false, true);
+    t.equal(
+      (await asked(2)).asked,
+      w('close.removed.confirm', { count: 2 }),
+      `${code}: at the decision`
+    );
+    t.equal((await asked(0)).asked, '', `${code}: and only then`);
+    // Drafts and approvals are spoken of only where there are any.
+    for (const [open, key] of [
+      [check(1, false, 0), 'close.confirm.stillOpenOnly'],
+      [notReady('bank'), 'close.confirm.stillOpenOnly'],
+      [notReady('drafts'), 'close.confirm.stillOpen'],
+      [notReady('approvals'), 'close.confirm.stillOpen'],
+    ] as [PeriodCloseCheck, string][]) {
+      const { stays } = await shown('MonthEnd', open, code, last, false, true);
+      const words = w(key, { count: 1 });
+      t.ok(stays.startsWith(words + w('close.confirm.openList')), stays);
+    }
+    const one = new Intl.PluralRules(code).select(1);
+    const h = await shown('Home', check(1, false, 0), code);
+    t.ok(
+      h.close.includes(w(`home.close.item.bankRemoved.${one}`, { count: 1 })),
+      `${code}: Home: ${h.close}`
+    );
+  }
   t.end();
 });

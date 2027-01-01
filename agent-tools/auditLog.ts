@@ -17,6 +17,8 @@ export type ConfigAuditKind =
   | 'AccountAdded'
   | 'AccountChanged'
   | 'AccountDeleted'
+  // Issue 497: remove_bank_line.
+  | 'BankLineRemoved'
   | 'NumberSeriesChanged'
   | 'SettingChanged'
   | 'ContactChanged'
