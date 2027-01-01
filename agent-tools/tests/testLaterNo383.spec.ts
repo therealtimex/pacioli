@@ -21,6 +21,7 @@ import {
   decideBatch,
   getBatch,
   getBatchItems,
+  requestBatchApproval,
 } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { overruledBy } from '../lastDecision';
@@ -409,6 +410,198 @@ test('383: a no from an older version, dated before the yes', async (t) => {
     });
   }
   t.end();
+});
+
+/** The no is dated an hour before the yes, as an older version left it. */
+const noTooEarly = async (c: Company, yes: string, no: string) =>
+  c
+    .knex(no.startsWith('APB') ? 'AgentApprovalBatch' : 'AgentApproval')
+    .where({ name: no })
+    .update({
+      decidedAt: new Date(
+        Date.parse(await timeIn(c, yes)) - HOUR
+      ).toISOString(),
+    });
+const askAlone = (c: Company, name: string, more: Any = {}) =>
+  c.tool('request_batch_approval', {
+    documents: [{ schemaName: SALE, name }],
+    ...more,
+  });
+/** An agent's batch with only this draft, approved; then a no to it. */
+const LATER_NO: Record<
+  string,
+  (c: Company, x: Steps, name: string) => Promise<string>
+> = {
+  'a single request': (c, _, name) => c.ask(name),
+  'a person’s request': (c, _, name) => onPage(c, name, 'Hoa'),
+  'a batch of two': async (c, _, name) =>
+    (await c.askAll(name, await c.sale(800))).id,
+  'other content, put back': async (c, x, name) => {
+    await x.edit(name, 950);
+    return c.ask(name);
+  },
+  'other content in a batch of one': async (c, x, name) => {
+    await x.edit(name, 950);
+    return (await askAlone(c, name)).batch.id;
+  },
+};
+async function aloneAndRejected(c: Company, x: Steps, what: string) {
+  const name = await c.sale(900);
+  const yes = (await askAlone(c, name)).batch.id as string;
+  await c.decideAll(yes);
+  await x.wait();
+  const no = await LATER_NO[what](c, x, name);
+  await (no.startsWith('APB') ? c.decideAll : c.decide)(no, 'owner', 'reject');
+  await x.edit(name, 900);
+  await noTooEarly(c, yes, no);
+  return { name, yes, no };
+}
+const count = async (c: Company, name: string) =>
+  (
+    await c.fyo.db.getAllRaw('AccountingLedgerEntry', {
+      fields: ['name'],
+      filters: { referenceType: SALE, referenceName: name },
+    })
+  ).length;
+
+for (const what of Object.keys(LATER_NO)) {
+  on(`its approved batch of one, then a no to ${what}`, async (t, c, x) => {
+    const { name, yes } = await aloneAndRejected(c, x, what);
+    const asked = await askAlone(c, name);
+    t.notEqual(asked.batch.id, yes, 'a new batch, not the old one');
+    t.deepEqual(
+      [asked.batch.status, asked.alreadyRequested, asked.overruled],
+      ['pending', false, undefined],
+      'it waits, and nothing says which was later'
+    );
+    const twice = await askAlone(c, name);
+    t.deepEqual(
+      [twice.batch.id, twice.alreadyRequested],
+      [asked.batch.id, true],
+      'asked twice: the one that waits'
+    );
+    await c.decideAll(asked.batch.id, 'owner', 'reject');
+    const said = await refusal(() => c.post(name));
+    t.equal(
+      said.details?.reason,
+      'REJECTED_LATER',
+      'the old yes is taken back'
+    );
+    const { posted, notPosted } = await x.submit(yes);
+    t.deepEqual(
+      [posted, notPosted.map((d: Any) => d.name)],
+      [0, [name]],
+      'nor does its batch post it'
+    );
+    t.notOk(await c.posted(name));
+    await x.discard(name);
+  });
+  on(`and the new batch approved, after ${what}`, async (t, c, x) => {
+    const { name, yes } = await aloneAndRejected(c, x, what);
+    const { batch } = await askAlone(c, name);
+    t.notEqual(batch.id, yes);
+    await c.decideAll(batch.id);
+    const more = (await askAlone(c, name)).batch.id;
+    t.notOk([yes, batch.id].includes(more), 'asked again: decided again');
+    const sent = await x.submit(batch.id);
+    t.deepEqual(
+      [sent.posted, sent.postedElsewhere.map((d: Any) => d.name)],
+      [0, [name]],
+      'posted, and the draft’s oldest approval is the one used'
+    );
+    const rows = await count(c, name);
+    t.ok(rows > 0, 'it is in the books');
+    await refusal(() => x.submit(yes));
+    t.equal(await count(c, name), rows, 'once, whatever batch is sent');
+  });
+}
+
+on('the approved batch that is given back as before', async (t, c, x) => {
+  const never = await c.sale(900);
+  const first = (await askAlone(c, never)).batch.id;
+  await c.decideAll(first);
+  const again = await askAlone(c, never);
+  t.deepEqual(
+    [again.batch.id, again.batch.status, again.alreadyRequested],
+    [first, 'approved', true],
+    'never rejected, though another draft was'
+  );
+
+  const two = [await c.sale(700), await c.sale(600)];
+  const both = (await c.askAll(...two)).id;
+  await c.decideAll(both);
+  const no = await c.ask(two[0]);
+  await c.decide(no, 'owner', 'reject');
+  await noTooEarly(c, both, no);
+  t.equal((await c.askAll(...two)).id, both, 'more than one draft');
+  const other = await askAlone(c, never);
+  t.equal(other.batch.id, first, 'a no to another draft doesn’t count');
+
+  // As the approval page asks, for a draft that a person made.
+  const sale = await c.sale(500);
+  const byPerson = async (n: number) =>
+    (
+      await requestBatchApproval(c.fyo, {
+        documents: [{ schemaName: SALE, name: sale }],
+        agentId: 'ui',
+        reason: 'asked on the page',
+        key: `page-batch-383-${n}-abcdefgh`,
+        draftedBy: 'Hoa',
+      })
+    ).batch.id;
+  const page = await byPerson(1);
+  await c.decideAll(page);
+  await x.edit(sale, 550);
+  const pageNo = await c.ask(sale);
+  await c.decide(pageNo, 'owner', 'reject');
+  await x.edit(sale, 500);
+  await noTooEarly(c, page, pageNo);
+  t.equal(await byPerson(2), page, 'a person’s batch');
+});
+
+on('a Delegate and the new batch of a rejected draft', async (t, c, x) => {
+  const { name } = await aloneAndRejected(c, x, 'a single request');
+  const { batch } = await askAlone(c, name);
+  t.equal(batch.needsPerson, true, 'a person decides');
+  const said = await refusal(() => x.byDelegate(batch.id));
+  t.notEqual(said.code, 'accepted', 'a Delegate can’t approve it');
+  t.equal((await getBatch(c.fyo, batch.id))!.status, 'pending');
+});
+
+on('an approval known to be taken back is still said', async (t, c, x) => {
+  const name = await c.sale(900);
+  const yes = (await askAlone(c, name)).batch.id;
+  await c.decideAll(yes);
+  await x.wait();
+  await x.edit(name, 950);
+  await c.decide(await c.ask(name), 'owner', 'reject');
+  await x.edit(name, 900);
+  const asked = await askAlone(c, name);
+  t.equal(asked.overruled?.batch, yes, ASKED_ANEW);
+});
+
+on('asked again with the same key, or broken off', async (t, c, x) => {
+  const { name, yes } = await aloneAndRejected(c, x, 'a single request');
+  const key = { idempotencyKey: 'same-key-383-abcdefgh' };
+  const { batch } = await askAlone(c, name, key);
+  t.notEqual(batch.id, yes);
+  await c.decideAll(batch.id);
+  t.equal((await askAlone(c, name, key)).batch.id, batch.id, 'the same call');
+  const next = (await askAlone(c, name)).batch.id as string;
+  t.notEqual(next, batch.id, 'a new call is decided anew');
+  await c.knex('AgentApprovalBatchItem').where({ batch: next }).delete();
+  const resumed = await requestBatchApproval(c.fyo, {
+    documents: [{ schemaName: SALE, name }],
+    agentId: 'agent-1',
+    reason: 'test',
+    key: 'broken-off-383-abcdefgh',
+    resumeId: next,
+  });
+  t.deepEqual(
+    [resumed.batch.id, resumed.items.length],
+    [next, 1],
+    'a broken-off call goes on with its batch'
+  );
 });
 
 test('383: a cancel’s no from an older version: its credit note, the lists', async (t) => {
