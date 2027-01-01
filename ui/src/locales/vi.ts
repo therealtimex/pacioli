@@ -17256,7 +17256,7 @@ export default language({
     'settings.log.action.decide_cancel': 'Quyết định hủy: {name}',
     'settings.log.action.approval_withdrawn': 'Rút lại phê duyệt: {name}',
     'settings.log.action.withdrawal_answered':
-      'Cho biết sau tiền đã được chuyển hay chưa: {name}',
+      'Cập nhật sau về việc tiền đã được chuyển hay chưa: {name}',
     'settings.log.action.reject_clock_behind':
       'Từ chối; đồng hồ máy tính sớm hơn lúc phê duyệt: {name}',
     'home.zone.fallback':
