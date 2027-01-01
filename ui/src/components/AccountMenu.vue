@@ -193,11 +193,16 @@ onUnmounted(() => {
   width: 100%;
   text-align: left;
 }
+/* As wide as the button: the sidebar and the Menu panel scroll, so their
+   edge would cut off a wider box. A long name wraps. */
 .account-up .account-panel {
   top: auto;
   bottom: calc(100% + 0.375rem);
   left: 0;
-  right: auto;
+  right: 0;
+  width: auto;
+  min-width: 0;
+  max-width: none;
 }
 .account-panel {
   position: absolute;
