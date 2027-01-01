@@ -249,6 +249,16 @@ for (const sale of [true, false]) {
     const made = await a.billMove(await a.moveAlone(4));
     await asks(t, a, await a.typed(4), [made], 'from a delivery, no order');
 
+    const g = await company(sale);
+    const early = await g.billMove(await g.moveAlone(4, day(5)), day(4));
+    await asks(
+      t,
+      g,
+      await g.typed(4),
+      [early],
+      'made from a delivery, though dated before it'
+    );
+
     const b = await company(sale);
     const order = await b.order(10);
     await b.move(order, 10);
@@ -420,6 +430,18 @@ for (const sale of [true, false]) {
     t.end();
   });
 
+  test(`${side}: invoiced over a year ago, delivered within it`, async (t) => {
+    const c = await company(sale);
+    const order = await c.order(4, '2025-06-02');
+    await c.bill(order, 4, '2025-06-05');
+    await c.move(order, 4, '2025-06-16');
+    const first = await c.full();
+    const d = await c.typed(4);
+    t.notOk(d.notInvoicedYet, 'that delivery has its invoice');
+    await asks(t, c, d, [first], 'and doesn’t cover this one');
+    t.end();
+  });
+
   test(`${side}: an old one without goods takes no delivery of today`, async (t) => {
     const c = await company(sale);
     await post(c.INV, nameOf(await c.typed(4, '2024-07-01')));
@@ -461,6 +483,32 @@ for (const sale of [true, false]) {
     const first = await c.full();
     const d = await c.typed(4, day(8));
     t.notOk(d.notInvoicedYet, 'nothing is open');
+    await asks(t, c, d, [first], 'asked');
+    t.end();
+  });
+
+  test(`${side}: free only on the invoice`, async (t) => {
+    const c = await company(sale);
+    await c.moveAlone(8, day(1));
+    const more = [{ item: c.other, quantity: 4, rate: '0' }];
+    const bill = nameOf(await c.typed(4, day(2), { more }));
+    // As a person changes it in the form: the tool takes an item once.
+    const doc = (await fyo.doc.getDoc(c.INV, bill)) as Any;
+    await doc.items[1].set('item', c.item);
+    await doc.items[1].set('rate', fyo.pesa(0));
+    await doc.items[1].set('quantity', 4);
+    await doc.sync();
+    t.deepEqual(
+      doc.items.map((l: Any) => [l.item, Number(l.quantity), l.rate.float]),
+      [
+        [c.item, 4, 590000],
+        [c.item, 4, 0],
+      ]
+    );
+    await post(c.INV, bill);
+    const first = await c.full();
+    const d = await c.typed(4);
+    t.notOk(d.notInvoicedYet, 'all eight are invoiced');
     await asks(t, c, d, [first], 'asked');
     t.end();
   });
@@ -515,8 +563,9 @@ for (const sale of [true, false]) {
       await post(c.INV, nameOf(await c.typed(4, billed)));
       await c.moveAlone(4, moved);
     }
-    await c.full();
-    await asks(t, c, await c.typed(4), [], 'not asked, though all are older');
+    // More than the last delivery, which alone would cover a draft of 4.
+    await c.full(8);
+    await asks(t, c, await c.typed(8), [], 'not asked, though all are older');
     t.end();
   });
 
@@ -619,6 +668,22 @@ for (const sale of [true, false]) {
       (both.batch.maybeTwices ?? []).map((x: Any) => [x.name, named(x)]),
       [[again, [made]]],
       'the first one is in the batch too: asked once'
+    );
+
+    const g = await company(sale);
+    const order = await g.order(4);
+    await g.move(order, 4);
+    const ofOrder = nameOf(
+      await write('draft_invoice_from_order', { order, date: day(5) })
+    );
+    const loose = nameOf(await g.typed(4));
+    const pair = await write('request_batch_approval', {
+      documents: [ofOrder, loose].map((name) => ({ schemaName: g.INV, name })),
+    });
+    t.deepEqual(
+      (pair.batch.maybeTwices ?? []).map((x: Any) => [x.name, named(x)]),
+      [[ofOrder, [loose]]],
+      'an order’s invoice: asked once, on that one'
     );
     t.end();
   });
