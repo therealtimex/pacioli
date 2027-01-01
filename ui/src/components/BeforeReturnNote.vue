@@ -21,15 +21,19 @@ const words = (row: BeforeReturnView) =>
 </script>
 
 <template>
-  <Notice
-    level="attention"
-    :title="t('beforeReturn.title')"
-    data-test="before-return-note"
-  >
-    <p v-if="rows.length === 1" class="break-words">{{ words(rows[0]) }}</p>
-    <FirstFive v-else :items="rows">
-      <template #default="{ item }">{{ words(item) }}</template>
-    </FirstFive>
-    <p class="mt-1">{{ t('beforeReturn.approve') }}</p>
-  </Notice>
+  <!-- In a box of its own: a Notice is as wide as its parent, so a margin set
+       on it (a batch's row) would push it out of the card. -->
+  <div>
+    <Notice
+      level="attention"
+      :title="t('beforeReturn.title')"
+      data-test="before-return-note"
+    >
+      <p v-if="rows.length === 1" class="break-words">{{ words(rows[0]) }}</p>
+      <FirstFive v-else :items="rows">
+        <template #default="{ item }">{{ words(item) }}</template>
+      </FirstFive>
+      <p class="mt-1">{{ t('beforeReturn.approve') }}</p>
+    </Notice>
+  </div>
 </template>

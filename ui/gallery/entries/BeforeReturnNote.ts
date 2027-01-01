@@ -40,6 +40,17 @@ export default defineEntry({
           [1, 2, 3, 4, 5, 6, 7].map((n) => ({ ...row, return: `PREC-100${n}` }))
         ),
     },
+    {
+      id: 'batch',
+      kind: 'other',
+      label: 'In a batch: under its document, set in from the left',
+      render: () =>
+        h('div', { class: 'card p-3', 'data-test': 'batch-card' }, [
+          h('p', 'Shipment SHPM-1002'),
+          // BatchDetail.vue's own.
+          h(BeforeReturnNote, { rows: [row], class: 'mt-2 ml-0 sm:ml-11' }),
+        ]),
+    },
   ],
   notApplicable: {
     focus: 'Only “Show all” takes focus: see the first five of a long list.',
