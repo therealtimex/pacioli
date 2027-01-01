@@ -40,6 +40,7 @@ import {
 } from '../errors';
 import {
   checkMapping,
+  constantIssues,
   CSV_DOCUMENT_TYPES,
   CSV_FIELDS,
   CsvDocumentType,
@@ -58,11 +59,12 @@ import {
 import { decimalSeparatorInput } from '../imports/decimalSign';
 import {
   amountsRead,
-  commaRateIssues,
+  rateIssues,
   companyMinor,
   readInTwoWays,
   twoWayIssues,
 } from '../imports/fileAmounts';
+import { companyCurrency } from '../helpers';
 import { findImportRecord, writeImportRecord } from '../imports/records';
 import { CallHandle } from '../store';
 import { InferShape, s, writeFields } from '../spec';
@@ -167,29 +169,40 @@ const setInput = s.object({
 });
 type SetArgs = InferShape<typeof setInput.shape> & Who;
 
+const mappingFrom = (input: SetArgs): CsvMapping => ({
+  name: input.name.trim(),
+  documentType: input.documentType,
+  delimiter: input.delimiter ?? ',',
+  dateFormat: input.dateFormat ?? 'YYYY-MM-DD',
+  decimalSeparator: input.decimalSeparator ?? '.',
+  fields: input.fields.map((f) => ({
+    field: f.field.trim(),
+    ...(f.column !== undefined ? { column: f.column.trim() } : {}),
+    ...(f.constant !== undefined ? { constant: f.constant } : {}),
+    ...(f.invert ? { invert: true } : {}),
+    ...(f.dateFormat ? { dateFormat: f.dateFormat } : {}),
+  })),
+});
+
 export const setCsvMappingTool: WriteTool = {
   name: 'set_csv_mapping',
   kind: 'write',
   description:
-    'Save a CSV import mapping (#22), named, for one document type: which column (or constant) feeds each field of the document, with the date format, the decimal sign and, for amounts, an inverted sign. Party: name, role, email, phone, taxId, currency. Item: name, for, itemType, incomeAccount, expenseAccount, tax (empty: none), rate, unit, description, hsnCode, trackItem (yes/no). SalesInvoice / PurchaseInvoice: invoice (the source number, grouping rows), party, date, receivableAccount / payableAccount, exchangeRate, vndRate (instead of exchangeRate for a party in VND on books kept in another currency), terms, priceList, and for PurchaseInvoice supplierReference, the supplier’s own bill number (header); item, quantity, rate, tax, description, unit (line). A recorded configuration change (AuditRecord CsvMappingAdded / CsvMappingChanged), no approval: it posts nothing. A name that exists is replaced. Refused: an unknown field, a field twice, a required field missing, a field with both a column and a constant or neither, a constant not among a field’s values. The same mapping again: changed false.',
+    'Save a CSV import mapping (#22), named, for one document type: which column (or constant) feeds each field of the document, with the date format, the decimal sign and, for amounts, an inverted sign. Party: name, role, email, phone, taxId, currency. Item: name, for, itemType, incomeAccount, expenseAccount, tax (empty: none), rate, unit, description, hsnCode, trackItem (yes/no). SalesInvoice / PurchaseInvoice: invoice (the source number, grouping rows), party, date, receivableAccount / payableAccount, exchangeRate, vndRate (instead of exchangeRate for a party in VND on books kept in another currency), terms, priceList, and for PurchaseInvoice supplierReference, the supplier’s own bill number (header); item, quantity, rate, tax, description, unit (line). A recorded configuration change (AuditRecord CsvMappingAdded / CsvMappingChanged), no approval: it posts nothing. A name that exists is replaced. Refused: an unknown field, a field twice, a required field missing, a field with both a column and a constant or neither, a constant not among a field’s values, an amount as a constant that can be read in two ways (500.000). The same mapping again: changed false.',
   input: setInput,
+  /** Issue 471, and before the call is recorded: its key stays free. */
+  askFirst: ({ fyo }, input: SetArgs) =>
+    Promise.resolve(
+      constantIssues(
+        mappingFrom(input),
+        companyCurrency(fyo),
+        companyMinor(fyo)
+      )
+    ),
   async run(ctx, input: SetArgs, call) {
     const { fyo } = ctx;
-    const name = input.name.trim();
-    const mapping: CsvMapping = {
-      name,
-      documentType: input.documentType,
-      delimiter: input.delimiter ?? ',',
-      dateFormat: input.dateFormat ?? 'YYYY-MM-DD',
-      decimalSeparator: input.decimalSeparator ?? '.',
-      fields: input.fields.map((f) => ({
-        field: f.field.trim(),
-        ...(f.column !== undefined ? { column: f.column.trim() } : {}),
-        ...(f.constant !== undefined ? { constant: f.constant } : {}),
-        ...(f.invert ? { invert: true } : {}),
-        ...(f.dateFormat ? { dateFormat: f.dateFormat } : {}),
-      })),
-    };
+    const mapping = mappingFrom(input);
+    const { name } = mapping;
     const issues = checkMapping(mapping);
     if (issues.length) throw validationError(issues);
 
@@ -420,13 +433,26 @@ export const importCsvTool: WriteTool = {
    * doesn't answer. A saved "," does.
    */
   async askFirst({ fyo }, input: ImportArgs) {
-    if (input.decimalSeparator === '.') return [];
     const mapping = await getCsvMapping(fyo, input.mapping.trim());
     if (!mapping) return [];
+    // Saved before set_csv_mapping asked.
+    const constants = constantIssues(
+      mapping,
+      companyCurrency(fyo),
+      companyMinor(fyo)
+    );
+    if (constants.length)
+      return constants.map(({ message }) => ({
+        field: 'mapping',
+        message: `In the saved mapping "${mapping.name}", ${message}. Save the mapping again with set_csv_mapping first. Nothing was imported or recorded`,
+      }));
     const { rows } = readCsv(input.content, mapping.delimiter);
-    const cells = amountCells(mapping, rows);
-    return [input.decimalSeparator, mapping.decimalSeparator].includes(',')
-      ? commaRateIssues(cells, companyMinor(fyo))
+    const cells = amountCells(mapping, rows, companyCurrency(fyo));
+    const sign =
+      input.decimalSeparator ??
+      (mapping.decimalSeparator === ',' ? ',' : undefined);
+    return sign
+      ? rateIssues(cells, sign)
       : twoWayIssues(readInTwoWays(cells, companyMinor(fyo)));
   },
   async run(ctx, input: ImportArgs, call) {
@@ -473,8 +499,9 @@ export const importCsvTool: WriteTool = {
     const seen = new Set<string>();
     const dryRun = Boolean(input.dryRun);
     const sign = input.decimalSeparator ?? mapping.decimalSeparator;
-    const read = amountsRead(amountCells(mapping, rows), (x) =>
-      parseAmount(x, sign)
+    const read = amountsRead(
+      amountCells(mapping, rows, companyCurrency(fyo)),
+      (x) => parseAmount(x, sign)
     );
 
     try {

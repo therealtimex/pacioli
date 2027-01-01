@@ -367,8 +367,14 @@ export function parseAmount(
   const thousands = decimalSeparator === ',' ? /[.'\s]/ : /[,'\s]/;
   const [whole, fraction, extra] = v.split(decimalSeparator);
   const groups = whole.split(thousands);
+  // One mark between all groups: "1 500,000" has a space for thousands, so its
+  // comma is the decimal sign.
+  const marks = new Set(
+    (whole.match(/[.,'\s]/g) ?? []).map((m) => m.replace(/\s/, ' '))
+  );
   if (
     extra !== undefined ||
+    marks.size > 1 ||
     (fraction !== undefined && thousands.test(fraction)) ||
     (groups.length > 1 &&
       (!/^[1-9]\d{0,2}$/.test(groups[0]) ||

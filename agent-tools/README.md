@@ -88,7 +88,12 @@ Failure: `{ "success": false, "tool", "error", "code", "details" }`.
   of column), or it was chosen: a mapping saved with ",", or `decimalSeparator`
   in the call. Answer with `decimalSeparator` (for a bank statement
   `mapping.decimalSeparator`) and the same key. Take the sign from the program that
-  made the file, or ask the Human. It holds for every number in the file.
+  made the file, or ask the Human. It holds for every number in the file. An
+  exchange rate that it would make a thousand times too large or too small is
+  refused, also with a sign that you send from the start: 1,085 with "." in books
+  in euros, 25.432 with "." where the rate is in đồng, rupiah or the like. Have
+  that cell corrected. A constant in `set_csv_mapping` is asked about too, as it
+  goes into every document.
   In a sheet converted with `yarn xlsx:csv`, 500.000 was typed as text: ask.
   The preview and the result say what was read
   (`amountsRead`: count, sum, smallest, largest and examples); a ready bank

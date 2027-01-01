@@ -13,6 +13,7 @@ import { createHash } from 'crypto';
 import { fieldError, FieldIssue } from '../errors';
 import { parseCsv } from 'models/bank/csv';
 import { formatUnits, parseUnits } from '../decimal';
+import { groupsOfThree, withoutGroups } from 'utils/groupsOfThree';
 import type { FileCell } from './fileAmounts';
 
 export const CSV_DOCUMENT_TYPES = [
@@ -510,27 +511,85 @@ export function otherSign(texts: string[], decimal?: '.' | ','): string {
   return '';
 }
 
+/** Issue 471: a dollar or a euro is a thousand or more of these. */
+const LITTLE_WORTH = new Set(
+  'VND IDR LAK KHR MMK MNT KRW UZS IRR IQD LBP SYP COP PYG ARS CLP AOA NGN TZS UGX RWF BIF GNF MGA MWK CDF SSP'.split(
+    ' '
+  )
+);
+
+/** What a rate in this currency is. */
+const rateKind = (currency: string): 'rate' | 'dong' =>
+  LITTLE_WORTH.has(currency) ? 'dong' : 'rate';
+
+/** Issue 471: what a field holds, if an amount. */
+function amountOf(
+  m: CsvMapping,
+  field: string,
+  currency: string
+): FileCell['of'] | null {
+  const { type } = CSV_FIELDS[m.documentType][field] ?? {};
+  if (type === 'quantity') return 'number';
+  if (type !== 'money') return null;
+  if (field === 'vndRate') return 'dong';
+  return field === 'exchangeRate' ? rateKind(currency) : 'money';
+}
+
 /** Issue 471: the cells of a file that a mapping reads as amounts. */
-export function amountCells(m: CsvMapping, rows: CsvRow[]): FileCell[] {
+export function amountCells(
+  m: CsvMapping,
+  rows: CsvRow[],
+  /** The books' currency. */
+  currency: string
+): FileCell[] {
   const fields = m.fields.flatMap((f) => {
-    const { type } = CSV_FIELDS[m.documentType][f.field] ?? {};
-    if (f.column === undefined || (type !== 'money' && type !== 'quantity'))
-      return [];
-    const of: FileCell['of'] =
-      type === 'quantity'
-        ? 'number'
-        : f.field === 'exchangeRate'
-        ? 'rate'
-        : f.field === 'vndRate'
-        ? 'dong'
-        : 'money';
-    return [{ column: f.column, key: colKey(f.column), of }];
+    const of = amountOf(m, f.field, currency);
+    return of && f.column !== undefined
+      ? [{ column: f.column, key: colKey(f.column), of }]
+      : [];
   });
   return rows.flatMap((r) =>
     fields.flatMap(({ column, key, of }) =>
       r.cells[key] ? [{ line: r.line, column, text: r.cells[key], of }] : []
     )
   );
+}
+
+/**
+ * Issue 471: a constant goes into every document, and no file shows how it is
+ * meant. Asked about as an amount that an agent sends (typedAmounts.ts).
+ */
+export function constantIssues(
+  m: CsvMapping,
+  currency: string,
+  decimals: number
+): FieldIssue[] {
+  return m.fields.flatMap((f, i) => {
+    const of = amountOf(m, f.field, currency);
+    const text = f.constant?.trim() ?? '';
+    const two = of && groupsOfThree(text.replace(/^-/, ''));
+    if (!two || two.decimal === null) return [];
+    const isDecimal = text.includes(m.decimalSeparator);
+    // How a rate of 1.085 and dinars are written.
+    if (isDecimal && (of === 'rate' || (of === 'money' && decimals > 2)))
+      return [];
+    const sign = text.startsWith('-') ? '-' : '';
+    const small = withoutGroups(two.decimal).replace('.', m.decimalSeparator);
+    return [
+      {
+        field: `fields[${i}].constant`,
+        message: `${JSON.stringify(text)} for ${f.field} can mean ${sign}${
+          two.whole
+        } or ${sign}${
+          two.decimal
+        }, and isn't guessed: it goes into every document. Send "${sign}${
+          two.whole
+        }", or "${sign}${small}" if ${sign}${
+          two.decimal
+        } is meant. If you can't tell, ask the Human`,
+      },
+    ];
+  });
 }
 
 /** Fields that may hold line breaks. */

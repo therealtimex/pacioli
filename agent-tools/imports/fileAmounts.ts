@@ -13,7 +13,7 @@
  */
 import type { Fyo } from 'fyo';
 import { getCurrencyMinorUnit } from 'utils/currency';
-import { groupsOfThree } from 'utils/groupsOfThree';
+import { groupsOfThree, withoutGroups } from 'utils/groupsOfThree';
 import { Units, ZERO, formatUnits, parseUnits } from '../decimal';
 import type { FieldIssue } from '../errors';
 import { companyCurrency } from '../helpers';
@@ -27,7 +27,7 @@ export interface FileCell {
   text: string;
   /**
    * `rate`: an exchange rate, the books' currency for one of another. `dong`:
-   * the đồng for one unit of the books' currency. 25.432 is 25432 there.
+   * one in đồng or another currency of little worth. 25.432 is 25432 there.
    */
   of: 'money' | 'number' | 'rate' | 'dong';
 }
@@ -48,7 +48,7 @@ interface Shape {
   /** This mark surely sets thousands apart. */
   groups?: DecimalSign;
   /** This mark is surely the decimal one, before so many digits. */
-  decimal?: { mark: DecimalSign; places: number };
+  decimal?: { mark: DecimalSign; places: number; isPadded: boolean };
   /** 1500000, or 1 500 000: thousands, but no dot or comma between them. */
   isPlain?: boolean;
 }
@@ -70,15 +70,32 @@ function shapeOf(text: string): Shape {
   if (both && both[1] !== both[2])
     return {
       groups: both[1] as DecimalSign,
-      decimal: { mark: both[2] as DecimalSign, places: both[3].length },
+      decimal: {
+        mark: both[2] as DecimalSign,
+        places: both[3].length,
+        isPadded: both[3].endsWith('0'),
+      },
     };
   const one = /^[\d\s']*\d([.,])(\d+)$/.exec(v);
   if (one)
-    return { decimal: { mark: one[1] as DecimalSign, places: one[2].length } };
+    return {
+      decimal: {
+        mark: one[1] as DecimalSign,
+        places: one[2].length,
+        isPadded: one[2].endsWith('0'),
+      },
+    };
   return /^\d{4,}$|^\d{1,3}([\s'])\d{3}(\1\d{3})*$/.test(v)
     ? { isPlain: true }
     : {};
 }
+
+/** Hardly any rate is that high, in đồng too: 165.432 there is a yen. */
+const HIGHEST_RATE = 100000;
+
+/** An exchange rate that hardly ever has thousands. */
+const isDecimalRate = (of: FileCell['of'], whole: string) =>
+  of === 'rate' || (of === 'dong' && Number(whole) >= HIGHEST_RATE);
 
 export interface TwoWays extends FileCell {
   whole: string;
@@ -106,24 +123,35 @@ export function readInTwoWays(
     const openIn = (two: NonNullable<Shape['two']>, column: string) => {
       const { mark, decimal } = two;
       const other = mark === '.' ? ',' : '.';
+      if (mark === ',' && isDecimalRate(kind, two.whole))
+        // 1,085 is hardly ever 1085 there, also beside a sheet's 1.0855.
+        return !has((x) => x.groups === ',');
       if (has((x) => x.groups === mark || x.decimal?.mark === other))
         // A comma then sets thousands apart, as every reader takes it.
         return mark === '.';
       if (mark === ',')
-        // An amount with a comma is taken as thousands, as before.
-        return kind === 'number' && !has((x) => x.groups === ',');
+        // An amount with a comma is taken as thousands, but not where three
+        // decimals are usual: dinars, as 12,500 in Tunisia.
+        return (
+          (kind === 'number' || (kind === 'money' && decimals > 2)) &&
+          !has((x) => x.groups === ',')
+        );
       if (kind === 'dong') return true;
       // Where it is how such a number is written: dinars, and 1.085.
       if (kind === 'money' && decimals > 2) return false;
-      if (kind === 'rate' && decimals > 0) return false;
+      if (kind === 'rate') return false;
       const places = (x: Shape) =>
         x.decimal?.mark === '.' ? x.decimal.places : undefined;
       const isUneven = all.some(
         ({ cell, shape }) =>
           cell.column === column && (places(shape) ?? 3) !== 3
       );
-      if (!isUneven && has((x) => places(x) === 3)) return false;
-      if (decimal.split('.')[1]?.length !== 3) return true;
+      // A sheet's number cell never ends in 0, so 1234.567 says nothing about
+      // a typed 500.000; 1234.560 does.
+      const endsIn0 = decimal.split('.')[1]?.length !== 3;
+      if (!isUneven && has((x) => places(x) === 3 && x.decimal?.isPadded))
+        return false;
+      if (endsIn0) return true;
       // Written out in full elsewhere: no dots between thousands. In đồng,
       // where 12.345 is hardly ever twelve, that isn't enough.
       return !(
@@ -137,6 +165,7 @@ export function readInTwoWays(
       const key = [
         two.mark,
         two.decimal.split('.')[1]?.length === 3,
+        isDecimalRate(kind, two.whole),
         column,
       ].join('|');
       const before = known.get(key);
@@ -147,7 +176,8 @@ export function readInTwoWays(
     };
     for (const { cell, shape } of all)
       if (shape.two && used(cell)) {
-        const sign = /^\s*[(\-\u2012-\u2014\u2212\uFF0D]/.test(cell.text)
+        // Also as USD -500.000, or 500.000- from a bank.
+        const sign = /[(\-\u2012-\u2014\u2212\uFF0D]/.test(cell.text)
           ? '-'
           : '';
         out.push({
@@ -210,32 +240,59 @@ export function twoWayIssues(
       field: answer,
       message: `The file has numbers that can be read in two ways, and they aren't guessed: ${shown}.${alsoChanged(
         cells
-      )} Nothing was imported or recorded. Find out first which it is: from the program that made the file, or show the Human one of these lines with both values and ask. In a sheet converted with \`yarn xlsx:csv\`, number cells have "." for decimals and never end in 0 after it: 500.000 or 12.500 there was typed as text and is often meant as thousands, so ask. Don't choose one only to get on: the amounts would be a thousand times too small or too large. Then send the same call again with ${answer} "${grouped}" if ${cell} means ${whole} there, or "${point}" if it means ${decimal}. The answer holds for every number in the file, quantities and rates too: if some are written the other way, have those cells corrected first. Send it with dryRun: true and a key of its own first, and show the Human amountsRead`,
+      )} Nothing was imported or recorded. Find out first which it is: from the program that made the file, or show the Human one of these lines with both values and ask. In a sheet converted with \`yarn xlsx:csv\`, number cells have "." for decimals and never end in 0 after it: 500.000 or 12.500 there was typed as text and is often meant as thousands, so ask. Don't choose one only to get on: the amounts would be a thousand times too small or too large. Then send the same call again with ${answer} "${grouped}" if ${cell} means ${whole} there, or "${point}" if it means ${decimal}. The answer holds for every number in the file, quantities and rates too: if some are written the other way, have those cells corrected first.${
+        cells.some((c) => c.of === 'rate' || c.of === 'dong')
+          ? ' An exchange rate that it would make a thousand times too large or too small for these books is refused then.'
+          : ''
+      } Send it with dryRun: true and a key of its own first, and show the Human amountsRead`,
     },
   ];
 }
 
 /**
- * With "," for decimals a rate of 1.085 would be 1085. In books whose currency
- * has decimals that is hardly ever a rate, and it isn't asked about when the
- * sign is open, so the answer for the amounts mustn't turn it into one.
+ * The sign is stated or saved for the amounts, and a rate may be written the
+ * other way. With "," a rate of 1.085 would be 1085, with "." one of 1,085 too,
+ * and in đồng 25.432 with "." would be 25.432: hardly ever right.
  */
-export function commaRateIssues(
-  cells: FileCell[],
-  decimals: number
-): FieldIssue[] {
-  if (decimals <= 0) return [];
-  return cells.flatMap((cell) => {
-    const two = cell.of === 'rate' ? shapeOf(cell.text).two : undefined;
-    if (two?.mark !== '.') return [];
-    const text = JSON.stringify(cell.text.trim());
-    return [
-      {
-        field: 'content',
-        message: `line ${cell.line}, ${cell.column}: with "," as the decimal sign the exchange rate ${text} is ${two.whole}, which is hardly ever right in these books. Nothing was imported or recorded. If it is ${two.decimal}, have it written with a comma in the file; if it is ${two.whole}, without the dot`,
-      },
-    ];
+export function rateIssues(cells: FileCell[], sign: DecimalSign): FieldIssue[] {
+  const rates = cells
+    .filter((c) => c.of === 'dong' || c.of === 'rate')
+    .map((cell) => ({ cell, shape: shapeOf(cell.text) }));
+  const grouped = new Set(rates.map((x) => x.shape.groups));
+  const wrong = rates.flatMap(({ cell, shape: { two } }) => {
+    if (!two) return [];
+    const isWhole = two.mark !== sign;
+    const isRare = isDecimalRate(cell.of, two.whole)
+      ? isWhole && !grouped.has(two.mark)
+      : !isWhole;
+    return isRare ? [{ cell, two, isWhole }] : [];
   });
+  const issues = wrong.slice(0, MOST).map(({ cell, two, isWhole }) => {
+    const text = JSON.stringify(cell.text.trim());
+    const mark = two.mark === '.' ? 'dot' : 'comma';
+    // As it is, 25.432 would be refused again.
+    const small = isWhole
+      ? two.decimal.replace('.', sign)
+      : withoutGroups(two.decimal).replace('.', sign);
+    return {
+      field: 'content',
+      message: `line ${cell.line}, ${
+        cell.column
+      }: with "${sign}" as the decimal sign the exchange rate ${text} is ${
+        isWhole ? two.whole : two.decimal
+      }, which is hardly ever right in these books. Nothing was imported or recorded. If it is ${
+        two.decimal
+      }, have it written as ${small} in the file; if it is ${
+        two.whole
+      }, without the ${mark}`,
+    };
+  });
+  if (wrong.length > MOST)
+    issues.push({
+      field: 'content',
+      message: `and ${wrong.length - MOST} more like these`,
+    });
+  return issues;
 }
 
 export const companyMinor = (fyo: Fyo): number =>

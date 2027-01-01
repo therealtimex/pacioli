@@ -6,14 +6,30 @@ import { execFileSync } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { parseAmount as parseBankFileAmount } from 'models/bank/csv';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { AgentToolError } from '../errors';
 import { parseBankAmount } from '../imports/bankLayouts';
-import { otherSign, parseAmount } from '../imports/csvImport';
-import { FileCell, commaRateIssues, twoWayCells } from '../imports/fileAmounts';
+import {
+  CSV_FIELDS,
+  CsvDocumentType,
+  amountCells,
+  constantIssues,
+  otherSign,
+  parseAmount,
+  readAmount,
+} from '../imports/csvImport';
+import {
+  DecimalSign,
+  FileCell,
+  rateIssues,
+  readInTwoWays,
+  twoWayCells,
+} from '../imports/fileAmounts';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { AGENT_TOOLS } from '../registry';
 import { importCsvTool } from '../tools/csvImport';
 import { accountName, setupVnTestFyo } from './vnFixture';
 
@@ -39,9 +55,16 @@ test('the rule: what a file shows by itself isn’t asked', (t) => {
     ['spaces for thousands', ['3.459', '1 500 000'], 'money', 2, []],
     ['dinars', ['12.345', '500.000'], 'money', 3, []],
     ['a rate in dollars', ['1.085'], 'rate', 2, []],
+    ['a dollar in yen', ['155.250'], 'rate', 0, []],
     ['commas for thousands', ['500,000'], 'money', 0, []],
     ['commas, shown', ['12,500', '1,234,500'], 'number', 0, []],
     ['commas, by the dot', ['12,500', '1.5'], 'number', 0, []],
+    ['commas in dollars', ['12,500', '1500'], 'money', 2, []],
+    ['dinars, commas shown', ['12,500', '1,250.500'], 'money', 3, []],
+    ['dinars, by the dot', ['12,500', '1850.250'], 'money', 3, []],
+    ['rates, commas shown', ['1,085', '1,250.50'], 'rate', 2, []],
+    ['đồng for a dollar, comma', ['25,432'], 'dong', 2, []],
+    ['three in full', ['1234.560', '500.000'], 'money', 2, []],
     // Asked.
     ['nothing shows it', ['500.000', '12'], 'money', 0, ['500.000']],
     ['dollars', ['1.234'], 'money', 2, ['1.234']],
@@ -50,7 +73,7 @@ test('the rule: what a file shows by itself isn’t asked', (t) => {
     ['its currency', ['VND 500.000'], 'money', 0, ['VND 500.000']],
     ['kilos', ['1.500'], 'number', 2, ['1.500']],
     ['kilos, comma', ['12,500'], 'number', 2, ['12,500']],
-    ['a rate in đồng', ['25.432'], 'rate', 0, ['25.432']],
+    ['a rate in đồng', ['25.432'], 'dong', 0, ['25.432']],
     ['đồng for a dollar', ['25.432', '25432.5'], 'dong', 2, ['25.432']],
     ['one typed', ['12.5', '1234.567', '500.000'], 'money', 2, ['500.000']],
     ['small ones', ['0.125', '2.5', '500.000'], 'money', 0, ['500.000']],
@@ -61,6 +84,13 @@ test('the rule: what a file shows by itself isn’t asked', (t) => {
     ['dots for thousands', ['12.345', '1.500.000'], 'money', 0, ['12.345']],
     ['a comma decimal', ['12.345', '1.234,50'], 'money', 2, ['12.345']],
     ['dinars, dots', ['12.345', '1.500.000'], 'money', 3, ['12.345']],
+    ['dinars, comma', ['12,500', '850,000'], 'money', 3, ['12,500', '850,000']],
+    ['and plain', ['12,500', '1500'], 'money', 3, ['12,500']],
+    ['francs for a euro', ['655,957'], 'rate', 0, ['655,957']],
+    ['yen in đồng', ['25,432', '165,432'], 'dong', 0, ['165,432']],
+    ['a rate, comma', ['1,085'], 'rate', 2, ['1,085']],
+    ['beside a sheet’s', ['1,085', '1.0855'], 'rate', 2, ['1,085']],
+    ['a sheet, one typed', ['1234.567', '500.000'], 'money', 2, ['500.000']],
     ['both', ['0.500', '500.000', '1.500.000'], 'money', 0, ['500.000']],
   ];
   for (const [label, texts, of, decimals, asked] of rows)
@@ -96,16 +126,206 @@ test('the rule: what a file shows by itself isn’t asked', (t) => {
   t.end();
 });
 
-test('the answer "," doesn’t make 1085 of a rate of 1.085', (t) => {
-  const rate = (text: string, decimals: number, of: FileCell['of'] = 'rate') =>
-    commaRateIssues([{ line: 2, column: 'rate', text, of }], decimals);
-  const [issue] = rate('1.085', 2);
-  t.ok(issue.message.includes('line 2, rate: '), issue.message);
-  t.ok(issue.message.includes('"1.085" is 1085'));
+test('the sign of the amounts doesn’t make another rate', (t) => {
+  const rate = (
+    sign: DecimalSign,
+    texts: string[],
+    of: FileCell['of'] = 'rate'
+  ) =>
+    rateIssues(
+      texts.map((text, i) => ({ line: i + 2, column: 'rate', text, of })),
+      sign
+    ).map((x) => x.message);
+  for (const [sign, text, of, says] of [
+    [
+      ',',
+      '1.085',
+      'rate',
+      'is 1085, which is hardly ever right in these books. Nothing was imported or recorded. If it is 1.085, have it written as 1,085 in the file; if it is 1085, without the dot',
+    ],
+    [
+      '.',
+      '1,085',
+      'rate',
+      'is 1085, which is hardly ever right in these books. Nothing was imported or recorded. If it is 1.085, have it written as 1.085 in the file; if it is 1085, without the comma',
+    ],
+    [
+      '.',
+      '25.432',
+      'dong',
+      'is 25.432, which is hardly ever right in these books. Nothing was imported or recorded. If it is 25.432, have it written as 25.4320 in the file; if it is 25432, without the dot',
+    ],
+    [
+      ',',
+      '25,432',
+      'dong',
+      'is 25.432, which is hardly ever right in these books. Nothing was imported or recorded. If it is 25.432, have it written as 25,4320 in the file; if it is 25432, without the comma',
+    ],
+  ] as [DecimalSign, string, FileCell['of'], string][]) {
+    const [message] = rate(sign, [text], of);
+    t.equal(
+      message,
+      `line 2, rate: with "${sign}" as the decimal sign the exchange rate "${text}" ${says}`
+    );
+    // What it says to write is taken.
+    for (const way of says.match(/(?<=written as )\S+|(?<=if it is )\d+/g)!)
+      t.deepEqual(rate(sign, [way], of), [], way);
+  }
   for (const text of ['1,085', '1085', '1.5', '1.085,25'])
-    t.deepEqual(rate(text, 2), [], text);
-  t.deepEqual(rate('25.432', 0), [], 'đồng');
-  t.deepEqual(rate('1.085', 2, 'money'), [], 'an amount');
+    t.deepEqual(rate(',', [text]), [], text);
+  for (const text of ['1.085', '1085', '1.5', '1,085.25'])
+    t.deepEqual(rate('.', [text]), [], text);
+  t.deepEqual(rate('.', ['1,085', '1,250.50']), [], 'the rates show it');
+  t.deepEqual(rate(',', ['25.432'], 'dong'), [], 'đồng');
+  t.deepEqual(rate('.', ['25,432'], 'dong'), [], 'đồng, comma');
+  t.deepEqual(rate('.', ['165.432'], 'dong'), [], 'yen in đồng');
+  t.equal(rate('.', ['165,432'], 'dong').length, 1, 'yen, comma');
+  t.deepEqual(rate(',', ['1.085'], 'money'), [], 'an amount');
+  const many = rate('.', Array.from({ length: 7 }, () => '1,085') as string[]);
+  t.deepEqual([many.length, many[5]], [6, 'and 2 more like these']);
+  t.end();
+});
+
+/** Readers whose files are asked about: as they read without an answer, and with one. */
+const READERS: Record<
+  string,
+  (v: string, sign?: DecimalSign) => string | null
+> = {
+  import_csv: (v, sign = '.') => parseAmount(v, sign),
+  'journal, balances, VAT lists': readAmount,
+  'bank file': (v, sign) => {
+    try {
+      return parseBankFileAmount(v, sign);
+    } catch {
+      return null;
+    }
+  },
+};
+
+test('every text that a reader takes in two ways is known to the rule', (t) => {
+  const figures = `500.000 500,000 12.345 12,345 1.234 1,234 0.500 0,500
+    1.500.000 1,500,000 1.500,000 1,500.000 31417.000 31417,000 500.00 500,00
+    1'500,000 1'500.000 1500 1500.000 000.500 01.500 500.0000 1,500'000`.split(
+    /\s+/
+  );
+  for (const space of [' ', '\u00a0', '\u202f'])
+    for (const v of ['1 250,500', '1 250.500', '1 234 500,000', '1,500 000'])
+      figures.push(v.replace(/ /g, space));
+  const around = [
+    ...['', '-', '+', '- ', '\u2212', 'VND ', 'USD -', '$', '-€ '].map((x) => [
+      x,
+      '',
+    ]),
+    ...['-', ' VND', 'đ', ' ₫', '$', ' €'].map((x) => ['', x]),
+    ['(', ')'],
+    ['-', ' VND'],
+  ];
+  for (const [name, read] of Object.entries(READERS)) {
+    let both = 0;
+    const unknown: string[] = [];
+    for (const figure of figures)
+      for (const [before, after] of around) {
+        const text = before + figure + after;
+        const now = read(text);
+        if (now === null) continue;
+        const values = [now, read(text, '.'), read(text, ',')].flatMap((v) =>
+          v === null ? [] : [Number(v)]
+        );
+        if (new Set(values).size < 2) continue;
+        both++;
+        const sign = values[0] < 0 ? -1 : 1;
+        const want = [Math.max, Math.min].map(
+          (of) => sign * of(...values.map(Math.abs))
+        );
+        for (const [of, decimals] of [
+          ['money', 0],
+          ['money', 2],
+          ['money', 3],
+          ['number', 0],
+          ['rate', 2],
+          ['dong', 2],
+        ] as [FileCell['of'], number][]) {
+          const [cell] = readInTwoWays(
+            [{ line: 2, column: 'x', text, of }],
+            decimals
+          );
+          const has = cell && [cell.whole, cell.decimal].map(Number);
+          if (String(has) !== String(want))
+            unknown.push(`${of} ${text}: ${String(has)}, not ${String(want)}`);
+        }
+      }
+    t.ok(both > 5, `${name}: ${both} texts`);
+    t.deepEqual(unknown, [], `${name}: each is known`);
+  }
+  t.end();
+});
+
+test('every amount and quantity of a mapped file is looked at', (t) => {
+  let fields = 0;
+  for (const documentType of Object.keys(CSV_FIELDS) as CsvDocumentType[])
+    for (const [field, { type }] of Object.entries(CSV_FIELDS[documentType])) {
+      const cells = amountCells(
+        {
+          name: 'm',
+          documentType,
+          delimiter: ',',
+          dateFormat: 'YYYY-MM-DD',
+          decimalSeparator: '.',
+          fields: [{ field, column: 'x' }],
+        },
+        [{ line: 2, cells: { x: '500.000' } }] as Any,
+        'VND'
+      );
+      const isAmount = type === 'money' || type === 'quantity';
+      if (isAmount) fields++;
+      t.equal(cells.length, isAmount ? 1 : 0, `${documentType}.${field}`);
+    }
+  t.equal(fields, 9, 'amounts and quantities');
+  t.end();
+});
+
+/** What a call may send as a whole file: a text of 100,000 characters or more. */
+function bigTexts(schema: Any, at = ''): string[] {
+  if (!schema || typeof schema !== 'object') return [];
+  if (schema.type === 'string' && (schema.maxLength ?? 0) >= 100_000)
+    return [at];
+  return Object.entries(schema).flatMap(([k, v]) => bigTexts(v, `${at}/${k}`));
+}
+
+test('every tool that takes a file asks, or stands here with its reason', (t) => {
+  const notAsked: Record<string, string> = {
+    import_payroll_run:
+      'asked about by typedAmounts.ts, as its sheet is private',
+    import_chart_from_trial_balance: 'makes accounts, and keeps no amounts',
+    compare_old_trial_balance: 'imports nothing: a known limit',
+    // Photos and papers, kept as they are and not read.
+    attach_source: 'kept',
+    create_draft_expense_claim: 'kept',
+    record_question_reply: 'kept',
+  };
+  const files = Object.values(AGENT_TOOLS).filter(
+    (tool) => bigTexts((tool.input as Any).schema()).length
+  );
+  const silent = files.filter((tool) => !(tool as Any).askFirst);
+  t.deepEqual(
+    silent.map((tool) => tool.name).sort(),
+    Object.keys(notAsked).sort(),
+    'not asked'
+  );
+  t.deepEqual(
+    files
+      .filter((tool) => (tool as Any).askFirst)
+      .map((tool) => tool.name)
+      .sort(),
+    [
+      'import_bank_statement',
+      'import_csv',
+      'import_journal',
+      'import_opening_balances',
+      'import_purchase_invoices',
+      'import_sales_invoices',
+    ]
+  );
   t.end();
 });
 
@@ -526,45 +746,333 @@ test('a converted sheet: what ends in 0 was typed as text', async (t) => {
   t.ok(e.message.includes('was typed as text'), e.message);
 });
 
-test('a comma for the amounts doesn’t reach the rates', async (t) => {
-  const settings = fyo.singles.SystemSettings as Any;
-  const { currency } = settings;
-  const ask = (input: Any) =>
-    importCsvTool.askFirst!({ fyo } as Any, { mapping: 'rates', ...input });
-  const rates = (column: string) =>
-    run('set_csv_mapping', {
-      name: 'rates',
-      documentType: 'SalesInvoice',
-      delimiter: ';',
-      fields: [
-        { field: 'party', column: 'who' },
-        { field: 'date', column: 'day' },
-        { field: 'item', column: 'what' },
-        { field: 'quantity', constant: '1' },
-        { field: 'tax', constant: '' },
-        { field: 'rate', column: 'price' },
-        { field: column, column: 'fx' },
-      ],
-    });
-  const content =
-    'who;day;what;price;fx\nBuyer;2026-03-02;Hour;1.234,50;1.085\n';
-  const dong = content.replace('1.234,50', '12.50').replace('1.085', '25.432');
-  await rates('exchangeRate');
-  const inDong = await ask({ content, decimalSeparator: ',' });
-  settings.currency = 'USD';
+const settings = () => fyo.singles.SystemSettings as Any;
+/** As in books in another currency. */
+async function inBooksIn<T>(currency: string, work: () => Promise<T>) {
+  const was = settings().currency;
+  settings().currency = currency;
   try {
-    const [issue, ...more] = await ask({ content, decimalSeparator: ',' });
-    t.ok(issue.message.includes('line 2, fx: '), issue.message);
-    t.equal(more.length, 0);
-    t.deepEqual(await ask({ content, decimalSeparator: '.' }), []);
-    await rates('vndRate');
-    const [asked] = await ask({ content: dong });
-    t.ok(asked.message.includes('"25.432" is 25432 or 25.432'), asked.message);
-    t.deepEqual(await ask({ content: dong, decimalSeparator: ',' }), []);
+    return await work();
   } finally {
-    settings.currency = currency;
+    settings().currency = was;
   }
-  t.deepEqual(inDong, [], 'in books in đồng it is a thousand');
+}
+const rates = (column: string) =>
+  run('set_csv_mapping', {
+    name: 'rates',
+    documentType: 'SalesInvoice',
+    delimiter: ';',
+    fields: [
+      { field: 'party', column: 'who' },
+      { field: 'date', column: 'day' },
+      { field: 'item', column: 'what' },
+      { field: 'quantity', constant: '1' },
+      { field: 'tax', constant: '' },
+      { field: 'rate', column: 'price' },
+      { field: column, column: 'fx' },
+      { field: 'receivableAccount', constant: accountName('131') },
+    ],
+  });
+const fxFile = (rows: string[], who = 'Buyer') =>
+  [
+    'who;day;what;price;fx',
+    ...rows.map((x) => `${who};2026-03-02;Hour;${x}`),
+  ].join('\n');
+const askRates = async (currency: string, rows: string[], sign?: DecimalSign) =>
+  (
+    await inBooksIn(currency, () =>
+      importCsvTool.askFirst!({ fyo } as Any, {
+        mapping: 'rates',
+        content: fxFile(rows),
+        decimalSeparator: sign,
+      })
+    )
+  ).map((x) => x.message);
+
+test('exchange rates: asked, and refused where the sign makes another', async (t) => {
+  for (const [column, currency, rows, sign, says] of [
+    ['exchangeRate', 'USD', ['1.234,50;1.085'], ',', '"1.085" is 1085'],
+    ['exchangeRate', 'USD', ['1.234,50;1.085'], '.', null],
+    ['exchangeRate', 'VND', ['1.234,50;25.432'], ',', null],
+    // 1,085 was 1085, a thousand times the invoice.
+    ...['EUR', 'USD', 'KWD'].flatMap((c) => [
+      ['exchangeRate', c, ['1500;1,085'], , '"1,085" is 1085 or 1.085'],
+      ['exchangeRate', c, ['1500;1,085'], ',', null],
+      ['exchangeRate', c, ['1500;1,085', '9;1.0855'], , '"1,085" is 1085 or'],
+      ['exchangeRate', c, ['12.50;1,085'], '.', '"1,085" is 1085, which is'],
+    ]),
+    // A dollar in rupiah is right as it is, and in đồng.
+    ['exchangeRate', 'IDR', ['12.50;16,250'], '.', null],
+    ['exchangeRate', 'IDR', ['12.50;16,250'], , null],
+    ['exchangeRate', 'IDR', ['1500;16.250'], , '"16.250" is 16250 or 16.25'],
+    // Books without decimals: a euro in francs, a dollar in yen and in pesos.
+    [
+      'exchangeRate',
+      'XOF',
+      ['1500;655,957'],
+      ,
+      '"655,957" is 655957 or 655.957',
+    ],
+    ['exchangeRate', 'XOF', ['1500;655,957'], ',', null],
+    [
+      'exchangeRate',
+      'JPY',
+      ['1,500;155,250'],
+      '.',
+      '"155,250" is 155250, which',
+    ],
+    ['exchangeRate', 'JPY', ['1,500;155.250'], , null],
+    ['exchangeRate', 'CLP', ['1500;1.085'], , '"1.085" is 1085 or 1.085'],
+    // 25.432 was a thousandth of a dollar.
+    ['exchangeRate', 'VND', ['9;24554.5', '9;25.432'], , '"25.432" is 25432'],
+    ['exchangeRate', 'VND', ['12.50;25.432'], '.', '"25.432" is 25.432, which'],
+    ['vndRate', 'USD', ['12.50;25.432'], , '"25.432" is 25432 or 25.432'],
+    ['vndRate', 'USD', ['12.50;25.432'], ',', null],
+    ['vndRate', 'USD', ['12.50;25.432'], '.', '"25.432" is 25.432, which is'],
+    ['vndRate', 'USD', ['1.234,50;25,432'], ',', '"25,432" is 25.432, which'],
+  ] as [string, string, string[], DecimalSign?, (string | null)?][]) {
+    await rates(column);
+    const issues = await askRates(currency, rows, sign);
+    const label = `${column} in ${currency}, ${rows.join(' ')}, ${String(
+      sign
+    )}`;
+    if (!says) t.deepEqual(issues, [], `${label}: silent`);
+    else {
+      t.equal(issues.length, 1, label);
+      t.ok(issues[0]?.includes(says), `${label}: ${issues[0]}`);
+      t.ok(
+        sign || issues[0]?.includes('exchange rate that it would make'),
+        'the question says what becomes of a rate'
+      );
+    }
+  }
+  t.notOk(
+    (
+      await refused('import_csv', WAYS['item prices'].file('500.000', ++no))
+    ).message.includes('exchange rate'),
+    'nothing of rates where there are none'
+  );
+});
+
+test('a typed rate in a sheet: corrected, and the invoice is right', async (t) => {
+  await rates('exchangeRate');
+  await run('create_party', { name: 'Abroad', role: 'Both', currency: 'USD' });
+  const before = await count('SalesInvoice');
+  const k = key();
+  const input = (typed: string) => ({
+    mapping: 'rates',
+    content: fxFile(['150;24554.5', `151;${typed}`], 'Abroad'),
+  });
+  const e = await refused('import_csv', input('25.432'), k);
+  t.ok(e.message.includes('line 3, fx: "25.432" is 25432 or 25.432'));
+  const wrong = { ...input('25.432'), decimalSeparator: '.' };
+  t.ok((await refused('import_csv', wrong, k)).message.includes('line 3, fx'));
+  t.equal(await count('SalesInvoice'), before, 'nothing made');
+  const done = await run('import_csv', input('25432'), k);
+  const rate = await first(
+    'SalesInvoice',
+    done.documents[1].name as string,
+    'exchangeRate'
+  );
+  t.equal(rate, 25432);
+});
+
+test('dinars with a comma: asked, answered with the same key', async (t) => {
+  const bank = WAYS['bank lines'];
+  await run('create_account', {
+    name: 'Bank TND',
+    parentAccount: accountName('1122'),
+    isGroup: false,
+    accountNumber: '1122-79',
+    currency: 'TND',
+  });
+  for (const [written, small, large] of [
+    ['12,500', 12.5, 12500],
+    ['850,000', 850, 850000],
+  ] as const)
+    for (const [sign, value] of [
+      [',', small],
+      ['.', large],
+    ] as const) {
+      const says = `"${written}" is ${large} or ${small}`;
+      const k = key();
+      const line = { ...bank.file(written, ++no), account: 'Bank TND' };
+      t.ok((await refused(bank.tool, line, k)).message.includes(says), says);
+      const lines = await run(bank.tool, answerOf(bank, line, sign), k);
+      t.equal(
+        await first(
+          'BankStatementLine',
+          lines.createdLines[0] as string,
+          'foreignAmount'
+        ),
+        value,
+        `bank line, "${sign}"`
+      );
+      await inBooksIn('TND', async () => {
+        const prices = WAYS['item prices'];
+        const input = prices.file(written, ++no);
+        const key2 = key();
+        t.ok(
+          (await refused(prices.tool, input, key2)).message.includes(says),
+          says
+        );
+        const made = await run(
+          prices.tool,
+          answerOf(prices, input, sign),
+          key2
+        );
+        t.equal(await prices.saved(made), value, `price, "${sign}"`);
+        const [issue] = await importCsvTool.askFirst!({ fyo } as Any, {
+          ...WAYS.invoices.file(written, ++no),
+        });
+        t.ok(issue?.message.includes(says), 'invoices');
+      });
+    }
+  const shown = {
+    ...bank.file('12,500', ++no),
+    account: 'Bank TND',
+    dryRun: true,
+  };
+  shown.content += '2026-03-02;1,250.500;Shown\n';
+  t.equal(Number((await run(bank.tool, shown)).lines[0].amount), 12500);
+});
+
+test('a space for thousands and a comma for decimals', async (t) => {
+  for (const space of [' ', '\u00a0', '\u202f']) {
+    const w = WAYS['bank lines'];
+    const input = w.file(`1${space}250,500`, ++no);
+    const before = await count(w.table);
+    const k = key();
+    const e = await refused(w.tool, input, k);
+    t.ok(e.message.includes('change the decimal separator'), e.message);
+    t.equal(await count(w.table), before, 'nothing made');
+    const dry = { ...answerOf(w, input, ','), dryRun: true };
+    t.equal(Number((await run(w.tool, dry)).lines[0].amount), 1250.5);
+  }
+  t.throws(() => parseBankFileAmount('1 250.500', ','), /decimal separator/);
+  t.equal(parseBankFileAmount('1 250.500', '.'), '1250.500');
+  t.equal(
+    parseBankFileAmount('1\u00a0234 500.25', '.'),
+    '1234500.25',
+    'spaces'
+  );
+  t.end();
+});
+
+test('a constant of a mapping is asked about', async (t) => {
+  const mapping = (field: string, constant: string, sign?: DecimalSign) => ({
+    name: 'constants',
+    documentType: 'SalesInvoice',
+    delimiter: ';',
+    decimalSeparator: sign,
+    fields: [
+      { field: 'party', column: 'who' },
+      { field: 'date', column: 'day' },
+      { field: 'item', column: 'what' },
+      { field: 'quantity', constant: '1' },
+      { field: 'tax', constant: '' },
+      ...[{ field, constant }].filter((x) => x.field !== 'quantity'),
+    ].map((x) => (x.field === field ? { field, constant } : x)),
+  });
+  const k = key();
+  const e = await refused(
+    'set_csv_mapping',
+    mapping('exchangeRate', '25.432'),
+    k
+  );
+  t.ok(
+    e.message.includes(
+      '"25.432" for exchangeRate can mean 25432 or 25.432, and isn\'t guessed: it goes into every document. Send "25432", or "25.4320" if 25.432 is meant.'
+    ),
+    e.message
+  );
+  const set = await run('set_csv_mapping', mapping('exchangeRate', '25432'), k);
+  t.ok(set.changed, 'the same key');
+
+  // One that an older version saved.
+  const filters = { name: 'constants' };
+  const [{ definition }] = (await fyo.db.getAllRaw('CsvImportMapping', {
+    fields: ['definition'],
+    filters,
+  })) as { definition: string }[];
+  const save = (text: string) =>
+    fyo.db.update('CsvImportMapping', { ...filters, definition: text });
+  const before = await count('SalesInvoice');
+  await save(definition.replace('"25432"', '"25.432"'));
+  const input = {
+    mapping: 'constants',
+    content: 'who;day;what\nAbroad;2026-03-02;Hour\n',
+  };
+  const key3 = key();
+  for (const decimalSeparator of [undefined, '.', ','] as const) {
+    const old = await refused(
+      'import_csv',
+      { ...input, decimalSeparator },
+      key3
+    );
+    t.ok(
+      old.message.includes(
+        'In the saved mapping "constants", "25.432" for exchangeRate can mean 25432 or 25.432'
+      ) && old.message.includes('again with set_csv_mapping first'),
+      old.message
+    );
+  }
+  t.equal(await count('SalesInvoice'), before, 'nothing made');
+  await save(definition);
+  t.deepEqual(
+    await importCsvTool.askFirst!({ fyo } as Any, input),
+    [],
+    'saved again, it is taken'
+  );
+  for (const [field, text, sign, currency, decimals, send] of [
+    ['rate', '500.000', '.', 'VND', 0, ['500000', '500']],
+    ['rate', '-1.234', '.', 'USD', 2, ['-1234', '-1.2340']],
+    ['rate', '12,500', ',', 'VND', 0, ['12500', '12,5']],
+    ['quantity', '1,234', ',', 'VND', 0, ['1234', '1,2340']],
+    ['exchangeRate', '1,085', '.', 'EUR', 2, ['1085', '1.0850']],
+    ['exchangeRate', '1.085', ',', 'EUR', 2, ['1085', '1,0850']],
+    ['exchangeRate', '16.250', '.', 'IDR', 2, ['16250', '16.25']],
+    ['vndRate', '25.432', '.', 'USD', 2, ['25432', '25.4320']],
+    ['rate', '12,500', '.', 'TND', 3, ['12500', '12.5']],
+    ['exchangeRate', '1.085', '.', 'EUR', 2, null],
+    ['exchangeRate', '155.250', '.', 'JPY', 0, null],
+    ['exchangeRate', '1,085', ',', 'EUR', 2, null],
+    ['rate', '12.345', '.', 'KWD', 3, null],
+    ['rate', '500000', '.', 'VND', 0, null],
+    ['rate', '1.500.000', ',', 'VND', 0, null],
+    ['invoice', '500.000', '.', 'VND', 0, null],
+  ] as [string, string, DecimalSign, string, number, string[] | null][]) {
+    const issues = constantIssues(
+      { ...mapping(field, text, sign), dateFormat: 'YYYY-MM-DD' } as Any,
+      currency,
+      decimals
+    );
+    const label = `${field} ${text}, "${sign}", ${currency}`;
+    t.deepEqual(
+      issues
+        .flatMap((x) => [...x.message.matchAll(/(?<=(?:Send|or) )"(.*?)"/g)])
+        .map((x) => x[1]),
+      send ?? [],
+      label
+    );
+    // What it says to send is taken, with that value.
+    for (const way of send ?? [])
+      t.deepEqual(
+        constantIssues(
+          { ...mapping(field, way, sign), dateFormat: 'YYYY-MM-DD' } as Any,
+          currency,
+          decimals
+        ),
+        [],
+        `${way} is taken`
+      );
+    if (send)
+      t.equal(
+        Number(parseAmount(send[0], sign)) / Number(parseAmount(send[1], sign)),
+        1000,
+        'a thousand times'
+      );
+  }
 });
 
 test('a call that is done is answered, whatever the mapping is now', async (t) => {
@@ -592,8 +1100,14 @@ test('one answer is kept for a mark, three digits and a column', (t) => {
     // a shows two decimals as well, b three everywhere.
     [
       'money',
-      ['a 12.5', 'b 1234.567', 'b 500.000', 'a 500.000'],
+      ['a 12.5', 'b 1234.560', 'b 500.000', 'a 500.000'],
       ['a 500.000'],
+    ],
+    // Nothing ends in 0 in b: a sheet, where 500.000 was typed.
+    [
+      'money',
+      ['a 12.5', 'b 1234.567', 'b 500.000', 'a 500.000'],
+      ['a 500.000', 'b 500.000'],
     ],
     // A number cell never ends in 0, beside one written out in full.
     ['money', ['a 1500', 'a 12.345', 'a 12.500'], ['a 12.500']],
@@ -604,7 +1118,7 @@ test('one answer is kept for a mark, three digits and a column', (t) => {
         asked(
           of,
           list.map((x) => x.split(' ') as [string, string])
-        ),
+        ).sort(),
         open,
         list.join(', ')
       );
