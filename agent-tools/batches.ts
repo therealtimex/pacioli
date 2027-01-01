@@ -1974,6 +1974,14 @@ export async function requestBatchApproval(
       };
     return taken.length > 0;
   };
+  // Nor an agent's with only a draft that was ever rejected: in an older file
+  // the times can be the wrong way round (the clock went back), so it is
+  // decided anew. A till session's has a drafter too.
+  const askAnew = async (b: BatchRecord) =>
+    b.status === 'approved' &&
+    !draftedBy &&
+    documents.length === 1 &&
+    (await rejectionsOf(fyo, { ...documents[0], action: 'submit' })).length > 0;
   // Issue 407: nor one asked for with another exemption of a customer, or that
   // a Delegate approved and a person has to.
   const remarked = new Set<string>();
@@ -1998,6 +2006,7 @@ export async function requestBatchApproval(
         !(await lapsedBatch(b)) &&
         !(await refusedByRules(b)) &&
         !(await takenBack(b)) &&
+        !(await askAnew(b)) &&
         !(await isRemarked(b)) &&
         // Issue 199: nor a till session's that posting refuses until a
         // second approver approves: it is asked for again.
