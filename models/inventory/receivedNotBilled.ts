@@ -1242,9 +1242,14 @@ export async function linesFor(
   });
   const of = <T>(lines: Map<string, T[]>, names: string[]) =>
     names.flatMap((name) => lines.get(name) ?? []);
+  // One on the freight alone took nothing off the goods.
   const discounted = new Set(
     billLines
-      .filter((l) => hasAny(l, ['itemDiscountAmount', 'itemDiscountPercent']))
+      .filter(
+        (l) =>
+          l.account === account &&
+          hasAny(l, ['itemDiscountAmount', 'itemDiscountPercent'])
+      )
       .map((l) => String(l.parent))
   );
   return {

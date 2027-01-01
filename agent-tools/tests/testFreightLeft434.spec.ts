@@ -11,7 +11,10 @@ import { day, goods, VAT } from './vatGoods287';
 
 type Any = any;
 const FREIGHT = 'Vận chuyển';
-const LISTS = ['otherPrices', 'typedBillsLeft', 'orderVatLeft'];
+const LISTS = [
+  ...['otherPrices', 'typedBillsLeft'],
+  ...['orderVatLeft', 'orderDiscountLeft'],
+];
 const { PurchaseReceipt, PurchaseInvoice } = ModelNameEnum;
 
 for (const kind of ['tt133', 'household'] as const)
@@ -31,7 +34,9 @@ for (const kind of ['tt133', 'household'] as const)
       from: 'receipt' | 'order' | 'typed',
       came: number,
       freight: number,
-      more = 0
+      more = 0,
+      /** 10% off all of the bill, or off its freight alone. */
+      off?: 'bill' | 'freight'
     ) => {
       const party = `Supplier ${++n}`;
       await fyo.doc
@@ -80,9 +85,13 @@ for (const kind of ['tt133', 'household'] as const)
         {
           ...{ ...head, date: day('2026-08-06'), account: g.acc('331') },
           ...(from === 'receipt' ? { backReference: receipt.name } : {}),
+          ...(off === 'bill' ? { discountPercent: 10 } : {}),
         },
         lines.map((l, i) => ({
           ...{ ...l, rate: fyo.pesa(l.rate), tax: VAT, ...line(i) },
+          ...(off === 'freight' && i
+            ? { setItemDiscountAmount: false, itemDiscountPercent: 10 }
+            : {}),
         }))
       );
       const check = await g.read('get_period_close_check', {
@@ -104,7 +113,12 @@ for (const kind of ['tt133', 'household'] as const)
         (a, r) => a + Number(r.credit) - Number(r.debit),
         0
       );
-      return { said, ledger };
+      const lists = LISTS.filter((list) =>
+        ((check[list]?.receipts ?? []) as Any[]).some((x) =>
+          x.receipts.includes(receipt.name)
+        )
+      );
+      return { said, ledger, lists };
     };
     // VAT is in the cost where it can't be deducted.
     const isInCost = kind === 'household';
@@ -119,6 +133,29 @@ for (const kind of ['tt133', 'household'] as const)
           t.equal(ledger, expected ? -expected : 0, `${why}: the ledger`);
           t.deepEqual(said, expected ? [-expected] : [], why);
         }
+    // A discount took something off the goods, and is said with freight too.
+    for (const from of ['order', 'typed'] as const)
+      for (const freight of [0, 50000]) {
+        const its = await left(from, 90000, freight, 0, 'bill');
+        const why = `${from}, 10% off, freight ${freight}`;
+        // Where VAT is in the cost: 72,000 less 64,800 of VAT.
+        t.equal(its.ledger, isInCost ? 7200 : 72000, `${why}: the ledger`);
+        t.deepEqual(its.said, [its.ledger], why);
+        t.deepEqual(its.lists, [
+          from === 'order' ? 'orderDiscountLeft' : 'typedBillsLeft',
+        ]);
+      }
+    // One on the freight alone is none on the goods.
+    for (const from of ['order', 'typed'] as const) {
+      const its = await left(from, 90000, 50000, 0, 'freight');
+      const why = `${from}, 10% off the freight alone`;
+      t.equal(its.ledger, isInCost ? -72000 : 0, `${why}: the ledger`);
+      t.deepEqual(its.said, isInCost ? [-72000] : [], why);
+      t.deepEqual(
+        its.lists,
+        isInCost ? [from === 'order' ? 'orderVatLeft' : 'typedBillsLeft'] : []
+      );
+    }
     // Goods that are billed and still to come count as before.
     const { said } = await left('receipt', 80000, 50000, 2);
     t.deepEqual(said, [isInCost ? -152000 : -80000], 'two more are billed');
