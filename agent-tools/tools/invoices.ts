@@ -48,7 +48,7 @@ import { Money } from 'pesa';
 import {
   POSTABLE_SCHEMAS,
   approvalContent,
-  assertPeriodOpenFor,
+  assertNotRefusedForGood,
   approvalForPosted,
   contentMatches,
   describeApproval,
@@ -2823,9 +2823,9 @@ export async function cancelChecked(
   doc: Doc,
   beforeCancel: () => Promise<void> = () => Promise.resolve()
 ): Promise<void> {
-  // Issue 491: the gate refuses a closed period too, but only after what names
-  // documents to cancel first: they would be cancelled for nothing.
-  await assertPeriodOpenFor(fyo, approvalContent(doc, 'cancel'));
+  // Issues 491, 495: the core and its gate refuse these too, but some only
+  // after what names documents to cancel first.
+  await assertNotRefusedForGood(fyo, doc, { at: 'cancel' });
   // verifier-2 r51: not a receipt or shipment a posted invoice was made from.
   await assertNoPostedInvoiceFrom(fyo, doc);
   await beforeCancel();

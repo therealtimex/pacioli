@@ -56,6 +56,7 @@ import { assertNotClearedByBankLine } from 'models/bank/errors';
 import {
   assertAdjustableEInvoice,
   assertCancellableEInvoice,
+  EInvoiceCancelError,
 } from 'models/einvoice/einvoiceBlock';
 import {
   adjustingSummary,
@@ -131,7 +132,7 @@ import {
   assertPaymentExactApprovable,
   assertPaymentExactRequestable,
 } from './paymentPrecision';
-import { AgentToolError, EXPORT_FIELDS } from './errors';
+import { AgentToolError, EXPORT_FIELDS, toAgentToolError } from './errors';
 import { companyTimeZone, wallClockIn } from 'models/companyTimeZone';
 import {
   assertCancelKeepsStockWorth,
@@ -261,7 +262,11 @@ import {
 } from './tools/pricingApply';
 import { customerAccountingNotOverThreshold } from './tools/sgGstF5';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
-import { srcaSNoCustomerGst } from 'models/baseModels/Invoice/invoiceNow';
+import { settlingJournalEntries } from 'models/baseModels/JournalEntry/journalReference';
+import {
+  assertInvoiceNowCancellable,
+  srcaSNoCustomerGst,
+} from 'models/baseModels/Invoice/invoiceNow';
 import { assertNotOverReturn, assertOverReturnNotApproved } from './overReturn';
 import {
   assertNotRedeemedReturn,
@@ -2719,6 +2724,139 @@ export function livePaymentsError(
   );
 }
 
+const PAYMENT_STAYS = 'PAYMENT_CANNOT_BE_CANCELLED';
+
+/** Where a cancel is refused: asked for, approved (its id), or under way. */
+type CancelStage =
+  | { at: 'request' }
+  | { at: 'cancel' }
+  | { at: 'approve'; id: string };
+
+/**
+ * Issue 495: what refuses the cancel of `doc` whatever else is cancelled: its
+ * closed period or partnership year, its e-invoice, its InvoiceNow file, or a
+ * payment of it that is refused so itself. Asked before all that names
+ * documents to cancel first: they would be cancelled for nothing. The core
+ * and its gate ask the same again.
+ */
+export async function assertNotRefusedForGood(
+  fyo: Fyo,
+  doc: Doc,
+  stage: CancelStage
+): Promise<void> {
+  await assertItselfOpen(fyo, doc, stage);
+  const closed = await closedPaymentError(fyo, doc, stage);
+  if (closed) throw closed;
+}
+
+async function assertItselfOpen(
+  fyo: Fyo,
+  doc: Doc,
+  stage: CancelStage
+): Promise<void> {
+  const content = approvalContent(doc, 'cancel');
+  const field = stage.at === 'approve' ? 'id' : 'name';
+  await assertPeriodOpenFor(fyo, content, field);
+  await assertPartnersYearOpenFor(
+    doc,
+    content,
+    'cancel',
+    field,
+    stage.at === 'request' ? 'request' : 'approve'
+  );
+  try {
+    await assertCancellableEInvoice(doc);
+    await assertInvoiceNowCancellable(doc);
+  } catch (error) {
+    // At the decision no step is asked for: it can't be put right.
+    if (
+      stage.at === 'cancel' ||
+      (stage.at === 'request' && error instanceof EInvoiceCancelError)
+    )
+      throw error;
+    const { message, details } = toAgentToolError(error);
+    throw new AgentToolError(
+      'BUSINESS_RULE_VIOLATION',
+      stage.at === 'request'
+        ? `name: cancelling ${doc.schemaName} ${String(
+            doc.name
+          )} would be refused. ${message} No approval was requested.`
+        : `Approval ${stage.id} can't be approved: ${message} Nothing was approved.`,
+      {
+        ...details,
+        field,
+        action: 'cancel',
+        reason: details?.reason ?? details?.coreCode,
+        schemaName: doc.schemaName,
+        name: doc.name,
+      }
+    );
+  }
+}
+
+/**
+ * The first payment of `doc`, or journal entry that settles it, that can't be
+ * cancelled: why `doc` can't be. A payment in another currency is an entry.
+ */
+async function closedPaymentError(
+  fyo: Fyo,
+  doc: Doc,
+  stage: CancelStage
+): Promise<AgentToolError | null> {
+  const isInvoice = ['SalesInvoice', 'PurchaseInvoice'].includes(
+    doc.schemaName
+  );
+  const entries = isInvoice
+    ? await settlingJournalEntries(fyo, doc.schemaName, String(doc.name))
+    : [];
+  const all = [
+    ...(await livePaymentsOf(fyo, doc)).map((name) => ['Payment', name]),
+    ...entries.map((name) => ['JournalEntry', name]),
+  ];
+  for (const [schemaName, name] of all) {
+    const settling = await loadProjected(fyo, schemaName, name);
+    try {
+      await assertItselfOpen(fyo, settling, stage);
+    } catch (error) {
+      if (!(error instanceof AgentToolError)) throw error;
+      // Its own code and dates are the payment's, not this document's.
+      return new AgentToolError(
+        'BUSINESS_RULE_VIOLATION',
+        `${doc.schemaName} ${String(
+          doc.name
+        )} can't be cancelled, because ${
+          schemaName === 'Payment'
+            ? `its payment ${name}`
+            : `journal entry ${name}, which settles it,`
+        } can't be. Cancel none of its payments${
+          entries.length ? ' or of the entries that settle it' : ''
+        }. ${error.message}${stage.at === 'approve' ? ' Nothing was approved.' : ''}`,
+        {
+          field: stage.at === 'approve' ? 'id' : 'name',
+          reason: PAYMENT_STAYS,
+          schemaName: doc.schemaName,
+          name: doc.name,
+          payment: { schemaName, name, code: error.code, ...error.details },
+        }
+      );
+    }
+  }
+  return null;
+}
+
+/** What the gate says of the posted payments of `doc`; null without any. */
+export async function paymentsInTheWay(
+  fyo: Fyo,
+  doc: Doc
+): Promise<AgentToolError | null> {
+  const payments = await livePaymentsOf(fyo, doc);
+  if (!payments.length) return null;
+  return (
+    (await closedPaymentError(fyo, doc, { at: 'cancel' })) ??
+    livePaymentsError(doc.schemaName, String(doc.name), payments)
+  );
+}
+
 /**
  * Where a journal entry's approval content, as it would post, does not
  * balance: its debit and credit totals, and why when a cause is known. The
@@ -3048,9 +3186,8 @@ export async function requestApproval(
       )
     )
       await assertRejectionNamed(fyo, again, all);
-    // Issue 491: a closed period before all that names documents to cancel
-    // first: they would be cancelled for nothing.
-    await assertPeriodOpenFor(fyo, approvalContent(doc, action));
+    // Issues 491, 495: what no step can change, before all that names steps.
+    await assertNotRefusedForGood(fyo, doc, { at: 'request' });
     const payments = await livePaymentsOf(fyo, doc);
     if (payments.length)
       throw livePaymentsError(args.schemaName, args.name, payments);
@@ -3061,9 +3198,6 @@ export async function requestApproval(
     // Issue 317: nor a refund that a journal entry ties to its note.
     if (doc.schemaName === 'Payment' || doc.schemaName === 'JournalEntry')
       await assertRefundNotTied(doc);
-    // #114 round 2 (D): an issued, or maybe issued, e-invoice: the core's
-    // cancel refuses it (EINVOICE_ISSUED / EINVOICE_PENDING), so say so now.
-    await assertCancellableEInvoice(doc);
     // Issue 201: nor a return whose points have been used since.
     await assertReturnedPointsUnspent(doc, 'name');
     // Issue 208: nor one that would leave goods worth less than nothing.
@@ -3745,9 +3879,9 @@ async function decideApprovalNow(
   if (input.decision === 'approve' && approval.action === 'submit')
     await assertPaymentExactApprovable(doc, `Approval ${id}`, false);
   if (input.decision === 'approve' && approval.action === 'cancel') {
-    // Issue 491: a closed period before all that names documents to cancel
-    // first, as at the request.
-    await assertPeriodOpenFor(fyo, approvalContent(doc, 'cancel'), 'id');
+    // Issues 491, 495: what no step can change before all that names steps,
+    // as at the request.
+    await assertNotRefusedForGood(fyo, doc, { at: 'approve', id });
     // Issue 201: nor the cancel of one whose points have been used since.
     await assertReturnedPointsUnspent(doc, 'id', `Approval ${id}`);
     // Issue 208: nor one that would leave goods worth less than nothing.
