@@ -65,7 +65,10 @@ const clean = (t: test.Test, note: Any) => {
 };
 
 test('which typed bills are asked about', async (t) => {
-  const { supplier, receive, type } = await company();
+  const { c, supplier, receive, type } = await company();
+  await c.write('update_accounting_settings', {
+    ...{ enableDiscounting: true, discountAccount: c.acc('711') },
+  });
   const usd = { exchangeRate: '25340' };
   const MADE = true;
   const rows: [
