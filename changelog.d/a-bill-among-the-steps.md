@@ -1,3 +1,0 @@
-### Fixed
-
-- **A later bill in the list of documents to cancel first** (Refs #485, #488, #491). Before you cancel a debit note or a supplier return, Pacioli can list later documents to cancel first. In v0.4.99, that list could tell you to restore a later bill with its original details, even when Pacioli can’t enter its discount again. It could also call that bill a debit note. The list now warns about the discount and asks about filed VAT returns before the first step. If you haven’t agreed with your accountant how to record the discounted price, cancel nothing. Even when the only document to cancel first is another supplier return, Pacioli now asks you to check that you can record any corrected return of billed units against a debit note covering those units.
