@@ -242,7 +242,7 @@ const mappingSpec = s.object(
     decimalSeparator: s.optional(
       s.enum(
         ['.', ','] as const,
-        'Default ".", but asked for when the file can be read in two ways (500.000). Use a space, apostrophe or the other separator only for groups of three digits before the decimal point.'
+        'Leave it out unless you know how this file writes its numbers: given, it is taken as the answer and nothing is asked. Left out, it is ".", and the import asks when the file can be read in two ways (500.000). The other sign, a space or an apostrophe is read only between groups of three digits before the decimal sign.'
       )
     ),
     delimiter: s.optional(

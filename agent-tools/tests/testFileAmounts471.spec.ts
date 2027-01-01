@@ -2,16 +2,19 @@
  * Issue 471, files: 500.000 is asked about before an import, unless the file
  * itself shows what its dot means. All names and figures are made up.
  */
+import { execFileSync } from 'child_process';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { AgentToolError } from '../errors';
 import { parseBankAmount } from '../imports/bankLayouts';
 import { parseAmount } from '../imports/csvImport';
-import { FileCell, twoWayCells } from '../imports/fileAmounts';
+import { FileCell, commaRateIssues, twoWayCells } from '../imports/fileAmounts';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { importCsvTool } from '../tools/csvImport';
 import { accountName, setupVnTestFyo } from './vnFixture';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -48,6 +51,9 @@ test('the rule: what a file shows by itself isn’t asked', (t) => {
     ['kilos', ['1.500'], 'number', 2, ['1.500']],
     ['kilos, comma', ['12,500'], 'number', 2, ['12,500']],
     ['a rate in đồng', ['25.432'], 'rate', 0, ['25.432']],
+    ['đồng for a dollar', ['25.432', '25432.5'], 'dong', 2, ['25.432']],
+    ['one typed', ['12.5', '1234.567', '500.000'], 'money', 2, ['500.000']],
+    ['small ones', ['0.125', '2.5', '500.000'], 'money', 0, ['500.000']],
     ['typed in two ways', ['500.000', '1500000'], 'money', 0, ['500.000']],
     ['the same, dollars', ['500.000', '1500000'], 'money', 2, ['500.000']],
     ['đồng, no zeros', ['12.345', '1500000'], 'money', 0, ['12.345']],
@@ -59,6 +65,24 @@ test('the rule: what a file shows by itself isn’t asked', (t) => {
   ];
   for (const [label, texts, of, decimals, asked] of rows)
     t.deepEqual(open(texts, of, decimals), asked, label);
+  const two = (price: string[], amount: string[], of: FileCell['of']) =>
+    twoWayCells(
+      [
+        ...price.map((text, i) => ({ line: i, column: 'price', text, of })),
+        ...amount.map((text, i) => ({
+          line: i,
+          column: 'amount',
+          text,
+          of: 'money' as const,
+        })),
+      ],
+      2
+    ).map((c) => c.text);
+  const shown = ['500.000', '31417.000'];
+  t.deepEqual(two(shown, ['1234.50'], 'money'), [], 'two decimals beside it');
+  t.deepEqual(two(['500.000'], ['31417.000'], 'money'), [], 'another column');
+  for (const amount of ['12.50', '1500', '31417.000'])
+    t.deepEqual(two(['25.432'], [amount], 'dong'), ['25.432'], `and ${amount}`);
   const mixed: FileCell[] = [
     { line: 2, column: 'price', text: '500.000', of: 'money' },
     { line: 2, column: 'kilos', text: '0.500', of: 'number' },
@@ -69,6 +93,19 @@ test('the rule: what a file shows by itself isn’t asked', (t) => {
     [],
     'nor is a cell asked that the import doesn’t take'
   );
+  t.end();
+});
+
+test('the answer "," doesn’t make 1085 of a rate of 1.085', (t) => {
+  const rate = (text: string, decimals: number, of: FileCell['of'] = 'rate') =>
+    commaRateIssues([{ line: 2, column: 'rate', text, of }], decimals);
+  const [issue] = rate('1.085', 2);
+  t.ok(issue.message.includes('line 2, rate: '), issue.message);
+  t.ok(issue.message.includes('"1.085" is 1085'));
+  for (const text of ['1,085', '1085', '1.5', '1.085,25'])
+    t.deepEqual(rate(text, 2), [], text);
+  t.deepEqual(rate('25.432', 0), [], 'đồng');
+  t.deepEqual(rate('1.085', 2, 'money'), [], 'an amount');
   t.end();
 });
 
@@ -209,7 +246,9 @@ const WAYS: Record<string, Way> = {
         .replace('0001234', `000${5000 + no}`)
         .replace(
           ',31417,0.1,3142,',
-          `,${a},0.1,${a === '500.000' ? '50.000' : '70000'},`
+          `,${a},0.1,${
+            { '500.000': '50.000', '1.500.000': '150000' }[a] ?? '70000'
+          },`
         ),
     }),
     saved: (r) =>
@@ -278,7 +317,13 @@ for (const [label, w] of Object.entries(WAYS))
       for (const dryRun of [true, false]) {
         const e = await refused(w.tool, { ...input, dryRun }, k);
         t.equal(e.code, 'VALIDATION_ERROR');
-        for (const part of ['"500.000" is 500000 or 500', 'line ', 'ask'])
+        for (const part of [
+          '"500.000" is 500000 or 500',
+          'line ',
+          'ask',
+          'typed as text',
+          'a key of its own',
+        ])
           t.ok(e.message.includes(part), `${label}: says ${part}`);
       }
       t.equal(await count(w.table), before, 'nothing made');
@@ -370,6 +415,154 @@ test('what was chosen or shown isn’t asked again', async (t) => {
   });
   t.ok(many.message.includes('and 2 more like these'), many.message);
   t.ok(many.message.includes('"1.500" is 1500 or 1.5'));
+});
+
+const itemMapping = (name: string, delimiter: string) =>
+  run('set_csv_mapping', {
+    name,
+    documentType: 'Item',
+    delimiter,
+    fields: [
+      { field: 'name', column: 'name' },
+      { field: 'rate', column: 'price' },
+      { field: 'for', constant: 'Both' },
+      { field: 'itemType', constant: 'Service' },
+      { field: 'tax', constant: '' },
+      { field: 'incomeAccount', constant: accountName('5113-05') },
+      { field: 'expenseAccount', constant: accountName('64227') },
+    ],
+  });
+
+/** A workbook with these files, not compressed. */
+function workbook(files: Record<string, string>): Buffer {
+  const parts: Buffer[] = [];
+  const list: Buffer[] = [];
+  let at = 0;
+  for (const [name, text] of Object.entries(files)) {
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(name.length, 26);
+    const entry = Buffer.alloc(46);
+    entry.writeUInt32LE(0x02014b50, 0);
+    entry.writeUInt32LE(Buffer.byteLength(text), 20);
+    entry.writeUInt16LE(name.length, 28);
+    entry.writeUInt32LE(at, 42);
+    const part = Buffer.concat([local, Buffer.from(name + text)]);
+    parts.push(part);
+    list.push(entry, Buffer.from(name));
+    at += part.length;
+  }
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(parts.length, 10);
+  end.writeUInt32LE(at, 16);
+  return Buffer.concat([...parts, ...list, end]);
+}
+
+test('a converted sheet: what ends in 0 was typed as text', async (t) => {
+  const text = (v: string) => `<c t="inlineStr"><is><t>${v}</t></is></c>`;
+  const row = (name: string, price: string) =>
+    `<row>${text(name)}${price}</row>`;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-471-'));
+  const file = path.join(dir, 'prices.xlsx');
+  fs.writeFileSync(
+    file,
+    workbook({
+      'xl/workbook.xml': '<workbook><sheet name="A" r:id="r1"/></workbook>',
+      'xl/_rels/workbook.xml.rels':
+        '<Relationship Id="r1" Target="sheet1.xml"/>',
+      'xl/sheet1.xml': [
+        row('name', text('price')),
+        row('Number, whole', '<c><v>500000.000</v></c>'),
+        row('Number', '<c><v>12.5</v></c>'),
+        row('Typed', text('500.000')),
+      ].join(''),
+    })
+  );
+  const content = execFileSync(
+    'node',
+    [path.join(__dirname, '..', 'xlsx-csv.mjs'), file],
+    { encoding: 'utf8' }
+  );
+  fs.rmSync(dir, { recursive: true });
+  t.ok(/,500000\r?\n/.test(content), content);
+  await itemMapping('sheet', ',');
+  const e = await refused('import_csv', { mapping: 'sheet', content });
+  t.ok(e.message.includes('line 4, price: "500.000" is 500000 or 500'));
+  t.notOk(e.message.includes('line 3'), 'only the typed one');
+  t.ok(e.message.includes('was typed as text'), e.message);
+});
+
+test('a comma for the amounts doesn’t reach the rates', async (t) => {
+  const settings = fyo.singles.SystemSettings as Any;
+  const { currency } = settings;
+  const ask = (input: Any) =>
+    importCsvTool.askFirst!({ fyo } as Any, { mapping: 'rates', ...input });
+  const rates = (column: string) =>
+    run('set_csv_mapping', {
+      name: 'rates',
+      documentType: 'SalesInvoice',
+      delimiter: ';',
+      fields: [
+        { field: 'party', column: 'who' },
+        { field: 'date', column: 'day' },
+        { field: 'item', column: 'what' },
+        { field: 'quantity', constant: '1' },
+        { field: 'tax', constant: '' },
+        { field: 'rate', column: 'price' },
+        { field: column, column: 'fx' },
+      ],
+    });
+  const content =
+    'who;day;what;price;fx\nBuyer;2026-03-02;Hour;1.234,50;1.085\n';
+  const dong = content.replace('1.234,50', '12.50').replace('1.085', '25.432');
+  await rates('exchangeRate');
+  const inDong = await ask({ content, decimalSeparator: ',' });
+  settings.currency = 'USD';
+  try {
+    const [issue, ...more] = await ask({ content, decimalSeparator: ',' });
+    t.ok(issue.message.includes('line 2, fx: '), issue.message);
+    t.equal(more.length, 0);
+    t.deepEqual(await ask({ content, decimalSeparator: '.' }), []);
+    await rates('vndRate');
+    const [asked] = await ask({ content: dong });
+    t.ok(asked.message.includes('"25.432" is 25432 or 25.432'), asked.message);
+    t.deepEqual(await ask({ content: dong, decimalSeparator: ',' }), []);
+  } finally {
+    settings.currency = currency;
+  }
+  t.deepEqual(inDong, [], 'in books in đồng it is a thousand');
+});
+
+test('a call that is done is answered, whatever the mapping is now', async (t) => {
+  const w = WAYS['item prices'];
+  // Read with commas, its second line is wider than the first.
+  const { content } = w.file('900000', ++no);
+  const input = { mapping: 'moves', content: content.replace(' ', ', ') };
+  await itemMapping('moves', ';');
+  const k = key();
+  const done = await run(w.tool, input, k);
+  await itemMapping('moves', ',');
+  const calls = await count('AgentToolCall');
+  t.ok(await refused(w.tool, input), 'a new call can’t read the file');
+  t.equal(await count('AgentToolCall'), calls, 'which is found while asking');
+  t.deepEqual(await run(w.tool, input, k), done, 'the same call is answered');
+});
+
+test('only amounts in millions: the refusal names the sign', async (t) => {
+  for (const label of ['VAT list', 'journal']) {
+    const w = WAYS[label];
+    const input = w.file('1.500.000', ++no);
+    let said = '';
+    try {
+      said = JSON.stringify(await run(w.tool, input));
+    } catch (e) {
+      said = (e as Error).message;
+    }
+    t.ok(/is not a number with .*decimalSeparator/.test(said), said);
+    const out = await run(w.tool, answerOf(w, input, ','));
+    t.equal(await w.saved(out), 1500000, `${label}: and it works`);
+  }
 });
 
 test('a bank account in dinars, and a file that was imported before', async (t) => {

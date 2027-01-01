@@ -27,7 +27,7 @@ import { csvLineIndex } from 'models/bank/csvSource';
 import { createHash } from 'crypto';
 import { Units, ZERO, abs, formatUnits, parseUnits } from '../decimal';
 import { isAccountCode } from './accounts';
-import { readAmount } from './csvImport';
+import { otherSign, readAmount } from './csvImport';
 import type { DecimalSign, SeeCell } from './fileAmounts';
 import { canonical } from '../store';
 
@@ -167,7 +167,7 @@ export function parseNkc(
           message: `debit/credit "${cell(r, 10)}"/"${cell(
             r,
             11
-          )}" is not a number`,
+          )}" is not a number${otherSign([cell(r, 10), cell(r, 11)], sign)}`,
         });
       } else {
         skippedRows++;

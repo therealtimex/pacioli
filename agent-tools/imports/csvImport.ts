@@ -483,6 +483,18 @@ export function readAmount(text: string, decimal?: '.' | ','): string | null {
   return decimal ? parseAmount(text, decimal) : null;
 }
 
+/** Issue 471, after "is not a number": the sign that would read it, if any. */
+export function otherSign(texts: string[], decimal?: '.' | ','): string {
+  const other = decimal === ',' ? '.' : ',';
+  const isRead = (text: string) =>
+    readAmount(text, decimal) === null && parseAmount(text, other) !== null;
+  return texts.some(isRead)
+    ? ` with "${
+        decimal ?? '.'
+      }" for decimals. If the file has "${other}" for them, send the import again with decimalSeparator "${other}"`
+    : '';
+}
+
 /** Issue 471: the cells of a file that a mapping reads as amounts. */
 export function amountCells(m: CsvMapping, rows: CsvRow[]): FileCell[] {
   const fields = m.fields.flatMap((f) => {
@@ -494,6 +506,8 @@ export function amountCells(m: CsvMapping, rows: CsvRow[]): FileCell[] {
         ? 'number'
         : f.field === 'exchangeRate'
         ? 'rate'
+        : f.field === 'vndRate'
+        ? 'dong'
         : 'money';
     return [{ column: f.column, key: colKey(f.column), of }];
   });

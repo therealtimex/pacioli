@@ -22,7 +22,7 @@ import { csvLineIndex } from 'models/bank/csvSource';
 import { VAT_CATEGORIES, VatCategory } from 'regional/vn';
 import { getCurrencyMinorUnit } from 'utils/currency';
 import { Units, ZERO, parseUnits } from '../decimal';
-import { readAmount } from './csvImport';
+import { otherSign, readAmount } from './csvImport';
 import type { DecimalSign, SeeCell } from './fileAmounts';
 import { parseSourceDate } from './nkc';
 
@@ -394,7 +394,10 @@ export function parseVatList(
       if (!text) return ZERO;
       see?.({ line: row, column: key, text, of: 'money' });
       const v = parseUnits(readAmount(text, sign) ?? '');
-      if (v === null) problems.push(`${key} "${text}" is not a number`);
+      if (v === null)
+        problems.push(
+          `${key} "${text}" is not a number${otherSign([text], sign)}`
+        );
       return v ?? ZERO;
     };
     const net = amount('net');

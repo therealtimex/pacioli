@@ -58,6 +58,7 @@ import {
 import { decimalSeparatorInput } from '../imports/decimalSign';
 import {
   amountsRead,
+  commaRateIssues,
   companyMinor,
   twoWayCells,
   twoWayIssues,
@@ -419,13 +420,14 @@ export const importCsvTool: WriteTool = {
    * doesn't answer. A saved "," does.
    */
   async askFirst({ fyo }, input: ImportArgs) {
-    if (input.decimalSeparator) return [];
+    if (input.decimalSeparator === '.') return [];
     const mapping = await getCsvMapping(fyo, input.mapping.trim());
-    if (!mapping || mapping.decimalSeparator === ',') return [];
+    if (!mapping) return [];
     const { rows } = readCsv(input.content, mapping.delimiter);
-    return twoWayIssues(
-      twoWayCells(amountCells(mapping, rows), companyMinor(fyo))
-    );
+    const cells = amountCells(mapping, rows);
+    return [input.decimalSeparator, mapping.decimalSeparator].includes(',')
+      ? commaRateIssues(cells, companyMinor(fyo))
+      : twoWayIssues(twoWayCells(cells, companyMinor(fyo)));
   },
   async run(ctx, input: ImportArgs, call) {
     const { fyo } = ctx;

@@ -7,7 +7,7 @@
  * quantities, as a person may write them in two ways):
  * - "1.500.000" or "1.234,50": the dot sets thousands apart;
  * - "31417.000" or "0.500": it is the decimal one, in files with three
- *   decimals in every cell;
+ *   decimals in every cell, so not beside "12.5" in the same column;
  * - "12.5": it is the decimal one in files without needless zeros, as a
  *   spreadsheet's. Such a file has 12.345, but never 500.000.
  */
@@ -25,8 +25,11 @@ export interface FileCell {
   line: number;
   column: string;
   text: string;
-  /** `rate`: an exchange rate, the books' currency for one of another. */
-  of: 'money' | 'number' | 'rate';
+  /**
+   * `rate`: an exchange rate, the books' currency for one of another. `dong`:
+   * the đồng for one unit of the books' currency. 25.432 is 25432 there.
+   */
+  of: 'money' | 'number' | 'rate' | 'dong';
 }
 
 /** What a reader calls for each cell that it reads as an amount. */
@@ -92,12 +95,12 @@ export function twoWayCells(
   used: (cell: FileCell) => boolean = () => true
 ): TwoWays[] {
   const out: TwoWays[] = [];
-  for (const of of ['money', 'number', 'rate'] as const) {
+  for (const kind of ['money', 'number', 'rate', 'dong'] as const) {
     const all = cells
-      .filter((c) => c.of === of)
+      .filter((c) => c.of === kind)
       .map((cell) => ({ cell, shape: shapeOf(cell.text) }));
     const has = (f: (x: Shape) => unknown) => all.some((x) => f(x.shape));
-    const isOpen = (two: NonNullable<Shape['two']>) => {
+    const isOpen = (two: NonNullable<Shape['two']>, column: string) => {
       const { mark, decimal } = two;
       const other = mark === '.' ? ',' : '.';
       if (has((x) => x.groups === mark || x.decimal?.mark === other))
@@ -105,22 +108,28 @@ export function twoWayCells(
         return mark === '.';
       if (mark === ',')
         // An amount with a comma is taken as thousands, as before.
-        return of === 'number' && !has((x) => x.groups === ',');
+        return kind === 'number' && !has((x) => x.groups === ',');
+      if (kind === 'dong') return true;
       // Where it is how such a number is written: dinars, and 1.085.
-      if (of === 'money' && decimals > 2) return false;
-      if (of === 'rate' && decimals > 0) return false;
-      if (has((x) => x.decimal?.mark === '.' && x.decimal.places === 3))
-        return false;
+      if (kind === 'money' && decimals > 2) return false;
+      if (kind === 'rate' && decimals > 0) return false;
+      const places = (x: Shape) =>
+        x.decimal?.mark === '.' ? x.decimal.places : undefined;
+      const isUneven = all.some(
+        ({ cell, shape }) =>
+          cell.column === column && (places(shape) ?? 3) !== 3
+      );
+      if (!isUneven && has((x) => places(x) === 3)) return false;
       if (decimal.split('.')[1]?.length !== 3) return true;
       // Written out in full elsewhere: no dots between thousands. In đồng,
       // where 12.345 is hardly ever twelve, that isn't enough.
       return !(
         has((x) => x.decimal?.mark === '.') ||
-        (of === 'number' || decimals > 0 ? has((x) => x.isPlain) : false)
+        (kind === 'number' || decimals > 0 ? has((x) => x.isPlain) : false)
       );
     };
     for (const { cell, shape } of all)
-      if (shape.two && used(cell) && isOpen(shape.two)) {
+      if (shape.two && used(cell) && isOpen(shape.two, cell.column)) {
         const sign = /^\s*[(\-\u2012-\u2014\u2212\uFF0D]/.test(cell.text)
           ? '-'
           : '';
@@ -159,9 +168,32 @@ export function twoWayIssues(
   return [
     {
       field: answer,
-      message: `The file has numbers that can be read in two ways, and they aren't guessed: ${shown}${more}. Nothing was imported or recorded. Send the same call again with ${answer} "${grouped}" if ${cell} means ${whole} there, or "${point}" if it means ${decimal}. Go by who made the file: a spreadsheet converted with \`yarn xlsx:csv\` has "." for decimals; in a file from a Vietnamese or European program, or typed by hand, 500.000 is often half a million. If you can't tell, show the Human one of these lines and ask. Don't choose one only to get on: the amounts would be a thousand times too small or too large`,
+      message: `The file has numbers that can be read in two ways, and they aren't guessed: ${shown}${more}. Nothing was imported or recorded. Find out first which it is: from the program that made the file, or show the Human one of these lines with both values and ask. In a sheet converted with \`yarn xlsx:csv\`, number cells have "." for decimals and never end in 0 after it: 500.000 or 12.500 there was typed as text and is often meant as thousands, so ask. Don't choose one only to get on: the amounts would be a thousand times too small or too large. Then send the same call again with ${answer} "${grouped}" if ${cell} means ${whole} there, or "${point}" if it means ${decimal}. The answer holds for every number in the file, quantities and rates too: if some are written the other way, have those cells corrected first. Send it with dryRun: true and a key of its own first, and show the Human amountsRead`,
     },
   ];
+}
+
+/**
+ * With "," for decimals a rate of 1.085 would be 1085. In books whose currency
+ * has decimals that is hardly ever a rate, and it isn't asked about when the
+ * sign is open, so the answer for the amounts mustn't turn it into one.
+ */
+export function commaRateIssues(
+  cells: FileCell[],
+  decimals: number
+): FieldIssue[] {
+  if (decimals <= 0) return [];
+  return cells.flatMap((cell) => {
+    const two = cell.of === 'rate' ? shapeOf(cell.text).two : undefined;
+    if (two?.mark !== '.') return [];
+    const text = JSON.stringify(cell.text.trim());
+    return [
+      {
+        field: 'content',
+        message: `line ${cell.line}, ${cell.column}: with "," as the decimal sign the exchange rate ${text} is ${two.whole}, which is hardly ever right in these books. Nothing was imported or recorded. If it is ${two.decimal}, have it written with a comma in the file; if it is ${two.whole}, without the dot`,
+      },
+    ];
+  });
 }
 
 export const companyMinor = (fyo: Fyo): number =>

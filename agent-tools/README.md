@@ -87,10 +87,15 @@ Failure: `{ "success": false, "tool", "error", "code", "details" }`.
   file itself shows its sign ("31417.000", "12.5" or "1.500.000" in the same kind
   of column), or it was chosen: a mapping saved with ",", or `decimalSeparator`
   in the call. Answer with `decimalSeparator` (for a bank statement
-  `mapping.decimalSeparator`) and the same key. Go by who made the file, and ask
-  the Human if you can't tell. The preview and the result say what was read
+  `mapping.decimalSeparator`) and the same key. Take the sign from the program that
+  made the file, or ask the Human. It holds for every number in the file.
+  In a sheet converted with `yarn xlsx:csv`, 500.000 was typed as text: ask.
+  The preview and the result say what was read
   (`amountsRead`: count, sum, smallest, largest and examples); a ready bank
-  layout lists its lines only.
+  layout lists its lines only, and a bank's amounts show before `invertSign`.
+  After an answer, send the import with `dryRun: true` and a key of its own
+  first, and show the Human the sum, the largest and one example. Item prices
+  and bank lines stand at once.
 - **Words for people may group figures; data fields never do.** Every
   amount field is a decimal string as typed (`"95000000.00"`); only PDFs
   and an answer's owner `sentence` (`{ en, vi, parts }`, issue 239) write a
