@@ -16,6 +16,7 @@
 import type { Fyo } from 'fyo';
 import { withDbTransaction } from 'models/dbTransaction';
 import { inOneRequest } from 'models/requestReads';
+import { isRawDatabaseError, NotSavedError } from 'utils/sqlError';
 import { recordApprovalEvent } from './approvalEvents';
 import type {
   ApprovalAction,
@@ -691,7 +692,13 @@ async function askedAgain(
       return actionId;
     });
   } catch (error) {
-    if (error instanceof AgentToolError) return null;
-    throw error;
+    // A database error stops the withdrawal too: nothing can be saved now.
+    if (error instanceof NotSavedError || isRawDatabaseError(error))
+      throw error;
+    // Anything else, the core's own errors too, is only about the new request.
+    if (!(error instanceof AgentToolError))
+      // eslint-disable-next-line no-console
+      console.error('[pacioli] withdrawal: no new request', error);
+    return null;
   }
 }

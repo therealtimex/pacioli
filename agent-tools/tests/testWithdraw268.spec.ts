@@ -10,7 +10,7 @@ import { approverActionVerifies } from '../selfApproval';
 import { withdrawApproval } from '../withdraw';
 import { withdrawalsIn } from '../withdrawals';
 import type { Company } from './rulesCompany359';
-import { INVOICE, rule, told, withCompany } from './rulesCompany359';
+import { INVOICE, refusal, rule, told, withCompany } from './rulesCompany359';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -552,3 +552,52 @@ withCompany('268: rules by kind still hold', async (t, c) => {
   );
   t.equal(await told(() => c.decide(w.newRequest!.id)), 'accepted');
 });
+
+// core-dev, v0.4.100: a stop never fails because the request after it does.
+for (const [what, error, holds] of [
+  ['an error of the core', () => new Error('No such account'), true],
+  ['a fault in the program', () => new TypeError('x is undefined'), true],
+  [
+    'the file in use',
+    () =>
+      Object.assign(new Error('database is locked'), { code: 'SQLITE_BUSY' }),
+    false,
+  ],
+] as [string, () => Error, boolean][])
+  withCompany(`268, the new request fails: ${what}`, async (t, c) => {
+    const { name, id } = await approved(c, c.lan);
+    const acts = () =>
+      knexRows(c, 'ApproverAction', { action: 'approval_withdrawn' });
+    const proto = (c.fyo.doc.models.SalesInvoice as Any).prototype;
+    const own = Object.getOwnPropertyDescriptor(proto, 'getPosting');
+    const was = proto.getPosting;
+    let failed = 0;
+    // Only once the withdrawal is written, as the new request is made.
+    proto.getPosting = async function (this: Any) {
+      if ((await acts()).length && ++failed) throw error();
+      return await was.call(this);
+    };
+    let said: Any;
+    try {
+      said = await refusal(async () => {
+        const w = await withdraw(c, id, c.lan);
+        t.equal(w.newRequest, null, 'no new request');
+      });
+    } finally {
+      if (own) Object.defineProperty(proto, 'getPosting', own);
+      else delete proto.getPosting;
+    }
+    t.ok(failed > 0, 'it did fail there');
+    t.equal(said.code === 'accepted', holds, 'whether it is withdrawn');
+    t.equal((await acts()).length, holds ? 1 : 0, 'one act, or none at all');
+    const all = await knexRows(c, 'AgentApproval', { referenceName: name });
+    t.equal(all.length, 1, 'nothing left of the new request');
+    const post = await refusal(() => c.post(name));
+    t.equal(await c.posted(name), !holds, 'posts only if it still stands');
+    if (!holds) return;
+    t.equal(post.details?.reason, 'WITHDRAWN');
+    const next = await c.ask(name);
+    await c.decide(next, c.lan);
+    await c.post(name);
+    t.ok(await c.posted(name), 'asked for again by the agent');
+  });
