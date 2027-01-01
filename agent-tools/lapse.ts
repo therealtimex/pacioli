@@ -24,6 +24,7 @@
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import {
+  CANCEL_REFUSAL_CODES,
   SUBMIT_REFUSAL_CODES,
   eventsOf,
   recordApprovalEvent,
@@ -215,6 +216,54 @@ export async function recordSubmitRefusal(
     agentId: by.agentId ?? null,
     callKey: by.key ?? null,
   });
+}
+
+/**
+ * At cancel_document: a refusal by a core or tool rule, recorded on the
+ * approval that would have cancelled it, so that whoever approved it can see
+ * why nothing happened. It is the submit's record (`submitRefused`): the
+ * approval's own `action` says which of the two it was. As there, a refusal
+ * by the approval itself isn't recorded. A cancel has no batch, and the
+ * approval stays as it is: once the cause is put right, it cancels.
+ */
+export async function recordCancelRefusal(
+  fyo: Fyo,
+  doc: Doc,
+  error: unknown,
+  by: { agentId?: string | null; key?: string | null }
+): Promise<void> {
+  const e = error instanceof AgentToolError ? error : toAgentToolError(error);
+  if (!CANCEL_REFUSAL_CODES.includes(e.code)) return;
+  const schemaName = doc.schemaName;
+  const name = doc.name as string;
+  const row = (await fyo.db.exists(schemaName, name))
+    ? await fyo.db.get(schemaName, name, ['submitted', 'cancelled'])
+    : null;
+  if (!row?.submitted || row.cancelled) return;
+  const content = await loadProjected(fyo, schemaName, name)
+    .then((d) => approvalContent(d, 'cancel'))
+    .catch(() => null);
+  if (!content) return;
+  const origin = currentOrigin();
+  const takenBack = takenBackRead(fyo, schemaName, name);
+  const of = { schemaName, name, action: 'cancel' as const };
+  for (const a of await listApprovalRecords(fyo, of)) {
+    if (a.status !== 'approved' || a.consumedAt) continue;
+    if (originOf(a) !== origin || !contentMatches(a, content)) continue;
+    if ((await lapseNow(fyo, a)) || (await takenBack(a))) continue;
+    if (!(await checksNow(fyo, { id: a.id, kind: 'approval' }))) continue;
+    await recordApprovalEvent(fyo, {
+      approval: a.id,
+      kind: 'submitRefused',
+      schemaName,
+      name,
+      code: e.code,
+      message: e.message,
+      agentId: by.agentId ?? null,
+      callKey: by.key ?? null,
+    });
+    return;
+  }
 }
 
 /** Whether today's approver key can check this approval or batch. */

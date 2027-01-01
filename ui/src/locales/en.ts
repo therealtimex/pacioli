@@ -722,6 +722,12 @@ export default language({
       'a price or discount rule changed after the approval, so its prices no longer held when it was posted',
     'refusal.ACCOUNT_DISABLED':
       'it posts to an account that was disabled after the approval, so it could not be posted',
+    'approval.refusedLast.cancel':
+      'Approved, but nothing was cancelled. Pacioli refused it at the last try, {at}.',
+    'approval.refusedLast.submit':
+      'Approved, but nothing was posted. Pacioli refused it at the last try, {at}.',
+    'approval.refusedLast.next':
+      'Ask your agent what has to be put right first.',
     'lapsed.refusedKnown': '{at}, {document}: {reason}.',
     'lapsed.serverWords': "The server's words",
     'nav.groupRefs': 'Accounts on groups',

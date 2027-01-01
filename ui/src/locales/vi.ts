@@ -691,6 +691,12 @@ export default language({
       'quy tắc giá hoặc chiết khấu đã thay đổi sau khi duyệt, nên giá không còn đúng khi ghi sổ',
     'refusal.ACCOUNT_DISABLED':
       'chứng từ ghi vào tài khoản đã bị ngừng sử dụng sau khi duyệt, nên không ghi sổ được',
+    'approval.refusedLast.cancel':
+      'Đã duyệt, nhưng chưa hủy được gì. Pacioli đã từ chối ở lần thử gần nhất, {at}.',
+    'approval.refusedLast.submit':
+      'Đã duyệt, nhưng chưa ghi sổ được gì. Pacioli đã từ chối ở lần thử gần nhất, {at}.',
+    'approval.refusedLast.next':
+      'Hãy hỏi agent của bạn cần xử lý điều gì trước.',
     'lapsed.refusedKnown': '{at}, {document}: {reason}.',
     'lapsed.serverWords': 'Nguyên văn của máy chủ',
     'nav.groupRefs': 'Tài khoản tổng hợp',

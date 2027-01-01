@@ -128,7 +128,7 @@ import { customerExemptNow } from '../exemptionMoved';
 import { taxSetSince } from '../taxLeftOut';
 import { invoicedBeforeField, leftLaterField } from '../fuelVat';
 import { postedWithoutTax } from '../itemTaxNow';
-import { recordSubmitRefusal } from '../lapse';
+import { recordCancelRefusal, recordSubmitRefusal } from '../lapse';
 import {
   countsAsExempt,
   customerExemption,
@@ -2994,7 +2994,13 @@ export const cancelDocument: WriteTool = {
     // Issue 281: the later documents that keep a cost that counted it, as
     // they are now: a sale made since the approval among them.
     const keeps = await keepsOfCancel(doc);
-    await cancelChecked(fyo, doc, () => call.attach(input.schemaName, input.name));
+    try {
+      await cancelChecked(fyo, doc, () => call.attach(input.schemaName, input.name));
+    } catch (error) {
+      // As for a submit: whoever approved it sees why nothing was cancelled.
+      await recordCancelRefusal(fyo, doc, error, { agentId: input.agentId, key: call.key });
+      throw error;
+    }
 
     const approvalId = approvalRefFor(doc, 'cancel');
     const cancelled = await loadDoc(fyo, input.schemaName, input.name, 'name');
