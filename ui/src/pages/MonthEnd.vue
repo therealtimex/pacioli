@@ -394,7 +394,8 @@ watch(
 );
 
 // ---- Changing the lock: close to the period's end, or reopen. ----
-type Mode = 'close' | 'reopen';
+/** `confirm`: the status in force is right, the setting differs. */
+type Mode = 'close' | 'reopen' | 'confirm';
 const mode = ref<Mode>('close');
 const reason = ref('');
 const reopenTo = ref('');
@@ -415,11 +416,19 @@ const readyKey = computed(() =>
 const current = computed(() => lock.value?.lockDate ?? null);
 const target = computed<string | null>(() => {
   if (mode.value === 'close') return period.value?.to ?? null;
+  if (mode.value === 'confirm') return current.value;
   return removeLock.value ? null : ISO.test(reopenTo.value) ? reopenTo.value : '';
 });
 const kind = computed(() =>
   target.value === '' ? 'same' : lockChange(current.value, target.value)
 );
+/** A status of the books: closed through a date, or not at all. */
+const statusOf = (date: string | null | undefined) =>
+  date ? t('close.status.closed', { date: day(date) }) : t('close.status.open');
+const confirmedWords = (date: string | null) =>
+  date
+    ? t('close.confirmed.closed', { date: day(date) })
+    : t('close.confirmed.open');
 const alreadyClosed = computed(
   () =>
     !!current.value && !!period.value && period.value.to <= current.value
@@ -443,6 +452,11 @@ const booksNotice = ref<{
 } | null>(null);
 const booksSeen = ref<string | null>(null);
 const booksRefused = ref(false);
+
+const isConfirmRefused = (err: unknown) =>
+  ownRefusal(err) &&
+  (err.details as { periodCode?: unknown } | undefined)?.periodCode ===
+    'PERIOD_CONFIRM_REFUSED';
 
 async function ask(m: Mode) {
   mode.value = m;
@@ -472,6 +486,7 @@ async function send() {
       token(),
       {
         ...lockBody(current.value, target.value, session.name, reason.value),
+        ...(mode.value === 'confirm' ? { confirm: true as const } : {}),
         ...(kind.value === 'close' && booksSeen.value
           ? { booksSeen: booksSeen.value }
           : {}),
@@ -483,7 +498,9 @@ async function send() {
     reason.value = '';
     removeLock.value = false;
     reopenTo.value = '';
-    notice.value = out.changed
+    notice.value = out.action === 'confirm'
+      ? confirmedWords(out.after)
+      : out.changed
       ? out.after
         ? t(
             out.action === 'reopen' ? 'close.done.moved' : 'close.done.closed',
@@ -502,8 +519,9 @@ async function send() {
       confirming.value = false;
       return void focusAfter('#close-books-refused');
     }
-    sendError.value =
-      ownRefusal(err)
+    sendError.value = isConfirmRefused(err)
+      ? t('close.confirmed.refused')
+      : ownRefusal(err)
         ? refusalText(err, 'close.refused', t)
         : handleError(err);
     await nextTick();
@@ -591,6 +609,10 @@ const owner = computed(hasOwnerMenu);
             />
           </p>
         </Card>
+        <!-- The setting and the change in force differ: the core says so. -->
+        <Alert v-if="lock?.isUnsure" tone="warn" data-test="lock-unsure">{{
+          t('close.lockUnsure')
+        }}</Alert>
 
         <!-- The check for a period. -->
         <section v-if="period" class="space-y-3" aria-labelledby="check-title">
@@ -1447,6 +1469,29 @@ const owner = computed(hasOwnerMenu);
             </p>
           </div>
           <fieldset
+            v-if="lock.isUnsure"
+            class="space-y-2 border-t border-border pt-4"
+            data-test="lock-confirm"
+          >
+            <legend class="font-semibold">{{ t('close.status.title') }}</legend>
+            <p data-test="lock-confirm-both">
+              {{
+                t('close.status.both', {
+                  inForce: statusOf(lock.lockDate),
+                  setting: statusOf(lock.setting),
+                })
+              }}
+            </p>
+            <p class="text-sm text-text-muted">{{ t('close.status.help') }}</p>
+            <Button
+              variant="outline"
+              data-test="lock-confirm-ask"
+              @click="ask('confirm')"
+            >
+              {{ t('close.status.ask') }}
+            </Button>
+          </fieldset>
+          <fieldset
             v-if="current"
             class="space-y-2 border-t border-border pt-4"
             data-test="reopen"
@@ -1521,19 +1566,21 @@ const owner = computed(hasOwnerMenu);
                   <td role="cell" :data-label="t('close.history.change')">
                     <WholeText
                       :text="
-                        t(
-                          h.action === 'reopen'
-                            ? 'close.history.reopen'
-                            : 'close.history.lock',
-                          {
-                            before: h.before
-                              ? day(h.before)
-                              : t('close.history.none'),
-                            after: h.after
-                              ? day(h.after)
-                              : t('close.history.none'),
-                          }
-                        )
+                        h.action === 'confirm'
+                          ? confirmedWords(h.after)
+                          : t(
+                              h.action === 'reopen'
+                                ? 'close.history.reopen'
+                                : 'close.history.lock',
+                              {
+                                before: h.before
+                                  ? day(h.before)
+                                  : t('close.history.none'),
+                                after: h.after
+                                  ? day(h.after)
+                                  : t('close.history.none'),
+                              }
+                            )
                       "
                     />
                   </td>
@@ -1586,7 +1633,11 @@ const owner = computed(hasOwnerMenu);
     >
       <template #title>
         {{
-          kind === 'close'
+          mode === 'confirm'
+            ? target
+              ? t('close.confirmed.askClosed', { date: day(target) })
+              : t('close.confirmed.askOpen')
+            : kind === 'close'
             ? t('close.confirm.closeTitle', { date: target ?? '' })
             : target
             ? t('close.confirm.moveTitle', { date: target })
@@ -1596,7 +1647,9 @@ const owner = computed(hasOwnerMenu);
       <template #description>
         <p>
           {{
-            kind === 'close'
+            mode === 'confirm'
+              ? t('close.confirmed.what')
+              : kind === 'close'
               ? t('close.confirm.closeWhat', { date: target ?? '' })
               : target
               ? t('close.confirm.moveWhat', {
@@ -1668,7 +1721,9 @@ const owner = computed(hasOwnerMenu);
         </Button>
         <Button :loading="sending" data-test="close-send" @click="send">
           {{
-            kind === 'close'
+            mode === 'confirm'
+              ? t('close.confirmed.send')
+              : kind === 'close'
               ? t('close.confirm.closeSend')
               : t('close.confirm.reopenSend')
           }}

@@ -159,6 +159,7 @@ import {
   rejectionsOf,
   takenBackError,
   takenBackIn,
+  timeOfNo,
 } from './lastDecision';
 import type { Overruled } from './lastDecision';
 import { blockedBatch } from './batchRest';
@@ -180,6 +181,7 @@ import {
   selfApprovalOf,
   leftOutBySecondApprover,
   agentDraftsFor,
+  recordApproverAction,
 } from './selfApproval';
 import {
   PendingForeignRow,
@@ -5178,7 +5180,17 @@ async function decideBatchNow(
 
   const under = rulesOfDecision(target === 'approved' ? rules : null);
   const given = target === 'approved' ? passkey : NO_PASSKEY_COLUMNS;
-  const decidedAt = new Date().toISOString();
+  // A no is never dated before a yes that it takes back (lastDecision.ts).
+  const clock = new Date().toISOString();
+  const dated =
+    target === 'rejected'
+      ? await timeOfNo(
+          fyo,
+          'submit',
+          (await getBatchItems(fyo, batch.id)).map(docOfItem)
+        )
+      : null;
+  const decidedAt = dated?.decidedAt ?? clock;
   const deciding: BatchRecord = {
     ...batch,
     status: target,
@@ -5234,6 +5246,15 @@ async function decideBatchNow(
       ...given,
       ...(selfApproved ? { selfApproved: true } : {}),
     });
+    // The clock is behind the approval's time: the computer's own is kept.
+    if (dated?.isMoved)
+      await recordApproverAction(fyo, {
+        action: 'reject_clock_behind',
+        approverId: input.approverId,
+        approverKind: input.approverKind,
+        reason: input.reason,
+        detail: { batch: id, name: id, decidedAt, clock },
+      });
     const row = (await getBatch(fyo, id))!;
     await syncTillSessionStatus(fyo, row);
     // Issue 259: kept only if all of it posts, tried with this very approval.

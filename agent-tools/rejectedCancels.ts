@@ -19,7 +19,16 @@ import { companyTimeZone, wallClockIn } from 'models/companyTimeZone';
 import type { ApprovalRecord, ApproverKind } from './approvals';
 import { leaveCancelWaiting } from './cancelWords';
 import { AgentToolError } from './errors';
-import { byPerson, overruledBy, rejectedOf, timeOf } from './lastDecision';
+import {
+  CHECK_CLOCK,
+  COUNTS_AS_LATER,
+  askedLater,
+  byPerson,
+  isAhead,
+  overruledBy,
+  rejectedOf,
+  timeOf,
+} from './lastDecision';
 import type { Overruled } from './lastDecision';
 import type { RejectedBeforeView } from './viewTypes';
 
@@ -248,10 +257,12 @@ export async function assertCancelApprovable(
   approverKind: ApproverKind,
   records: ApprovalRecord[]
 ): Promise<void> {
-  const over = overruledBy(
-    { ...request, approverKind, decidedAt: new Date().toISOString() },
-    records
-  );
+  const now = {
+    ...request,
+    approverKind,
+    decidedAt: new Date().toISOString(),
+  };
+  const over = overruledBy(now, records);
   if (!over) return;
   const what = `${request.schemaName} ${request.name}`;
   if (over.why === 'NEEDS_PERSON')
@@ -264,7 +275,10 @@ export async function assertCancelApprovable(
         rejected: over.by,
       }
     );
-  const at = rejectedCancels(records)[0].decidedAt;
+  const no = rejectedCancels(records).find((r) => r.id === over.by)!;
+  const at = no.decidedAt && (await dateWords(fyo, no.decidedAt, true));
+  const ahead = isAhead(no, now);
+  const checkClock = `ask ${CHECK_CLOCK}, and never change them yourself`;
   throw new AgentToolError(
     'BUSINESS_RULE_VIOLATION',
     `Approval ${
@@ -272,15 +286,22 @@ export async function assertCancelApprovable(
     } can't be approved yet: the cancel of ${what} was rejected in ${
       over.by
     }, ${
-      at
-        ? `recorded at ${(await dateWords(
-            fyo,
-            at,
-            true
-          ))!}, which is later than this computer's time now. An approval would count as the older decision and cancel nothing.`
-        : 'which does not say when, so Pacioli can’t tell which decision is the later one.'
-    } ${leaveCancelWaiting('check the date and time of the computer')}`,
-    { field: 'id', reason: 'REJECTED_LATER', rejected: over.by }
+      ahead
+        ? `recorded with the time ${at!}, which is later than this computer's time now. An approval would count as the older decision and cancel nothing. ${leaveCancelWaiting(
+            `${checkClock}. If they are right, wait until that time`
+          )}`
+        : at
+        ? `recorded with the time ${at}. ${COUNTS_AS_LATER} Nothing was approved.`
+        : `which does not say when, so Pacioli can’t tell which decision is the later one. ${leaveCancelWaiting(
+            checkClock
+          )}`
+    }`,
+    {
+      field: 'id',
+      reason: 'REJECTED_LATER',
+      rejected: over.by,
+      ...(ahead ? { laterThanNow: true } : {}),
+    }
   );
 }
 
@@ -302,8 +323,12 @@ export function rejectedBefore(
   const all = rejectedCancels(
     records.filter((r) => r.schemaName === a.schemaName && r.name === a.name)
   );
+  // Between two rejections the time tells; an approval may be older than its
+  // time says (`askedLater`).
+  const isLater = (r: ApprovalRecord) =>
+    timeOf(r) > timeOf(a) || (a.status === 'approved' && askedLater(r, a));
   const before = all.filter(
-    (r) => r.id !== a.id && (a.status === 'pending' || !(timeOf(r) > timeOf(a)))
+    (r) => r.id !== a.id && (a.status === 'pending' || !isLater(r))
   );
   const overruled =
     posted && a.status === 'approved' && !a.consumedAt

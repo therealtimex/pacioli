@@ -93,7 +93,7 @@ import {
   currentOrigin,
   originOf,
   recordApproverAction,
-  samePrincipal,
+  sameAsker,
   selfApprovalOf,
   leftOutBySecondApprover,
   agentDraftsFor,
@@ -162,6 +162,7 @@ import {
   rejectionsAgainst,
   rejectionsOf,
   takenBackError,
+  timeOfNo,
 } from './lastDecision';
 import type { Decision as OnDocument, Overruled } from './lastDecision';
 import { entryRefusal, EntryRefusal } from './entryPostable';
@@ -3201,9 +3202,7 @@ export async function requestApproval(
     name: args.name,
     action,
   });
-  const existing = all.filter((a) =>
-    draftedBy ? samePrincipal(a.draftedBy, draftedBy) : !a.draftedBy
-  );
+  const existing = all.filter((a) => sameAsker(a.draftedBy, draftedBy));
 
   const sameContent = existing.filter(
     (a) => a.contentHash === contentHash && samePosting(a)
@@ -3884,7 +3883,13 @@ async function decideApprovalNow(
   if (input.decision === 'approve' && approval.action !== 'cancel')
     await assertVatSideApprovable(doc, 'id');
 
-  const decidedAt = new Date().toISOString();
+  // A no is never dated before a yes that it takes back (lastDecision.ts).
+  const clock = new Date().toISOString();
+  const dated =
+    input.decision === 'reject'
+      ? await timeOfNo(fyo, approval.action, [approval])
+      : null;
+  const decidedAt = dated?.decidedAt ?? clock;
   // #95: a named approver's credential is stored and signed; the owner
   // key's decision stores none, so it signs byte for byte as before #95
   // (v2–v5), and reads as the owner's (credentialOfDecision).
@@ -3945,6 +3950,21 @@ async function decideApprovalNow(
       ...given,
       ...(selfApproved ? { selfApproved: true } : {}),
     });
+    // The clock is behind the approval's time: the computer's own is kept.
+    if (dated?.isMoved)
+      await recordApproverAction(fyo, {
+        action: 'reject_clock_behind',
+        approverId: input.approverId,
+        approverKind: input.approverKind,
+        reason: input.reason,
+        detail: {
+          approval: id,
+          schemaName: approval.schemaName,
+          name: approval.name,
+          decidedAt,
+          clock,
+        },
+      });
     // Issue 233 round 2: approving a budget makes it official now (the one
     // it revises superseded), and the approval is used by it.
     if (approval.schemaName === BUDGET && target === 'approved') {

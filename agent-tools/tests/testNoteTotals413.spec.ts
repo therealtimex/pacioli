@@ -16,6 +16,7 @@ import os from 'os';
 import path from 'path';
 import { initializeInstance } from 'setup/initialization';
 import test from 'tape';
+import { pinClock } from 'tests/pinClock';
 import { allowAllPostingGateForTests } from 'tests/helpers';
 import { gunzipSync } from 'zlib';
 import { invokeAgentTool } from '../invoke';
@@ -737,6 +738,9 @@ test("the owner's word puts a note aside, and can be taken back", async (t) => {
   };
   await refused('gaveTooMuch', 'right', 'not an answer to this one');
   await refused('toCorrect', 'corrected', 'the owner saw another state');
+  // The clock is a year ahead now, and right again when it is taken back.
+  const now = Date.now();
+  pinClock(new Date(now + 365 * 24 * 3600e3).toISOString());
   const all = await say('gaveTooMuch', 'kept');
   const answered = all.find(({ note }) => note === its.note)!;
   t.deepEqual(
@@ -751,6 +755,7 @@ test("the owner's word puts a note aside, and can be taken back", async (t) => {
     'and the balance is not in doubt'
   );
   await refused('gaveTooMuch', 'corrected', 'answered already');
+  pinClock(new Date(now).toISOString());
   await say('gaveTooMuch', 'open');
   t.equal((await listOf(fyo, its.party)).length, 1, 'taken back: on it again');
   t.end();

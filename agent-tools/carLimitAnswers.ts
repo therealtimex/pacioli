@@ -10,6 +10,7 @@ import { FCT_RETURN_CHOICE } from 'models/regionalModels/vn/fctReturnChoices';
 import { CarAnswer, CAR_ANSWERS } from './carLimit';
 import { formatUnits, parseUnits, ZERO } from './decimal';
 import type { AssetBill } from './vatCarBills';
+import { byRowNumber } from 'utils/rowNumber';
 
 export const CAR_LIMIT_CHOICE = 'carLimit';
 
@@ -221,27 +222,20 @@ export async function carLimitHistory(fyo: Fyo): Promise<CarLimitAnswer[]> {
     r.created instanceof Date
       ? r.created.toISOString()
       : String(r.created ?? '');
-  return (
-    rows
-      // `created` can tie; the autoincrement name breaks it.
-      .sort(
-        (a, b) => at(a).localeCompare(at(b)) || Number(a.name) - Number(b.name)
-      )
-      .flatMap((r) => {
-        const value = parseCarLimit(r.value);
-        return value
-          ? [
-              {
-                ...value,
-                record: String(r.name),
-                savedAt: at(r),
-                approverId: String(r.approverId ?? ''),
-                actionId: r.actionId ? String(r.actionId) : null,
-              },
-            ]
-          : [];
-      })
-  );
+  return rows.sort(byRowNumber).flatMap((r) => {
+    const value = parseCarLimit(r.value);
+    return value
+      ? [
+          {
+            ...value,
+            record: String(r.name),
+            savedAt: at(r),
+            approverId: String(r.approverId ?? ''),
+            actionId: r.actionId ? String(r.actionId) : null,
+          },
+        ]
+      : [];
+  });
 }
 
 /** The answer in force for each bill; one taken back isn't there. */

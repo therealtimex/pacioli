@@ -17,11 +17,18 @@
  * setting mirrors it), so a date written straight into the setting, without
  * its audit record, does not take effect either way. Only a file with no
  * audited change at all falls back to the setting (fail closed).
+ * The last one is the last by name, and the name has a time in it: a new
+ * change is always named after the newest, also with the computer's clock
+ * behind it, and is read back before it is kept. Older versions named it by
+ * the clock alone, so a change of theirs can be stored and not count.
  *
  * Who may change it is the caller's business: the server exposes it on the
  * approver surface only (agent-tools/approverHttp.ts). Moving it forward is
  * an approver action; moving it back (reopening) must say so (`reopen`) and
- * give a reason, and is recorded as its own kind of change.
+ * give a reason, and is recorded as its own kind of change. Where the setting
+ * says something else than the lock in force (`isUnsure`), the lock in force can
+ * be confirmed (`confirm`): the setting then says the same, and nothing else
+ * changes.
  */
 import type { Fyo } from 'fyo';
 import { ValidationError } from 'fyo/utils/errors';
@@ -49,11 +56,18 @@ export interface PeriodLock {
   audited: string | null;
   /** The last change, from the audit log. */
   lastChange: PeriodLockChange | null;
+  /**
+   * The setting says something else than the change in force: the last change
+   * didn't take effect (a clock that went back, in an older version), or the
+   * setting was written outside Pacioli. The file can't tell which.
+   */
+  isUnsure: boolean;
 }
 
 export interface PeriodLockChange {
   auditRecord: string;
-  action: 'lock' | 'reopen';
+  /** `confirm`: the date in force was right, and stayed. */
+  action: 'lock' | 'reopen' | 'confirm';
   before: string | null;
   after: string | null;
   approverId: string;
@@ -96,7 +110,10 @@ function toChange(row: Record<string, unknown>): PeriodLockChange | null {
     };
     return {
       auditRecord: String(row.name),
-      action: note.action === 'reopen' ? 'reopen' : 'lock',
+      action:
+        note.action === 'reopen' || note.action === 'confirm'
+          ? note.action
+          : 'lock',
       before: before.lockDate ?? null,
       after: after.lockDate ?? null,
       approverId: note.approverId ?? '',
@@ -108,6 +125,25 @@ function toChange(row: Record<string, unknown>): PeriodLockChange | null {
   } catch {
     return null;
   }
+}
+
+const NAMED = /^periodLock@(\d{4}-\d\d-\d\dT[\d:.]+Z)#/;
+
+/**
+ * The time for a new record's name: the computer's, or just after the newest
+ * record's if that is later, or the same.
+ */
+async function timeForName(fyo: Fyo, now: Date): Promise<string> {
+  const [newest] = (await fyo.db.getAllRaw(ModelNameEnum.AuditRecord, {
+    fields: ['name'],
+    filters: { source: PERIOD_LOCK_SOURCE },
+    orderBy: 'name',
+    order: 'desc',
+    limit: 1,
+  })) as { name: string }[];
+  const last = Date.parse(NAMED.exec(newest?.name ?? '')?.[1] ?? '');
+  const time = last >= now.getTime() ? last + 1 : now.getTime();
+  return new Date(time).toISOString();
 }
 
 /** Every change of the lock, oldest first. */
@@ -130,7 +166,8 @@ export async function getPeriodLock(fyo: Fyo): Promise<PeriodLock> {
   // lock is a change like any other; a setting written past the log, earlier
   // or later, counts for nothing once the log has a change.
   const lockDate = lastChange ? audited : setting;
-  return { lockDate, setting, audited, lastChange };
+  const isUnsure = !!lastChange && setting !== audited;
+  return { lockDate, setting, audited, lastChange, isUnsure };
 }
 
 /** Throws PERIOD_LOCKED if `date` (YYYY-MM-DD) is on or before the lock. */
@@ -159,6 +196,11 @@ export interface SetPeriodLockInput {
   lockDate: string | null;
   /** Must be true to move the lock back (reopen). */
   reopen?: boolean;
+  /**
+   * The lock in force is right although the setting says something else:
+   * `lockDate` is the one in force, as the approver was shown it.
+   */
+  confirm?: boolean;
   approverId: string;
   approverKind: string;
   reason: string;
@@ -168,7 +210,7 @@ export interface SetPeriodLockInput {
 
 export interface SetPeriodLockResult {
   changed: boolean;
-  action: 'lock' | 'reopen' | null;
+  action: 'lock' | 'reopen' | 'confirm' | null;
   before: string | null;
   after: string | null;
   auditRecord: string | null;
@@ -178,7 +220,7 @@ export interface SetPeriodLockResult {
  * Sets the lock: the setting and an audit record, in one transaction.
  * Moving it back (or removing it) needs `reopen: true` and a reason of at
  * least 10 characters; moving it forward refuses `reopen`. Setting the date
- * it already has changes nothing.
+ * it already has changes nothing, unless it is confirmed (`confirm`).
  */
 export async function setPeriodLock(
   fyo: Fyo,
@@ -200,7 +242,24 @@ export async function setPeriodLock(
 
   const current = await getPeriodLock(fyo);
   const before = current.lockDate;
-  if (before === after) {
+  const confirms = input.confirm === true;
+  if (confirms && input.reopen)
+    throw new PeriodLockError(
+      'PERIOD_LOCK_INVALID',
+      'confirm keeps the lock as it is, and reopen moves it back: send one of them.'
+    );
+  if (confirms && (before !== after || !current.isUnsure))
+    throw new PeriodLockError(
+      'PERIOD_CONFIRM_REFUSED',
+      `${
+        before === after
+          ? 'There is nothing to confirm: the setting says the same as what is in force.'
+          : 'What you confirm is not in force.'
+      } The books are ${
+        before ? `closed up to ${before}` : 'not closed'
+      }. Nothing was saved. Read the period lock again.`
+    );
+  if (before === after && !confirms) {
     return { changed: false, action: null, before, after, auditRecord: null };
   }
 
@@ -233,16 +292,20 @@ export async function setPeriodLock(
     if (!reason) {
       throw new PeriodLockError(
         'PERIOD_LOCK_INVALID',
-        'Closing a period needs a reason.'
+        `${
+          confirms ? 'Confirming the lock' : 'Closing a period'
+        } needs a reason.`
       );
     }
   }
 
-  const action = backward ? 'reopen' : 'lock';
-  const at = new Date().toISOString();
-  const run = `periodLock@${at}`;
-  const name = `${run}#${action}`;
-  await withDbTransaction(fyo, async () => {
+  const action = confirms ? 'confirm' : backward ? 'reopen' : 'lock';
+  // The computer's time, as it is: what the page shows.
+  const now = new Date();
+  let name = '';
+  const change = async () => {
+    const run = `periodLock@${await timeForName(fyo, now)}`;
+    name = `${run}#${action}`;
     permitted.add(fyo);
     try {
       const settings = await fyo.doc.getDoc(
@@ -283,14 +346,26 @@ export async function setPeriodLock(
           approverId: input.approverId.trim(),
           approverKind: input.approverKind.trim(),
           reason,
-          at,
+          at: now.toISOString(),
+          // What the setting said, which this puts right.
+          ...(confirms ? { setting: current.setting } : {}),
           ...(input.changedOutside
             ? { changedOutside: input.changedOutside }
             : {}),
         }),
       })
       .sync();
-  });
+    // Never "done" for a change that isn't in force: read it back.
+    const kept = await getPeriodLock(fyo);
+    if (kept.lockDate !== after || kept.lastChange?.auditRecord !== name)
+      throw new PeriodLockError(
+        'PERIOD_LOCK_NOT_KEPT',
+        `The change didn't take effect, so nothing was saved. The books are ${
+          before ? `still closed up to ${before}` : 'still not closed'
+        }.`
+      );
+  };
+  await withDbTransaction(fyo, change);
   // The cached singleton (fyo.singles) holds the setting too.
   await fyo.singles.AccountingSettings?.load();
   return { changed: true, action, before, after, auditRecord: name };

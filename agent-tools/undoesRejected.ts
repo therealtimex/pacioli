@@ -33,7 +33,13 @@ import {
 import { parseUnits } from './decimal';
 import { AgentToolError } from './errors';
 import type { Decision } from './lastDecision';
-import { byPerson, isSigned, rejectedOf, timeOf } from './lastDecision';
+import {
+  byPerson,
+  isAfter,
+  isSigned,
+  rejectedOf,
+  timeOf,
+} from './lastDecision';
 import { judgedApproval } from './ruleCounted';
 import { refusalUnder, rulesInForce } from './ruleJudgement';
 
@@ -163,7 +169,7 @@ async function standing(
     for (const a of all)
       if (approvedByPerson(a) && (await usable(fyo, a))) yes.push(a);
     const no = rejectedOf(all, 'cancel').filter(
-      (r) => byPerson(r) && !yes.some((a) => timeOf(a) > timeOf(r))
+      (r) => byPerson(r) && !yes.some((a) => isAfter(a, r))
     );
     if (no.length) out.set(key, no);
   }

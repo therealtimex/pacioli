@@ -17,7 +17,7 @@ import { correctPartyGstRegistrationNumber } from './partyGstCorrection';
  *
  * The period lock (Spike 08 r3, #35), the approver's alone:
  *   GET  /api/approvals/period-lock     the lock in force and its history
- *   POST /api/approvals/period-lock     { lockDate: YYYY-MM-DD | null, reopen?,
+ *   POST /api/approvals/period-lock     { lockDate: YYYY-MM-DD | null, reopen?, confirm?,
  *                                         approverId, approverKind, reason }
  *                                       move it forward (close), or back with
  *                                       reopen: true and a reason (reopen)
@@ -456,6 +456,9 @@ const periodLockSpec = s.object({
   reopen: s.optional(
     s.boolean('Required (true) to move the lock back or remove it: that reopens a closed period.')
   ),
+  confirm: s.optional(
+    s.boolean('true: the lock in force (lockDate) is right although the setting says something else (isUnsure). Nothing opens or closes.')
+  ),
   approverId: s.string({ max: 200, description: 'Who closes or reopens (a person, or a Delegate id).' }),
   approverKind: s.enum(['human', 'delegate'] as const),
   reason: s.string({ max: 2000, description: 'Why; recorded in the audit log. At least 10 characters to reopen.' }),
@@ -481,7 +484,7 @@ async function handlePeriodLock(
   const input = parse<InferShape<typeof periodLockSpec.shape>>(periodLockSpec, request.body);
   const out = await serialized(async () => {
     const changedOutside =
-      input.lockDate && !input.reopen
+      input.lockDate && !input.reopen && !input.confirm
         ? await openAtClosing(
             fyo,
             input.lockDate,
@@ -493,6 +496,7 @@ async function handlePeriodLock(
       changedOutside,
       lockDate: input.lockDate,
       reopen: input.reopen,
+      confirm: input.confirm,
       approverId: input.approverId,
       approverKind: input.approverKind,
       reason: input.reason,
@@ -502,6 +506,7 @@ async function handlePeriodLock(
       noteAct('period_lock', {
         from: result.before,
         to: result.after,
+        ...(result.action === 'confirm' ? { confirmed: true } : {}),
         ...(changedOutside ? { changedOutside: changedOutside.count } : {}),
       });
     return { result, lock: await getPeriodLock(fyo) };

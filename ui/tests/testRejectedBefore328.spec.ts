@@ -229,19 +229,40 @@ test('328: a Delegate is not offered to approve it, and reads why', async (t) =>
 });
 
 test('328: a refused approval says why, in each language', (t) => {
-  const refused = (reason: string) =>
+  const refused = (reason: string, laterThanNow?: true, documents?: unknown) =>
     new ApiError(422, 'BUSINESS_RULE_VIOLATION', 'the server’s words', {
-      reason,
+      ...{ reason, laterThanNow, documents },
       rejected: 'APR-1009',
     });
   for (const lang of LANGS) {
     const { t: tt } = words(lang);
-    const say = (reason: string) =>
-      refusalText(refused(reason), 'decide.refused', tt, { sentence: true });
+    const say = (reason: string, later?: true) =>
+      refusalText(refused(reason, later), 'decide.refused', tt, {
+        sentence: true,
+      });
     t.equal(say('CANCEL_NEEDS_PERSON'), tt('rejectedBefore.personOnly'));
     t.equal(
-      say('REJECTED_LATER'),
+      say('REJECTED_LATER', true),
       tt('rejectedBefore.clock', { id: 'APR-1009' })
+    );
+    for (const [schemaName, key] of [
+      ['SalesInvoice', 'rejectedBefore.draft.clock'],
+      ['PurchaseOrder', 'rejectedBefore.order.clock'],
+    ])
+      t.equal(
+        refusalText(
+          refused('REJECTED_LATER', true, [{ schemaName, name: 'X-1001' }]),
+          'decide.refused',
+          tt,
+          { sentence: true }
+        ),
+        tt(key, { id: 'APR-1009' }),
+        `${schemaName}: made again, where a cancel waits`
+      );
+    t.equal(
+      say('REJECTED_LATER'),
+      tt('rejectedBefore.notLast', { id: 'APR-1009' }),
+      'the clock only where it is the reason'
     );
     t.ok(say('REJECTED_LATER').includes('APR-1009'), lang);
     t.ok(say('SOMETHING_ELSE').includes('the server’s words'), 'as before');

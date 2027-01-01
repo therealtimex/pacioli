@@ -347,7 +347,8 @@ export function cancelNotApprovable(
   const d = (details ?? {}) as {
     reason?: unknown;
     rejected?: unknown;
-    documents?: { name: string }[];
+    laterThanNow?: unknown;
+    documents?: { schemaName?: string; name: string }[];
     notPosted?: { name: string }[];
     overruledBy?: { by?: string; as?: string; undoes?: { name: string } };
   };
@@ -382,7 +383,20 @@ export function cancelNotApprovable(
         : 'rejectedBefore.draft.overruledLater',
       { id: String(d.overruledBy.by ?? '') }
     );
+  // A draft or an order can be made again; a cancel can only wait.
+  if (d.reason === 'REJECTED_LATER' && d.laterThanNow === true && d.documents)
+    return t(
+      d.documents[0]?.schemaName === 'PurchaseOrder'
+        ? 'rejectedBefore.order.clock'
+        : 'rejectedBefore.draft.clock',
+      { id: String(d.rejected ?? '') }
+    );
   if (d.reason === 'REJECTED_LATER')
-    return t('rejectedBefore.clock', { id: String(d.rejected ?? '') });
+    return t(
+      d.laterThanNow === true
+        ? 'rejectedBefore.clock'
+        : 'rejectedBefore.notLast',
+      { id: String(d.rejected ?? '') }
+    );
   return null;
 }

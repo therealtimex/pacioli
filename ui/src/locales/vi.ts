@@ -9745,6 +9745,8 @@ export default language({
     'close.lockedTo': 'Sổ sách đã khóa đến hết ngày {date}.',
     'close.notLocked': 'Chưa khóa sổ kỳ nào.',
     'close.lastChange': 'Thay đổi gần nhất bởi {who} lúc {at}: {reason}',
+    'close.lockUnsure':
+      'Lần thay đổi ngày khóa sổ gần nhất có thể chưa có hiệu lực. Hãy kiểm tra xem các kỳ cần khóa đã được khóa và các kỳ cần mở vẫn đang mở chưa. Nếu chưa đúng, hãy khóa hoặc mở lại sổ rồi kiểm tra kết quả.',
     'close.controlFindings': 'Phát hiện kiểm soát đang mở: {count} ({kinds}). Chúng không ngăn việc khóa sổ.',
     'close.controlFindingsLink': 'Rà soát',
     'close.check.title': 'Trước khi khóa: những gì còn dở dang',
@@ -10160,6 +10162,24 @@ export default language({
     'close.done.unchanged': 'Không có thay đổi: sổ đã khóa như vậy.',
     'close.refused': 'Không thay đổi: {message}',
     'close.historyCount.other': '{count} lần thay đổi',
+    'close.status.title': 'Các kỳ cần khóa đã được khóa đúng chưa?',
+    'close.status.both':
+      'Đang áp dụng: {inForce}. Đã lưu trong phần cài đặt: {setting}.',
+    'close.status.closed': 'khóa sổ đến hết ngày {date}',
+    'close.status.open': 'không có kỳ nào bị khóa',
+    'close.status.help':
+      'Nếu trạng thái đang áp dụng là đúng, hãy ghi lý do và xác nhận. Nếu không, hãy dùng chức năng khóa hoặc mở lại sổ.',
+    'close.status.ask': 'Xác nhận trạng thái đang áp dụng…',
+    'close.confirmed.askClosed':
+      'Bạn muốn giữ nguyên việc khóa sổ đến hết ngày {date}?',
+    'close.confirmed.askOpen': 'Bạn muốn giữ tất cả các kỳ ở trạng thái mở?',
+    'close.confirmed.what':
+      'Pacioli sẽ lưu trạng thái đang áp dụng vào phần cài đặt. Việc xác nhận không làm thay đổi những gì bạn có thể ghi sổ hoặc hủy. Thông báo sẽ biến mất. Lịch sử sẽ ghi lại người xác nhận và lý do.',
+    'close.confirmed.send': 'Đúng, xác nhận',
+    'close.confirmed.closed': 'Đã xác nhận: sổ được khóa đến hết ngày {date}.',
+    'close.confirmed.open': 'Đã xác nhận: tất cả các kỳ đều đang mở.',
+    'close.confirmed.refused':
+      'Trạng thái khóa sổ đã thay đổi hoặc không còn gì cần xác nhận. Không có thay đổi nào được lưu. Hãy tải lại trang và kiểm tra lại.',
     'close.history.title': 'Lịch sử khóa và mở lại sổ',
     'close.history.empty': 'Sổ chưa từng được khóa.',
     'close.history.change': 'Thay đổi',
@@ -12614,7 +12634,13 @@ export default language({
     'rejectedBefore.personOnly':
       'Một người đã từng từ chối việc hủy này, nên người được ủy quyền không duyệt được. Hãy quyết định với tư cách của chính bạn.',
     'rejectedBefore.clock':
-      'Chưa duyệt được: lần từ chối gần nhất, {id}, được ghi vào thời điểm muộn hơn giờ hiện tại của máy tính này. Hãy kiểm tra ngày giờ của máy tính và để yêu cầu này chờ.',
+      'Yêu cầu hủy chưa được duyệt. Thời điểm ghi nhận lần từ chối gần nhất ({id}) muộn hơn ngày giờ hiện tại trên máy tính này. Hãy kiểm tra ngày giờ của máy tính. Nếu ngày giờ đúng, hãy để yêu cầu này ở trạng thái chờ duyệt. Sau thời điểm ghi nhận lần từ chối đó, hãy xem xét lại yêu cầu.',
+    'rejectedBefore.draft.clock':
+      'Bản nháp chưa được duyệt. Thời điểm ghi nhận lần từ chối gần nhất ({id}) muộn hơn ngày giờ hiện tại trên máy tính này. Hãy kiểm tra ngày giờ của máy tính. Nếu ngày giờ đúng, hãy xem lại lý do từ chối. Nếu vẫn cần chứng từ này, hãy từ chối yêu cầu hiện tại rồi yêu cầu bỏ bản nháp và lập bản nháp mới để xem xét.',
+    'rejectedBefore.order.clock':
+      'Đơn hàng chưa được duyệt. Thời điểm ghi nhận lần từ chối gần nhất ({id}) muộn hơn ngày giờ hiện tại trên máy tính này. Hãy kiểm tra ngày giờ của máy tính. Nếu ngày giờ đúng, hãy xem lại lý do từ chối. Nếu vẫn cần đơn hàng này, hãy từ chối yêu cầu hiện tại rồi yêu cầu hủy đơn hàng và lập đơn mới để xem xét.',
+    'rejectedBefore.notLast':
+      'Yêu cầu này chưa được duyệt. Pacioli không xác định được liệu việc duyệt lần này có diễn ra sau lần từ chối gần nhất ({id}) hay không. Hãy so sánh hai yêu cầu. Nếu đây vẫn là yêu cầu bạn muốn duyệt, hãy thử lại. Nếu vẫn không duyệt được, hãy dừng lại và đề nghị kiểm tra.',
     'rejectedBefore.overruledLater':
       'Yêu cầu này đã được duyệt, nhưng cũng việc hủy này đã bị từ chối trong {id}. Lần từ chối được tính, nên không có gì bị hủy.',
     'rejectedBefore.overruledPerson':
@@ -16819,6 +16845,8 @@ export default language({
     'settings.log.action.workspace_unbound':
       'Bỏ liên kết không gian làm việc: {id}',
     'settings.log.action.decide_cancel': 'Quyết định hủy: {name}',
+    'settings.log.action.reject_clock_behind':
+      'Từ chối; đồng hồ máy tính sớm hơn lúc phê duyệt: {name}',
     'home.zone.fallback':
       'Thời điểm trên các trang này đang theo UTC cho đến khi bạn chọn múi giờ của công ty (quốc gia của công ty có nhiều múi giờ, hoặc không có).',
     'home.zone.pick': 'Chọn múi giờ',

@@ -2474,6 +2474,8 @@ export function createApi(
       body: {
         lockDate: string | null;
         reopen?: true;
+        /** The status in force is right although the setting differs. */
+        confirm?: true;
         approverId: string;
         approverKind: 'human' | 'delegate';
         reason: string;

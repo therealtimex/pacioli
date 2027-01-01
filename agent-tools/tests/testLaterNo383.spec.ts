@@ -6,13 +6,16 @@
  * All names and figures are made up (shared rule 9).
  */
 import test, { Test } from 'tape';
+import { pinClock } from 'tests/pinClock';
 import {
   approvalContent,
   approvalForPosted,
   decideApproval,
   getApproval,
   listApprovalRecords,
+  requestApproval,
 } from '../approvals';
+import { postUiApproval, requestFromUi } from '../approverPost';
 import {
   batchItemForPosted,
   decideBatch,
@@ -153,6 +156,15 @@ const WAYS: Record<string, (c: Company, x: Steps) => Promise<Way>> = {
     await c.decideAll(rejected, 'owner', 'reject');
     return { approved, rejected, name, use: () => c.post(name) };
   },
+  'a single, then the second of a batch': async (c, x) => {
+    const name = await c.sale(900);
+    const approved = await c.ask(name);
+    await c.decide(approved);
+    await x.wait();
+    const rejected = (await c.askAll(await c.sale(800), name)).id;
+    await c.decideAll(rejected, 'owner', 'reject');
+    return { approved, rejected, name, use: () => c.post(name) };
+  },
   'a batch, then a single': async (c, x) => {
     const names = [await c.sale(900), await c.sale(800)];
     const approved = (await c.askAll(...names)).id;
@@ -179,6 +191,37 @@ const WAYS: Record<string, (c: Company, x: Steps) => Promise<Way>> = {
     await x.wait();
     const rejected = await c.ask(name);
     await c.decide(rejected, 'owner', 'reject');
+    await x.edit(name, 900);
+    return { approved, rejected, name, use: () => c.post(name) };
+  },
+  'a cancel, the rules changed and put back': async (c, x) => {
+    const CANCEL = { schemaName: SALE, action: 'cancel' };
+    const name = await c.sale(900);
+    await c.decide(await c.ask(name));
+    await c.post(name);
+    await c.rules(rule(['owner', c.lan], '500', CANCEL));
+    const approved = await c.ask(name, SALE, { action: 'cancel' });
+    await c.decide(approved);
+    await c.rules(rule([c.lan], '500', CANCEL));
+    await x.wait();
+    const rejected = await c.ask(name, SALE, { action: 'cancel' });
+    await c.decide(rejected, c.lan, 'reject');
+    await c.rules(rule(['owner', c.lan], '500', CANCEL));
+    return {
+      approved,
+      rejected,
+      name,
+      use: () => c.tool('cancel_document', { schemaName: SALE, name }),
+    };
+  },
+  'a person, then a Delegate says no': async (c, x) => {
+    const name = await c.sale(900);
+    const approved = await c.ask(name);
+    await c.decide(approved);
+    await x.edit(name, 950);
+    await x.wait();
+    const rejected = await c.ask(name);
+    await c.decide(rejected, 'owner', 'reject', 'delegate');
     await x.edit(name, 900);
     return { approved, rejected, name, use: () => c.post(name) };
   },
@@ -212,34 +255,38 @@ const WAYS: Record<string, (c: Company, x: Steps) => Promise<Way>> = {
 
 on('an order says that its approval was taken back', async (t, c, x) => {
   const w = await WAYS['a sign-off, the rules changed and put back'](c, x);
-  const { order } = (await invokeAgentTool(c.fyo, 'get_order', { order: w.name }))
-    .result as Any;
+  const { order } = (
+    await invokeAgentTool(c.fyo, 'get_order', { order: w.name })
+  ).result as Any;
   const { approval } = order.signOff;
   t.equal(approval.id, w.approved);
   t.equal(approval.overruled?.by, w.rejected, 'by the later rejection');
 });
 
-on('a batch: only what was rejected before it was approved', async (t, c, x) => {
-  const names = [await c.sale(900), await c.sale(800)];
-  const early = await c.ask(names[1]);
-  await c.decide(early, 'owner', 'reject');
-  await x.wait();
-  const batch = (await c.askAll(...names)).id;
-  await c.decideAll(batch);
-  await x.wait();
-  await c.decide(await c.ask(names[0]), 'owner', 'reject');
-  const view = await x.read('get_batch_approval', batch);
-  t.equal(view.rejectedBefore?.count, 1, 'the later one is not "before"');
-  t.deepEqual(
-    view.rejectedBefore?.documents.map((d: Any) => d.name),
-    [names[1]]
-  );
-  t.deepEqual(
-    view.overruled?.map((d: Any) => d.name),
-    [names[0]],
-    'it is what takes the approval back'
-  );
-});
+on(
+  'a batch: only what was rejected before it was approved',
+  async (t, c, x) => {
+    const names = [await c.sale(900), await c.sale(800)];
+    const early = await c.ask(names[1]);
+    await c.decide(early, 'owner', 'reject');
+    await x.wait();
+    const batch = (await c.askAll(...names)).id;
+    await c.decideAll(batch);
+    await x.wait();
+    await c.decide(await c.ask(names[0]), 'owner', 'reject');
+    const view = await x.read('get_batch_approval', batch);
+    t.equal(view.rejectedBefore?.count, 1, 'the later one is not "before"');
+    t.deepEqual(
+      view.rejectedBefore?.documents.map((d: Any) => d.name),
+      [names[1]]
+    );
+    t.deepEqual(
+      view.overruled?.map((d: Any) => d.name),
+      [names[0]],
+      'it is what takes the approval back'
+    );
+  }
+);
 
 for (const [what, make] of Object.entries(WAYS))
   test(`383: ${what}: refused, and the draft can go`, async (t) => {
@@ -249,6 +296,8 @@ for (const [what, make] of Object.entries(WAYS))
       const w = await make(c, x);
       const said = await refusal(w.use);
       t.equal(said.code, 'APPROVAL_REJECTED', 'refused');
+      // A cancel says it in its own words (issue 328).
+      if (what.startsWith('a cancel')) return;
       t.equal(said.details?.reason, 'REJECTED_LATER', 'its own reason');
       t.equal(said.details?.approved, w.approved, 'names the approval');
       t.equal(said.details?.overruledBy?.by, w.rejected, 'and the rejection');
@@ -279,6 +328,329 @@ for (const [what, make] of Object.entries(WAYS))
       await c.fyo.close();
     }
   });
+
+/* ---- the computer's clock went back between the yes and the no ---- */
+
+const HOUR = 3600e3;
+const clockAt = (ms: number) => pinClock(new Date(ms).toISOString());
+/** The clock is ahead by `ahead` at first, and right from `wait()` on. */
+async function clockBack(
+  ahead: number,
+  run: (c: Company, x: Steps) => Promise<void>
+) {
+  const right = Date.now();
+  clockAt(right + ahead);
+  const c = await company();
+  try {
+    const x = steps(c);
+    x.wait = async () => clockAt(Date.now() - ahead - 100);
+    await run(c, x);
+  } finally {
+    process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
+    await c.fyo.close();
+    clockAt(right + 1000);
+  }
+}
+const timeIn = async (c: Company, id: string) =>
+  (id.startsWith('APB')
+    ? await getBatch(c.fyo, id)
+    : await getApproval(c.fyo, id))!.decidedAt!;
+const logged = async (c: Company) =>
+  (
+    (await c.fyo.db.getAllRaw('ApproverAction', {
+      fields: ['detail'],
+      filters: { action: 'reject_clock_behind' },
+    })) as { detail: string }[]
+  ).map((r) => JSON.parse(r.detail) as Any);
+
+for (const [said, ahead] of [
+  ['a second', 1000],
+  ['an hour', HOUR],
+  ['a year', 365 * 24 * HOUR],
+] as [string, number][])
+  for (const [what, make] of Object.entries(WAYS))
+    test(`383: the clock ${said} back, ${what}: refused too`, async (t) => {
+      await clockBack(ahead, async (c, x) => {
+        const w = await make(c, x);
+        const at = await timeIn(c, w.rejected);
+        t.equal(at, await timeIn(c, w.approved), 'the no is not dated before');
+        t.equal((await refusal(w.use)).code, 'APPROVAL_REJECTED', 'refused');
+        const [its, ...more] = await logged(c);
+        t.equal(more.length, 0, 'one entry in the log');
+        t.equal(its.decidedAt, at);
+        t.ok(
+          Math.abs(Date.parse(its.clock) - Date.now()) < 60e3,
+          'with the time that the computer had'
+        );
+      });
+      t.end();
+    });
+
+test('383: a no from an older version, dated before the yes', async (t) => {
+  for (const [what, make] of Object.entries(WAYS)) {
+    await clockBack(0, async (c, x) => {
+      x.wait = () => new Promise((done) => setTimeout(done, 5));
+      const w = await make(c, x);
+      const table = w.rejected.startsWith('APB')
+        ? 'AgentApprovalBatch'
+        : 'AgentApproval';
+      const yes = Date.parse(await timeIn(c, w.approved));
+      await c
+        .knex(table)
+        .where({ name: w.rejected })
+        .update({ decidedAt: new Date(yes - HOUR).toISOString() });
+      // Where one of them is a batch only the time can tell, so it stays.
+      const isTold = [w.approved, w.rejected].every((i) => i.startsWith('APR'));
+      t.equal(
+        (await refusal(w.use)).code,
+        isTold ? 'APPROVAL_REJECTED' : 'accepted',
+        `${what}: ${isTold ? 'by its number' : 'as before'}`
+      );
+    });
+  }
+  t.end();
+});
+
+test('383: a cancel’s no from an older version: its credit note, the lists', async (t) => {
+  for (const isEarly of [false, true])
+    await clockBack(0, async (c, x) => {
+      x.wait = () => new Promise((done) => setTimeout(done, 5));
+      const w = await WAYS['a cancel, the rules changed and put back'](c, x);
+      const at = isEarly ? 'its time too early: ' : 'its time right: ';
+      if (isEarly)
+        await c
+          .knex('AgentApproval')
+          .where({ name: w.rejected })
+          .update({
+            decidedAt: new Date(
+              Date.parse(await timeIn(c, w.approved)) - HOUR
+            ).toISOString(),
+          });
+      const yes = await c.view(w.approved);
+      t.equal(yes.overruled?.by, w.rejected, `${at}it takes the yes back`);
+      t.notOk(yes.rejectedBefore, 'and isn’t listed as one from before it');
+      const note = await c.tool('create_draft_credit_note', {
+        ...{ invoiceType: SALE, invoice: w.name, date: DAY },
+        returnReason: 'made up',
+      });
+      const id = await c.ask(note.name as string);
+      const said = await refusal(() =>
+        c.decide(id, 'owner', 'approve', 'delegate')
+      );
+      t.equal(
+        said.details?.reason,
+        'DRAFT_NEEDS_PERSON',
+        'no Delegate approves what undoes it instead'
+      );
+    });
+  t.end();
+});
+
+/** A person's request, as the approval page makes it: never for a cancel. */
+const onPage = async (c: Company, name: string, draftedBy: string) =>
+  (
+    (await requestFromUi(c.fyo, {
+      ...{ schemaName: SALE, name, draftedBy, reason: 'asked on the page' },
+    })) as Any
+  ).approval.id as string;
+/** Each asker's request is posted from its own side only (#11). */
+const postBy = async (c: Company, id: string) => {
+  const a = (await getApproval(c.fyo, id))!;
+  return a.draftedBy
+    ? postUiApproval(c.fyo, id, a.draftedBy)
+    : c.post(a.name, a.schemaName);
+};
+/** An agent's request and a person's for one draft, both waiting. */
+async function sideBySide(c: Company, order: string) {
+  const name = await c.sale(900);
+  const agentFirst = order === 'the agent first';
+  const lower = await (agentFirst ? c.ask(name) : onPage(c, name, 'Hoa'));
+  const higher = await (agentFirst ? onPage(c, name, 'Hoa') : c.ask(name));
+  const both = [lower, higher].map((id) => getApproval(c.fyo, id));
+  return {
+    ...{ name, lower, higher },
+    waiting: (await Promise.all(both)).map((a) => a!.status),
+  };
+}
+for (const order of ['the agent first', 'a person first']) {
+  on(`two askers, ${order}: the later yes counts`, async (t, c, x) => {
+    const w = await sideBySide(c, order);
+    t.deepEqual(w.waiting, ['pending', 'pending'], 'both wait');
+    await c.decide(w.higher, 'owner', 'reject');
+    await x.wait();
+    await c.decide(w.lower);
+    t.notOk((await c.view(w.lower)).overruled);
+    await postBy(c, w.lower);
+    t.ok(await c.posted(w.name), 'the last word');
+  });
+  for (const no of ['higher', 'lower'] as const)
+    test(`383: two askers, ${order}: the clock back, then a no (${no})`, async (t) => {
+      await clockBack(HOUR, async (c, x) => {
+        const w = await sideBySide(c, order);
+        const yes = no === 'higher' ? w.lower : w.higher;
+        await c.decide(yes);
+        await x.wait();
+        await c.decide(w[no], 'owner', 'reject');
+        t.equal(await timeIn(c, w[no]), await timeIn(c, yes), 'its time');
+        const said = await refusal(() => postBy(c, yes));
+        t.equal(said.details?.reason, 'REJECTED_LATER', 'taken back');
+        t.notOk(await c.posted(w.name));
+      });
+      t.end();
+    });
+}
+
+on('two persons: whose request replaces whose', async (t, c, x) => {
+  const name = await c.sale(900);
+  const first = await onPage(c, name, 'Hoa');
+  await x.edit(name, 950);
+  const second = await onPage(c, name, 'Minh');
+  const [a, b] = await Promise.all(
+    [first, second].map(async (id) => (await getApproval(c.fyo, id))!)
+  );
+  t.deepEqual(
+    [a.status, b.status, a.draftedBy, b.draftedBy],
+    ['superseded', 'pending', 'Hoa', 'Hoa'],
+    'the draft keeps its first drafter, so the second replaces the first'
+  );
+  // The rule itself, for rows that name two: only the same person's count.
+  const at = Date.now();
+  const by = (
+    id: string,
+    draftedBy: string | null,
+    status: Any,
+    ms: number
+  ) => ({
+    ...{ ...b, id, draftedBy, status, approverKind: 'human' as const },
+    decidedAt: new Date(at + ms).toISOString(),
+  });
+  const wins = (yes: string | null, no: string | null) =>
+    overruledBy(by('APR-0011', yes, 'approved', HOUR), [
+      by('APR-0012', no, 'rejected', 0),
+    ]) !== null;
+  t.deepEqual(
+    [
+      wins(null, null),
+      wins('Hoa', ' HOA '),
+      wins('Hoa', 'Minh'),
+      wins('Hoa', null),
+      wins(null, 'Hoa'),
+    ],
+    [true, true, false, false, false],
+    'as requestApproval tells askers apart'
+  );
+});
+
+on('a refusal names the clock only where it is behind', async (t, c, x) => {
+  for (const action of ['submit', 'cancel']) {
+    const name = await c.sale(action === 'submit' ? 900 : 800);
+    if (action === 'cancel') {
+      await c.decide(await c.ask(name));
+      await c.post(name);
+    }
+    const id = await c.ask(name, SALE, { action });
+    const [row] = await c.knex('AgentApproval').where({ name: id });
+    const no = async (decidedAt: string | null) => {
+      const its = { ...row, name: `${id}9`, status: 'rejected', decidedAt };
+      await c.knex('AgentApproval').where({ name: its.name }).del();
+      await c.knex('AgentApproval').insert({ ...its, approverKind: 'human' });
+      return refusal(() => c.decide(id));
+    };
+    const at = (ms: number) => new Date(Date.now() + ms).toISOString();
+    for (const [time, isBehind] of [
+      [at(HOUR), true],
+      [at(-HOUR), false],
+      [null, false],
+    ] as [string | null, boolean][]) {
+      const said = await no(time);
+      t.equal(said.details?.reason, 'REJECTED_LATER', `${action} ${time}`);
+      t.equal(/later than this computer/.test(said.message), isBehind);
+      if (time && !isBehind)
+        t.notOk(/of the computer/.test(said.message), 'nor to check it');
+      else t.match(said.message, /never change them yourself/, 'not the agent');
+      t.equal(said.details?.laterThanNow === true, isBehind, 'the page too');
+    }
+    await x.wait();
+  }
+});
+
+test('383: after a no that took the time of a yes', async (t) => {
+  await clockBack(HOUR, async (c, x) => {
+    const w = await WAYS['a single, edited, rejected and put back'](c, x);
+    const again = await c.ask(w.name);
+    const early = await refusal(() => c.decide(again));
+    t.equal(early.details?.reason, 'REJECTED_LATER', 'a yes has to wait');
+    t.match(early.message, /never change them yourself/, 'the clock is theirs');
+    clockAt(Date.parse(await timeIn(c, w.rejected)) + 1000);
+    await c.decide(again);
+    await c.post(w.name);
+    t.ok(await c.posted(w.name), 'and counts from then on');
+  });
+  t.end();
+});
+
+/** The refusal's own steps, one after the other: each has to work. */
+for (const [what, way, isOrder] of [
+  ['a draft', 'a single, edited, rejected and put back', false],
+  ['a draft in a batch', 'a single, edited, rejected and put back', false],
+  ['an order', 'a sign-off, edited, rejected and put back', true],
+] as [string, string, boolean][])
+  test(`383: the way out that the refusal names: ${what}`, async (t) => {
+    await clockBack(HOUR, async (c, x) => {
+      const w = await WAYS[way](c, x);
+      const ask = async (name: string) =>
+        isOrder
+          ? c.ask(name, PO, { action: 'confirm' })
+          : what === 'a draft'
+          ? c.ask(name)
+          : ((await c.askAll(name, await c.sale(700))).id as string);
+      const again = await ask(w.name);
+      const decide = (id: string, how: 'approve' | 'reject' = 'approve') =>
+        id.startsWith('APB')
+          ? c.decideAll(id, 'owner', how)
+          : c.decide(id, 'owner', how);
+      const said = await refusal(() => decide(again));
+      t.equal(said.details?.laterThanNow, true, 'it has to wait');
+      t.ok(
+        said.message.includes(
+          `they reject this request, then ${
+            isOrder ? 'cancel the order' : 'discard the draft'
+          }, make it again and ask for approval.`
+        ),
+        'its steps'
+      );
+      const early = await refusal(() =>
+        isOrder ? decide(again) : x.discard(w.name)
+      );
+      t.notEqual(early.code, 'accepted', 'not before it is rejected');
+      await decide(again, 'reject');
+      if (isOrder) await c.tool('cancel_order', { order: w.name });
+      else await x.discard(w.name);
+      const anew = isOrder ? await x.order(900) : await c.sale(900);
+      const id = await ask(anew);
+      await decide(id);
+      const used = await refusal(() =>
+        isOrder
+          ? c.tool('confirm_order', { order: anew })
+          : what === 'a draft'
+          ? c.post(anew)
+          : x.submit(id)
+      );
+      t.equal(used.code, 'accepted', 'made again it doesn’t wait');
+      if (!isOrder) t.ok(await c.posted(anew), 'and it posts');
+    });
+    t.end();
+  });
+
+on('with the clock right the log has nothing of it', async (t, c, x) => {
+  const w = await WAYS['a single, edited, rejected and put back'](c, x);
+  t.deepEqual(await logged(c), []);
+  t.ok(
+    Date.parse(await timeIn(c, w.rejected)) >
+      Date.parse(await timeIn(c, w.approved)),
+    'its own time'
+  );
+});
 
 /* ---- the rest of a batch ---- */
 
@@ -1160,11 +1532,10 @@ on('the times: equal, missing, and a clock that was early', async (t, c, x) => {
     by,
     'later'
   );
-  // The limit that APPROVALS.md names.
-  t.equal(
+  t.deepEqual(
     overruledBy(approved, at(new Date(time - 1).toISOString())),
-    null,
-    'written while the clock stood earlier: it does not take it back'
+    by,
+    'written while the clock stood earlier: its number says it'
   );
   await x.wait();
 });
@@ -1218,4 +1589,81 @@ on('random histories', async (t, c, x) => {
   }
   t.deepEqual(wrong, [], 'it posts only when the last decision was a yes');
   t.ok(posted > 5 && refused > 5, `both happen (${posted}, ${refused})`);
+});
+
+test('383: random histories of two askers, with a clock that jumps', async (t) => {
+  let seed = 99;
+  const next = (n: number) => {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    return Math.floor((seed / 2147483648) * n);
+  };
+  const wrong: string[] = [];
+  const seen = { posted: 0, not: 0, refused: 0 };
+  let real = Date.now();
+  await clockBack(0, async (c) => {
+    for (let round = 0; round < 60; round++) {
+      const name = await c.sale(1000 + round);
+      const history: string[] = [];
+      let last: boolean | null = null;
+      const open = new Set<string>();
+      const onItsPage: string[] = [];
+      for (let step = 0; step < 4 + next(7); step++) {
+        // Every step is a second later; the clock may be an hour off.
+        real += 1000;
+        const off = [0, 0, HOUR, -HOUR][next(4)];
+        clockAt(real + off);
+        const ids = [...open];
+        if (!ids.length || next(2) === 0) {
+          const who = ['agent', 'person', 'batch'][next(3)];
+          const id = await (who === 'batch'
+            ? c.askAll(name, await c.sale(2)).then((b) => b.id as string)
+            : who === 'agent'
+            ? c.request(name).then((r) => r.approval.id as string)
+            : requestApproval(c.fyo, {
+                ...{ schemaName: SALE, name, agentId: 'Hoa', draftedBy: 'Hoa' },
+                ...{ reason: 'on the page', key: `r-${round}-${step}` },
+              }).then((r) => r.record.id)
+          ).catch(() => null);
+          if (id) open.add(id);
+          if (id && who === 'person') onItsPage.push(id);
+          continue;
+        }
+        const id = ids[next(ids.length)];
+        open.delete(id);
+        const isBatch = id.startsWith('APB');
+        const { status } = (await (isBatch
+          ? getBatch(c.fyo, id)
+          : getApproval(c.fyo, id)))!;
+        if (status !== 'pending') continue;
+        const yes = next(2) === 0;
+        const said = await refusal(() =>
+          (isBatch ? c.decideAll : c.decide)(
+            id,
+            'owner',
+            yes ? 'approve' : 'reject'
+          )
+        );
+        history.push(`${id} ${yes ? 'yes' : 'no'} ${off} ${said.code}`);
+        if (said.code === 'accepted') last = yes;
+        else {
+          seen.refused++;
+          if (!yes || said.details?.reason !== 'REJECTED_LATER')
+            wrong.push(history.join(', '));
+        }
+      }
+      real += 1000;
+      clockAt(real);
+      // By every way there is: the agent's, and the page's for each request.
+      await refusal(() => c.post(name));
+      for (const id of onItsPage)
+        if (!(await c.posted(name))) await refusal(() => postBy(c, id));
+      const went = await c.posted(name);
+      seen[went ? 'posted' : 'not']++;
+      if (went !== (last === true))
+        wrong.push(`${went ? 'posted' : 'not posted'}: ${history.join(', ')}`);
+    }
+  });
+  t.deepEqual(wrong, [], 'the last decision that was given counts');
+  t.ok(Math.min(...Object.values(seen)) > 3, JSON.stringify(seen));
+  t.end();
 });

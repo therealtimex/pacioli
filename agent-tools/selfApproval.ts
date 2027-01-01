@@ -87,6 +87,16 @@ export function samePrincipal(a: string | null, b: string | null): boolean {
   return !!a && !!b && principalKey(a) === principalKey(b);
 }
 
+/**
+ * Whether two requests come from the same asker: the same person, or both from
+ * an agent (no `draftedBy`). A new request replaces only the waiting ones of
+ * its own asker, so an agent's and a person's can wait side by side.
+ */
+export const sameAsker = (
+  a: string | null | undefined,
+  b: string | null | undefined
+): boolean => (a && b ? samePrincipal(a, b) : !a && !b);
+
 /* ------------------------------------------------------------------ */
 /* The setting                                                         */
 /* ------------------------------------------------------------------ */
