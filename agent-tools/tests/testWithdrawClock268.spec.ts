@@ -7,7 +7,6 @@
 import type { Test } from 'tape';
 import test from 'tape';
 import { pinClock } from 'tests/pinClock';
-import { getApproval } from '../approvals';
 import { requestFromUi } from '../approverPost';
 import { getBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
@@ -79,41 +78,33 @@ clocked('withdrawn after it went back, approved anew', async (t, c, back) => {
     'the draft that was there, not another one of that number'
   );
   const other = await binh.decide(next);
-  t.equal(other.json.error.details.reason, 'NEEDS_WITHDRAWER');
+  t.equal(other.json.details.reason, 'NEEDS_WITHDRAWER');
   t.equal((await an.decide(next)).status, 200, 'the withdrawn yes is no bar');
   t.equal((await row(c, name)).state, 'approvedAgain');
   t.equal(await posts(c, name), 'posted');
 });
 
-for (const [asked, again] of [
-  ['alone', 'alone'],
-  ['alone', 'in a batch'],
-  ['in a batch', 'alone'],
-  ['in a batch', 'in a batch'],
-])
+for (const asked of ['alone', 'in a batch'])
   clocked(
-    `${asked}; its new request rejected; ${again} again`,
+    `${asked}; its new request rejected; asked for again`,
     async (t, c, back) => {
       const { an, binh } = await people(c);
-      const ask = (how: string, name: string) =>
-        how === 'alone' ? c.ask(name) : batchOf(c, name);
       const name = await c.sale(100);
-      const id = await ask(asked, name);
+      const id = await (asked === 'alone' ? c.ask(name) : batchOf(c, name));
       await an.decide(id);
       back();
       const { json } = await an.withdraw(id);
       const next = json.withdrawn.newRequest.id as string;
       t.equal((await binh.decide(next, 'reject')).status, 200, 'anybody may');
       t.ok(['WITHDRAWN', 'REJECTED_LATER'].includes(await posts(c, name)));
-      const third = await ask(again, name);
+      // Alone, a rejected draft isn't asked for again as it is (issue 52).
+      t.match(await told(() => c.ask(name)), /^APPROVAL_REJECTED/);
+      const third = await batchOf(c, name);
       t.notEqual(third, id);
       const said = await an.decide(third);
       // The no got the time of the yes, so nothing approves before it.
       t.deepEqual(
-        [
-          said.json.error?.details.reason,
-          said.json.error?.details.laterThanNow,
-        ],
+        [said.json.details?.reason, said.json.details?.laterThanNow],
         ['REJECTED_LATER', true]
       );
       t.notOk(await c.posted(name));
@@ -166,8 +157,8 @@ for (const [yes, no] of [
       const { name, id } = await made();
       t.equal((await an.withdraw(id, { then: 'change' })).status, 200);
       t.equal(await posts(c, name), 'WITHDRAWN', 'withdrawing stops it');
-      const third = await c.ask(name);
-      t.equal((await binh.decide(third)).status === 200, false);
+      const third = await batchOf(c, name);
+      t.notEqual((await binh.decide(third)).status, 200);
       t.equal((await an.decide(third)).status, 200);
       t.equal(await posts(c, name), 'posted', 'the last word');
     }
@@ -198,17 +189,16 @@ clocked('the last request after it, by its number', async (t, c, back) => {
   const name = await c.sale(100);
   const id = await c.ask(name);
   await an.decide(id);
-  const { json } = await an.withdraw(id);
-  const no = json.withdrawn.newRequest.id as string;
+  await an.withdraw(id, { then: 'change' });
+  const no = await batchOf(c, name);
   await an.decide(no, 'reject');
   back();
-  const next = await c.ask(name);
-  const at = async (x: string) => (await getApproval(c.fyo, x))!.requestedAt!;
+  const next = await batchOf(c, name);
+  const at = async (x: string) => (await getBatch(c.fyo, x))!.requestedAt!;
   t.ok((await at(next)) < (await at(no)), 'its time is the earlier one');
-  t.equal((await row(c, name)).request, next);
+  t.equal((await row(c, name)).request, next, 'the one that waits');
   await an.decide(next, 'reject');
   const said = await row(c, name);
   t.deepEqual([said.state, said.request], ['rejected', next]);
-  t.equal(await told(() => c.post(name)).then(Boolean), true);
-  t.notOk(await c.posted(name));
+  t.notEqual(await posts(c, name), 'posted');
 });
