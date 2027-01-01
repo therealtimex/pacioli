@@ -87,6 +87,17 @@ async function shop(method: Any, put: Put = 'discount', isFirst = false) {
       return String(e.message);
     }
   };
+  /** What the agent is told that asks for an approval of it. */
+  const ask = (doc: Doc): Promise<string> =>
+    g
+      .write('request_approval', {
+        ...{ schemaName: doc.schemaName, name: doc.name, action: 'cancel' },
+        reason: 'entered by mistake',
+      })
+      .then(
+        () => '',
+        (e: Any) => String(e.message)
+      );
   const sum = async (of: string, field: (r: Any) => number, is: Any) =>
     Math.round(
       ((await fyo.db.getAllRaw(of, { fields: ['*'] })) as Any[])
@@ -112,7 +123,7 @@ async function shop(method: Any, put: Put = 'discount', isFirst = false) {
     g.receive([{ item, quantity, rate: 120000 }], date);
   return {
     ...{ g, fyo, item, other, lot, draft, bill, post, postOld, back },
-    ...{ cancel, books, ship, receive },
+    ...{ cancel, ask, books, ship, receive },
   };
 }
 
@@ -369,6 +380,10 @@ for (const method of METHODS)
           const said = await c.cancel(gone);
           t.match(said, holds, 'why the bill stays, and what to do');
           t.equal(ASK.test(said), isOut, 'the accountant if some went out');
+          // By the agent's tools: nothing of it is lost (issue 491).
+          const asked = await c.ask(gone);
+          t.match(asked, holds, 'the agent is told the same');
+          t.equal(ASK.test(asked), isOut, 'with the accountant');
           if (isOut)
             t.ok(
               said.search(ASK) < said.search(holds),

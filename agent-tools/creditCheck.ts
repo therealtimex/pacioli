@@ -9,6 +9,9 @@ import type { CreditFirst } from 'models/inventory/creditFirst';
 import { cancelOrder } from 'models/inventory/cancelOrder';
 import {
   keepWords,
+  restoreWords,
+  RETURN_AGAIN,
+  returnCheck,
   toEnterAgain,
   YEAR_FILED,
 } from 'models/inventory/costsTaken';
@@ -16,6 +19,7 @@ import { LaterGoodsError } from 'models/inventory/noteSwaps';
 import { inOneRead } from 'models/inventory/readOnce';
 import { undoWords } from 'models/inventory/returnsSince';
 import {
+  BillStaysError,
   NoStepsError,
   StandsFirstError,
   SwapsSinceError,
@@ -44,6 +48,21 @@ export const withCheck = <T extends { name: string }>(
         ...(i ? {} : { checkFirst: credit.words }),
       }))
     : steps;
+
+/** Issue 491: with what to check for `item`, a goods return, itself. */
+export async function withOwnCheck<T extends CreditCheck>(
+  fyo: Fyo,
+  { schemaName, name }: DocumentRef,
+  steps: T[]
+): Promise<T[]> {
+  if (!steps.length || schemaName !== ModelNameEnum.PurchaseReceipt)
+    return steps;
+  const own = await returnCheck(await fyo.doc.getDoc(schemaName, name));
+  if (!own.length) return steps;
+  const [{ checkFirst, ...first }, ...others] = steps;
+  const words = [...(checkFirst ? [checkFirst] : []), ...own].join(' ');
+  return [{ ...first, checkFirst: words } as T, ...others];
+}
 
 /** The refusal of a cancel, with the check before the documents it names. */
 export async function sayCreditFirst(fyo: Fyo, error: unknown): Promise<void> {
@@ -112,6 +131,9 @@ function notesAgain(again: DocumentRef[]): string[] {
  * refusal with the whole list; or with the accountant, where they can't all
  * go. Where the refusal names the whole list already, and for any other
  * document or error, it stays as it is.
+ *
+ * Issue 491: the same for a goods return. The later return that it names can
+ * need others first, for goods that were made from what went back.
  */
 export async function wholeOrder(
   fyo: Fyo,
@@ -119,7 +141,16 @@ export async function wholeOrder(
   error: unknown
 ): Promise<unknown> {
   const named = namedIn(error);
-  if (!named.length || item.schemaName !== ModelNameEnum.PurchaseInvoice)
+  const { PurchaseInvoice, PurchaseReceipt } = ModelNameEnum;
+  const isNote = item.schemaName === PurchaseInvoice;
+  if (!named.length || !(isNote || item.schemaName === PurchaseReceipt))
+    return error;
+  // Of a goods return: that list was asked step by step before it was named,
+  // and a bill that stays is named with why, and what to do first.
+  if (
+    !isNote &&
+    (error instanceof LaterDocumentsError || error instanceof BillStaysError)
+  )
     return error;
   const own = error instanceof SwapsSinceError ? error : null;
   if (own && own.note !== item.name) return error;
@@ -132,7 +163,11 @@ export async function wholeOrder(
   if ('draft' in order) return error;
   const why =
     own?.why ??
-    `Pacioli can't cancel debit note ${item.name} on its own. It used that note to calculate amounts on later documents.`;
+    (isNote
+      ? `Pacioli can't cancel debit note ${item.name} on its own. It used that note to calculate amounts on later documents.`
+      : `Pacioli can't cancel goods return ${item.name} on its own. It used that return to calculate amounts on later documents.`);
+  // Too many for one list: those it names can go first, and then name theirs.
+  if (!isNote && 'stop' in order && order.stop.by === 'many') return error;
   if ('stop' in order)
     return new SwapsSinceError(
       item.name,
@@ -153,9 +188,12 @@ export async function wholeOrder(
     const words = [undo, ...notesAgain(again)].join(' ');
     return new SwapsSinceError(item.name, why, words, first);
   }
+  const check = (await returnCheck(doc)).map((w) => ` ${w}`).join('');
   const words = [
-    await undoWords(fyo, `${why} ${YEAR_FILED}`, item.name, first),
-    again.length === 1
+    await undoWords(fyo, `${why} ${YEAR_FILED}${check}`, item.name, first),
+    !isNote
+      ? `${RETURN_AGAIN} ${restoreWords(again)}`
+      : again.length === 1
       ? `Then re-enter only ${again[0].name}, with its original date, details and links.`
       : `Then re-enter only ${again
           .map((d) => d.name)

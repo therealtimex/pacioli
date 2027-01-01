@@ -32,6 +32,7 @@ import {
   sayCreditFirst,
   wholeOrder,
   withCheck,
+  withOwnCheck,
 } from './creditCheck';
 import type { CreditCheck, NamedSteps } from './creditCheck';
 import { AgentToolError, toAgentToolError } from './errors';
@@ -536,7 +537,7 @@ async function inTheWay(
     const isPosted = await fyo.getValue(schemaName, name, 'submitted');
     out.push({ schemaName, name, status: isPosted ? 'posted' : 'draft' });
   }
-  if (steps?.isAll) return withHolds(fyo, out);
+  if (steps?.isAll) return withOwnCheck(fyo, item, await withHolds(fyo, out));
   const named = new Set(message.split(/[\s,;:()]+|\.(?=\s|$)/));
   for (const schemaName of [
     'SalesInvoice',

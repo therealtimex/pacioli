@@ -22,7 +22,6 @@
  * when drafting (stockTrace) and at submit; between them only the request's
  * pages ask it, to say why it can't post (`quantityRefusal`, issue 215).
  */
-import type { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
 import { assertAllocationSourcesLive } from 'models/allocations/allocations';
@@ -47,7 +46,12 @@ import { leaveCancelWaiting } from './cancelWords';
 import { draftedBefore } from './draftedBefore';
 import { AgentToolError } from './errors';
 import { hasPostedBills } from './receiptCancelOrder';
-import { sayCreditFirst, wholeOrder, withCheck } from './creditCheck';
+import {
+  sayCreditFirst,
+  wholeOrder,
+  withCheck,
+  withOwnCheck,
+} from './creditCheck';
 import { keepsCostRow, laterDocumentRows } from './keepsCost';
 
 /**
@@ -166,7 +170,7 @@ export async function assertCancelKeepsStockWorth(
         reason: 'STOCK_WORTH_BELOW_ZERO',
         schemaName: doc.schemaName,
         name: doc.name as string,
-        ...(await laterDetails(doc.fyo, err)),
+        ...(await laterDetails(doc, err)),
       }
     );
   }
@@ -178,7 +182,8 @@ const itemOf = (doc: Doc) => ({
 });
 
 /** The reason, and the documents, of a refusal that is about later ones. */
-async function laterDetails(fyo: Fyo, err: ValidationError) {
+async function laterDetails(doc: Doc, err: ValidationError) {
+  const { fyo } = doc;
   const rows = (keeps: LaterDocument[]) =>
     keeps.length ? { keepsCost: (keeps as KeepsCost[]).map(keepsCostRow) } : {};
   // No steps are named, but this many depend on it, or more.
@@ -207,7 +212,11 @@ async function laterDetails(fyo: Fyo, err: ValidationError) {
   if (err instanceof LaterDocumentsError)
     return {
       reason: err.reason,
-      cancelFirst: await laterDocumentRows(fyo, err.cancelFirst),
+      cancelFirst: await withOwnCheck(
+        fyo,
+        itemOf(doc),
+        await laterDocumentRows(fyo, err.cancelFirst)
+      ),
       ...rows(err.keeps),
     };
   return {};
@@ -234,7 +243,7 @@ export async function cancelRefusal(doc: Doc, err: unknown): Promise<unknown> {
     field: 'name',
     schemaName: doc.schemaName,
     name: doc.name as string,
-    ...(await laterDetails(doc.fyo, err)),
+    ...(await laterDetails(doc, err)),
   });
 }
 

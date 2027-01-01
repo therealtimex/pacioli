@@ -63,7 +63,7 @@ import { postedOn } from './noteSwaps';
 import { isNothing, isShort, quantityText, SHORT } from './quantities';
 import type { DocumentRef } from './standsFirst';
 import { creditFirst } from './creditFirst';
-import { NoStepsError, StandsFirstError } from './standsFirst';
+import { BillStaysError, NoStepsError } from './standsFirst';
 import { swapsThatStay } from './swapStays';
 import {
   addLine,
@@ -217,6 +217,22 @@ class Known {
   }
 }
 
+/**
+ * Issue 491: the goods whose value its entries change without moving any. Of
+ * a goods return: what was made from the goods it sends back.
+ */
+function onlyValued(
+  rows: { item: string; quantity: number | string }[]
+): Set<string> {
+  const moved = new Set(
+    rows.filter((r) => Number(r.quantity)).map((r) => r.item)
+  );
+  return new Set(rows.map((r) => r.item).filter((i) => !moved.has(i)));
+}
+
+const isGoodsReturn = (doc: Doc) =>
+  doc.schemaName === ModelNameEnum.PurchaseReceipt && !!doc.returnAgainst;
+
 /** What cancelling `doc`, posted, does to later documents' costs. Reads only. */
 export async function costsOfCancel(
   doc: Doc,
@@ -227,6 +243,8 @@ export async function costsOfCancel(
     stay?: Map<string, KeepsWhy>;
     /** Only those that counted it: not who else would have cost something. */
     counted?: boolean;
+    /** Issue 491: what took goods made is only named, as no steps are known. */
+    namesMade?: boolean;
     known?: Known;
   } = {}
 ): Promise<CancelCosts> {
@@ -246,15 +264,20 @@ export async function costsOfCancel(
   const bill = isBill(doc);
   // Issue 312: a bill can have put all of it on goods that were sold.
   const took = bill ? await returnsWithPartOf(fyo, doc.name) : [];
+  const made = isGoodsReturn(doc) ? onlyValued(own) : new Set<string>();
   const items = bill
     ? new Set([...own, ...took].map((r) => r.item))
+    : isGoodsReturn(doc)
+    ? of.namesMade
+      ? new Set<string>()
+      : made
     : itemsWith(1);
   const { used, returnOf } = await usedLater(
     fyo,
     asked,
     items,
     of.without,
-    bill
+    bill || items === made
       ? new Set([
           ...(await countedBill(fyo, asked, items, of.without, of.known)),
           ...took
@@ -290,11 +313,18 @@ export async function costsOfCancel(
     ...u,
     through: u.through.filter((p) => p !== asked && p !== id).map(label),
   });
-  const known = new Set(used.map((u) => u.id));
-  const without: UsedWithout[] = of.counted
-    ? []
-    : await outflowsWithout(fyo, asked, itemsWith(-1), of.without, of.known);
-  const out = without.filter((u) => !known.has(u.id));
+  const without: UsedWithout[] = [];
+  if (!of.counted)
+    for (const its of [itemsWith(-1), made])
+      without.push(
+        ...(await outflowsWithout(fyo, asked, its, of.without, of.known))
+      );
+  // Of goods made, one that stays is named with what it would have cost.
+  const known = new Set(
+    used.filter((u) => !made.size || !why.has(u.id)).map((u) => u.id)
+  );
+  const out = inOne(without.filter((u) => !known.has(u.id)));
+  const isOut = new Set(out.map((u) => u.id));
   return {
     cancelFirst: used
       .filter((u) => !why.has(u.id))
@@ -302,12 +332,33 @@ export async function costsOfCancel(
       .map(said),
     keeps: [
       ...used.flatMap((u) => {
-        const w = why.get(u.id);
+        const w = isOut.has(u.id) ? undefined : why.get(u.id);
         return w ? [{ ...said(u), ...w }] : [];
       }),
       ...out.map((u) => ({ ...said(u), why: 'GOODS_WENT_OUT' as const })),
     ],
   };
+}
+
+/** One for each document: it can have taken goods sent back and goods made. */
+function inOne(all: UsedWithout[]): UsedWithout[] {
+  const out = new Map<string, UsedWithout>();
+  for (const u of all) {
+    const was = out.get(u.id);
+    out.set(
+      u.id,
+      was
+        ? {
+            ...was,
+            lines: [...was.lines, ...u.lines],
+            cost: was.cost.add(u.cost),
+            right: was.right && u.right ? was.right.add(u.right) : null,
+          }
+        : u
+    );
+  }
+  const isWhole = all.every((u) => u.isWhole);
+  return [...out.values()].map((u) => ({ ...u, isWhole }));
 }
 
 /** Why `k` keeps its cost, in words; its name alone without a known reason. */
@@ -549,6 +600,34 @@ export async function postedTimes(
   return out;
 }
 
+/** Of a goods return that was cancelled itself, after its steps. */
+export const RETURN_AGAIN =
+  'If the goods actually went back and no other record covers that return, re-enter the corrected goods return once, with the actual return date and quantities.';
+
+/**
+ * Before the steps of a goods return `doc` of billed goods: the corrected one
+ * can be entered only for a debit note (creditFirst.ts). One that was entered
+ * twice, or never happened, needs none, so this asks only for the corrected.
+ */
+export async function returnCheck(doc: Doc): Promise<string[]> {
+  if (!isGoodsReturn(doc)) return [];
+  const own = { schemaName: doc.schemaName, name: String(doc.name) };
+  if (!(await creditFirst(doc.fyo, [own]))) return [];
+  return [
+    "Before cancelling anything, if you'll need to record a corrected return of billed units, check that a debit note covers those units and that you can record the return against it. If you're unsure, cancel nothing and ask your accountant.",
+  ];
+}
+
+/** `again`, in the order posted, after the corrected goods return. */
+export const restoreWords = (again: DocumentRef[], invoices = '') =>
+  again.length === 1
+    ? `Restore ${again[0].name} with its original date, details and links${invoices}.`
+    : `Restore the later documents in this order — ${again
+        .map((d) => d.name)
+        .join(
+          ', '
+        )} — each with its original date, details and links${invoices}.`;
+
 /** `latestFirst`, a list to cancel, as it is entered again: as it was posted. */
 export async function toEnterAgain(
   fyo: Fyo,
@@ -568,7 +647,10 @@ export async function toEnterAgain(
     .sort((a, b) => (at(a) === at(b) ? 0 : at(a) < at(b) ? -1 : 1));
 }
 
-/** Those of `all` that brought goods in somewhere, or value (a bill). */
+/**
+ * Those of `all` that brought goods in somewhere, or value: a bill, and a goods
+ * return on what was made from its goods (issue 491).
+ */
 async function broughtIn(
   fyo: Fyo,
   all: LaterDocument[]
@@ -577,15 +659,19 @@ async function broughtIn(
     referenceType: string;
     referenceName: string;
     quantity: number;
+    item: string;
   }>(
     fyo,
     ModelNameEnum.StockLedgerEntry,
-    ['referenceType', 'referenceName', 'quantity'],
+    ['referenceType', 'referenceName', 'quantity', 'item'],
     'referenceName',
     all.map((d) => d.referenceName)
   );
   const ids = new Set(rows.filter((r) => Number(r.quantity) > 0).map(idOf));
-  return all.filter((d) => isBillStep(d) || ids.has(idOf(d)));
+  const onMade = (d: LaterDocument) =>
+    d.referenceType === ModelNameEnum.PurchaseReceipt &&
+    onlyValued(rows.filter((r) => idOf(r) === idOf(d))).size > 0;
+  return all.filter((d) => isBillStep(d) || ids.has(idOf(d)) || onMade(d));
 }
 
 /** Who took the goods `step` needs, by its refusal `e`; none is known at times. */
@@ -659,7 +745,8 @@ async function stepsThatFail(
     const by = d && ((await fixed(d)) ? labelOf(d) : into.get(labelOf(d)));
     return by ? { by } : {};
   };
-  // The others only took goods out: that is never refused for any of it.
+  // The others only took goods out: that is never refused for any of it. (A
+  // goods return can be, for what was made from its goods: issue 491.)
   for (const d of await broughtIn(fyo, first)) {
     const at = first.indexOf(d);
     const without = new Set([...base, ...first.slice(0, at).map(idOf)]);
@@ -880,6 +967,26 @@ async function search(
   /** Issue 480: whose own cancel is being asked, and waits for this. */
   asking = new Set<string>()
 ): Promise<Steps> {
+  const all = [doc, base, walk, known, asking] as const;
+  if (!isGoodsReturn(doc)) return searchFor(...all);
+  try {
+    return await searchFor(...all);
+  } catch (e) {
+    if (!(e instanceof ValidationError)) throw e;
+    // Issue 491: no steps for who took goods made from what it sent back. They
+    // are named then, and it can be cancelled, unless something else stops it.
+    return searchFor(...all, true);
+  }
+}
+
+async function searchFor(
+  doc: Doc,
+  base: Set<string>,
+  walk: boolean,
+  known: Known,
+  asking: Set<string>,
+  namesMade = false
+): Promise<Steps> {
   const { fyo } = doc;
   const stay = new Map<string, KeepsWhy>();
   const asIs = await cancelWorthBelow(
@@ -897,7 +1004,9 @@ async function search(
   let bills: VatReader[] = [];
   for (;;) {
     const costs = walk
-      ? await costsOfCancel(doc, { without: base, stay, known })
+      ? await costsOfCancel(doc, { without: base, stay, namesMade, known })
+      : namesMade
+      ? { cancelFirst: [], keeps: [] }
       : await costsOf(doc, base, stay, known);
     const kept = new Map<string, string>();
     const into = new Map<string, string>();
@@ -991,7 +1100,8 @@ async function search(
         continue;
       }
       if (tooMany) throw noListError(doc, asIs, keeps, TOO_MANY_STEPS, n);
-      if (n) await add((await costsOf(doc, has, stay, known)).cancelFirst);
+      if (n && !namesMade)
+        await add((await costsOf(doc, has, stay, known)).cancelFirst);
       if (first.length > n) continue;
       const needs =
         walk && n ? await walkSteps(doc, first, base, known, asking) : null;
@@ -1056,10 +1166,7 @@ const billStandsError = (doc: Doc, bills: VatReader[], warning: string[]) => {
     'Nothing was cancelled.',
     ...(isTold ? [] : [NO_STEPS]),
   ].join(' ');
-  return new (isTold ? StandsFirstError : NoStepsError)(
-    words,
-    bills.map(refOf)
-  );
+  return new (isTold ? BillStaysError : NoStepsError)(words, bills.map(refOf));
 };
 
 /** Why bills are among the steps, in words. */
@@ -1158,6 +1265,7 @@ export async function assertCancelCosts(doc: Doc): Promise<KeepsCost[]> {
       cancelFirst.length
     ),
     ...(credit ? [credit.words] : []),
+    ...(await returnCheck(doc)),
   ];
   const first = drafts.length
     ? `Otherwise, before anything else, delete its draft return ${list(
@@ -1237,13 +1345,26 @@ export async function assertCancelCosts(doc: Doc): Promise<KeepsCost[]> {
         ? `${first} these, in this order: ${list(costs)}.`
         : `${first} ${costs[0]}.`,
       `Then cancel this one.${
-        ownDiscount
+        isGoodsReturn(doc)
+          ? ` ${RETURN_AGAIN}`
+          : ownDiscount
           ? ''
           : ` ${
               cameIn ? 'If the goods did come' : 'If it did happen'
             }, make it again as it should be.`
       }`,
-      n > 1
+      isGoodsReturn(doc)
+        ? restoreWords(
+            await toEnterAgain(
+              fyo,
+              cancelFirst.map((d) => ({
+                schemaName: d.referenceType,
+                name: d.referenceName,
+              }))
+            ),
+            invoices
+          )
+        : n > 1
         ? `Then make the others again, the earliest first, each with its own date${invoices}.`
         : `Then make ${all[0]} again with its own date${invoices}.`,
       ...discountWords,
@@ -1792,14 +1913,17 @@ async function outflowsWithout(
   const withIt = exactValuer(fyo);
   const without = exactValuer(fyo);
   const minor = fyo.pesa(1).div(String(10 ** stored.decimals));
-  // A bill moves no goods, so without it each outflow takes the same lots.
-  // Without an outflow, those after it would have taken others.
-  const bill = partsOf(asked)[0] === ModelNameEnum.PurchaseInvoice;
+  const idOfRow = (r: Record<string, unknown>) =>
+    sourceOf(String(r.referenceType), String(r.referenceName));
+  // What moves none of these goods (a bill, or a goods return for goods made
+  // from others): without it each outflow takes the same lots. Without an
+  // outflow, those after it would have taken others.
+  const movesNone = !rows.some(
+    (r) => idOfRow(r) === asked && Number(r.quantity) !== 0
+  );
   const places = new Set<string>();
   let own: Record<string, unknown> = {};
   const used = new Map<string, UsedWithout>();
-  const idOfRow = (r: Record<string, unknown>) =>
-    sourceOf(String(r.referenceType), String(r.referenceName));
   const types = await movementTypes(fyo, rows);
   /** New goods, at a price of their own. */
   const isNew = (r: Record<string, unknown>, id: string) =>
@@ -1851,7 +1975,7 @@ async function outflowsWithout(
       if (id !== asked) without.apply(key, quantity, value, { ...opts, lots });
       continue;
     }
-    const recorded = bill ? lots : undefined;
+    const recorded = movesNone ? lots : undefined;
     const [was, is] = [withIt, without].map((v) => {
       const cost = costOf(v, key, quantity, recorded, opts.entered);
       if (v === withIt || id !== asked)
