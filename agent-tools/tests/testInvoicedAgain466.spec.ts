@@ -316,6 +316,20 @@ for (const sale of [true, false]) {
     t.end();
   });
 
+  test(`${side}: an invoice for a service only is no habit`, async (t) => {
+    const c = await company(sale);
+    const service = `Tư vấn ${seq}`;
+    await write('create_item', {
+      ...{ name: service, for: 'Both', itemType: 'Service' },
+      ...{ incomeAccount: accountName('5111'), tax: null, rate: '590000' },
+      expenseAccount: accountName('811'),
+    });
+    await post(c.INV, nameOf(await c.typed(1, day(1), { item: service })));
+    const first = await c.full();
+    await asks(t, c, await c.typed(4), [first], 'it has no goods to wait for');
+    t.end();
+  });
+
   test(`${side}: silent where invoices come before the goods`, async (t) => {
     const a = await company(sale);
     const order = await a.order(4);
