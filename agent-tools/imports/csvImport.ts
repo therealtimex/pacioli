@@ -483,16 +483,31 @@ export function readAmount(text: string, decimal?: '.' | ','): string | null {
   return decimal ? parseAmount(text, decimal) : null;
 }
 
-/** Issue 471, after "is not a number": the sign that would read it, if any. */
+/**
+ * Issue 471, after "is not a number": the sign that would read it, or both
+ * readings where no sign was stated and each one would.
+ */
 export function otherSign(texts: string[], decimal?: '.' | ','): string {
-  const other = decimal === ',' ? '.' : ',';
-  const isRead = (text: string) =>
-    readAmount(text, decimal) === null && parseAmount(text, other) !== null;
-  return texts.some(isRead)
-    ? ` with "${
-        decimal ?? '.'
-      }" for decimals. If the file has "${other}" for them, send the import again with decimalSeparator "${other}" and a new idempotencyKey`
-    : '';
+  for (const text of texts) {
+    if (!text || readAmount(text, decimal) !== null) continue;
+    const signs = (['.', ','] as const).flatMap((sign) => {
+      // Without the file's zeros: 500, as 500.000 is the question again.
+      const units =
+        sign === decimal ? null : parseUnits(parseAmount(text, sign) ?? '');
+      return units === null ? [] : [{ sign, value: formatUnits(units, 0) }];
+    });
+    const cell = JSON.stringify(text);
+    const again = 'send the import again with it and a new idempotencyKey';
+    if (signs.length === 2)
+      return `: ${cell} is ${signs[0].value} with decimalSeparator "." or ${signs[1].value} with ",". Find out which, or ask the Human, and ${again}`;
+    if (signs.length)
+      return `${decimal ? ` with "${decimal}" for decimals` : ''}: ${cell} is ${
+        signs[0].value
+      } with decimalSeparator "${
+        signs[0].sign
+      }". If the file is written so, ${again}`;
+  }
+  return '';
 }
 
 /** Issue 471: the cells of a file that a mapping reads as amounts. */

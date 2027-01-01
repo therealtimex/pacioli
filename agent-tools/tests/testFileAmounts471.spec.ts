@@ -10,7 +10,7 @@ import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { AgentToolError } from '../errors';
 import { parseBankAmount } from '../imports/bankLayouts';
-import { parseAmount } from '../imports/csvImport';
+import { otherSign, parseAmount } from '../imports/csvImport';
 import { FileCell, commaRateIssues, twoWayCells } from '../imports/fileAmounts';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
@@ -217,7 +217,7 @@ const WAYS: Record<string, Way> = {
       ]
         .map(
           ([x, y, dr, cr], i) =>
-            `2026-01-05,PC${no},2026-01-05,,Paper,v,1,${i},${x},${y},${dr},${cr}`
+            `2026-01-05,PC${no},2026-01-05,,Paper,v,1,${i},${x},${y},"${dr}","${cr}"`
         )
         .join('\n'),
     }),
@@ -246,8 +246,14 @@ const WAYS: Record<string, Way> = {
         .replace('0001234', `000${5000 + no}`)
         .replace(
           ',31417,0.1,3142,',
-          `,${a},0.1,${
-            { '500.000': '50.000', '1.500.000': '150000' }[a] ?? '70000'
+          `,"${a}",0.1,${
+            {
+              '500.000': '50.000',
+              '500,000': '50000',
+              '1.500.000': '150000',
+              '1,500,000': '150000',
+              '12,500.50': '1250',
+            }[a] ?? '70000'
           },`
         ),
     }),
@@ -576,20 +582,50 @@ test('a call that is done is answered, whatever the mapping is now', async (t) =
   t.deepEqual(await run(w.tool, input, k), done, 'the same call is answered');
 });
 
-test('only amounts in millions: the refusal names the sign', async (t) => {
+test('not a number without a sign: what each sign makes of it', async (t) => {
   for (const label of ['VAT list', 'journal']) {
     const w = WAYS[label];
-    const input = w.file('1.500.000', ++no);
-    let said = '';
-    try {
-      said = JSON.stringify(await run(w.tool, input));
-    } catch (e) {
-      said = (e as Error).message;
+    for (const [cell, says, sign, value] of [
+      ['1.500.000', ' is 1500000 with decimalSeparator ","', ',', 1500000],
+      [
+        '500,000',
+        ' is 500000 with decimalSeparator "." or 500 with ","',
+        '.',
+        500000,
+      ],
+      ['1,500,000', ' is 1500000 with decimalSeparator "."', '.', 1500000],
+      ['12,500.50', ' is 12500.5 with decimalSeparator "."', '.', 12501],
+    ] as const) {
+      const input = w.file(cell, ++no);
+      let said = '';
+      try {
+        said = JSON.stringify(await run(w.tool, input)).replace(/\\"/g, '"');
+      } catch (e) {
+        said = (e as Error).message;
+      }
+      t.ok(said.includes(`is not a number: "${cell}"${says}`), said);
+      t.equal(said.includes(' or 500 with'), cell === '500,000');
+      t.ok(said.includes('a new idempotencyKey'));
+      const out = await run(w.tool, answerOf(w, input, sign));
+      if (out.drafts.length)
+        t.equal(await w.saved(out), value, `${label}: ${cell}, and it works`);
+      else
+        t.deepEqual(
+          out.refused.map((x: Any) => [x.reason, x.net]),
+          [['amount-fraction', '12500.5']],
+          'read right, but a list in đồng has no decimals'
+        );
     }
-    t.ok(/is not a number with .*decimalSeparator/.test(said), said);
-    const out = await run(w.tool, answerOf(w, input, ','));
-    t.equal(await w.saved(out), 1500000, `${label}: and it works`);
   }
+  t.equal(otherSign(['', 'x']), '');
+  t.ok(
+    otherSign(['1500', '1.500.000']).startsWith(': "1.500.000" is 1500000'),
+    'the cell that can’t be read, not the one before it'
+  );
+  t.equal(
+    otherSign(['1.234,50'], '.').slice(0, 40),
+    ' with "." for decimals: "1.234,50" is 12'
+  );
 });
 
 test('a bank account in dinars, and a file that was imported before', async (t) => {
