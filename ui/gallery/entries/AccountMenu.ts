@@ -84,6 +84,30 @@ export default defineEntry({
           'Zatwierdzający (własne logowanie)'
         ),
     },
+    {
+      id: 'long-open',
+      kind: 'other',
+      label: 'The same, open in a sidebar that scrolls: as wide as its button',
+      alone: true,
+      render: () =>
+        clicked('[data-test=account-button]', () =>
+          h(
+            'div',
+            {
+              class: 'flex flex-col justify-end',
+              style:
+                'width: 16rem; max-width: 100%; height: 24rem; padding: 0.75rem; overflow-y: auto',
+            },
+            [
+              menu(
+                { ...SIGNED_IN.owner, name: LONG_WORD, lang: 'pl' },
+                true,
+                'Zatwierdzający (własne logowanie)'
+              ),
+            ]
+          )
+        ),
+    },
   ],
   notApplicable: {
     disabled: 'always open to whoever is at the screen',
