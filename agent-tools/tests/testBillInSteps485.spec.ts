@@ -135,9 +135,9 @@ test('485: a later bill alone, named by an older refusal', async (t) => {
       t.equal(first, 'J', `${label}: the bill goes first`);
       const before = words.slice(0, words.indexOf(`Cancel ${s.nameOf('J')}`));
       t.ok(before, words);
-      // As it was, where the bill can be entered again.
+      t.equal(words.split(FILED).length, 2, `${label}: asked once`);
+      t.ok(before.includes(FILED), `${label}: before the step`);
       for (const said of [
-        FILED,
         `${s.nameOf('J')} has a discount before tax`,
         'If no workable method has been agreed, cancel nothing.',
       ])

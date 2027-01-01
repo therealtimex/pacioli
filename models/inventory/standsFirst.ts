@@ -31,6 +31,9 @@ export class BillStaysError extends StandsFirstError {}
  */
 export class NoStepsError extends StandsFirstError {}
 
+/** Issue 485: bills for the units that a debit note took off. */
+export class BilledAgainError extends StandsFirstError {}
+
 /** Issue 404: later returns and bills that counted on a goods return. */
 export class LaterAverageError extends StandsFirstError {}
 

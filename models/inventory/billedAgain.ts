@@ -29,7 +29,7 @@ import {
 } from './receiptDiscount';
 import { inOneRead } from './readOnce';
 import { receiptEvents } from './receiptEvents';
-import { refsOf, StandsFirstError } from './standsFirst';
+import { BilledAgainError, refsOf } from './standsFirst';
 import {
   decimalsOf,
   receiptLotsLeft,
@@ -128,7 +128,7 @@ export async function assertNotBilledAgain(
 ): Promise<void> {
   const bills = await billsAfterNote(note.fyo, note, without);
   if (!bills.length) return;
-  throw new StandsFirstError(
+  throw new BilledAgainError(
     note.fyo
       .t`${note.name!} can't be cancelled while its goods are billed again. Cancel ${bills.join(
       ', '
