@@ -82,8 +82,14 @@ Failure: `{ "success": false, "tool", "error", "code", "details" }`.
   hundred. Taken as they are: a quantity as a JSON number,
   a percent, an exchange rate in the books' currency where that has decimals
   (`"1.085"`), and an amount in books with three decimals (dinars). A rate in
-  đồng is asked about in all books. The files that you import (CSV) aren't
-  covered: say there which sign is the decimal one.
+  đồng is asked about in all books. In a file that you import
+  (CSV), such numbers are asked about before anything is recorded, unless the
+  file itself shows its sign ("31417.000", "12.5" or "1.500.000" in the same kind
+  of column), or it was chosen: a mapping saved with ",", or `decimalSeparator`
+  in the call. Answer with `decimalSeparator` (for a bank statement
+  `mapping.decimalSeparator`) and the same key. Go by who made the file, and ask
+  the Human if you can't tell. The preview and the result say what was read
+  (`amountsRead`: count, sum, smallest, largest and examples).
 - **Words for people may group figures; data fields never do.** Every
   amount field is a decimal string as typed (`"95000000.00"`); only PDFs
   and an answer's owner `sentence` (`{ en, vi, parts }`, issue 239) write a

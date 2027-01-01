@@ -27,6 +27,8 @@ import { csvLineIndex } from 'models/bank/csvSource';
 import { createHash } from 'crypto';
 import { Units, ZERO, abs, formatUnits, parseUnits } from '../decimal';
 import { isAccountCode } from './accounts';
+import { readAmount } from './csvImport';
+import type { DecimalSign, SeeCell } from './fileAmounts';
 import { canonical } from '../store';
 
 export interface NkcRow {
@@ -98,9 +100,9 @@ export function parseSourceDate(value: string): string | null {
   ).padStart(2, '0')}`;
 }
 
-function amountOf(text: string): Units | null {
+function amountOf(text: string, sign?: DecimalSign): Units | null {
   if (!text) return ZERO;
-  return parseUnits(text);
+  return parseUnits(readAmount(text, sign) ?? '');
 }
 
 type BadRow = { row: number; message: string };
@@ -126,7 +128,12 @@ function voucherFields(r: string[]) {
   };
 }
 
-export function parseNkc(grid: string[][]): NkcParseResult {
+export function parseNkc(
+  grid: string[][],
+  /** Issue 471: the file's decimal sign, if stated; and its amounts. */
+  sign?: DecimalSign,
+  see?: SeeCell
+): NkcParseResult {
   const source = new Map<number, string[]>();
   const rows: NkcRow[] = [];
   const badRows: BadRow[] = [];
@@ -141,8 +148,14 @@ export function parseNkc(grid: string[][]): NkcParseResult {
       !!voucherDate ||
       /^(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\/\d{1,2}\/\d{4})/.test(dateText);
     const hasAccounts = !!(cell(r, 8) || cell(r, 9));
-    const dr = amountOf(cell(r, 10));
-    const cr = amountOf(cell(r, 11));
+    for (const [c, column] of [
+      [10, 'debit'],
+      [11, 'credit'],
+    ] as const)
+      if (/\d/.test(cell(r, c)))
+        see?.({ line: row, column, text: cell(r, c), of: 'money' });
+    const dr = amountOf(cell(r, 10), sign);
+    const cr = amountOf(cell(r, 11), sign);
     source.set(row, r);
     if (dr === null || cr === null) {
       // Text in an amount column: a header row ("NỢ", "SỐ TIỀN"), unless the

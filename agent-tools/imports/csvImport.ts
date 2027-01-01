@@ -12,6 +12,8 @@ import { csvLineIndex, csvWidthProblem } from 'models/bank/csvSource';
 import { createHash } from 'crypto';
 import { fieldError, FieldIssue } from '../errors';
 import { parseCsv } from 'models/bank/csv';
+import { formatUnits, parseUnits } from '../decimal';
+import type { FileCell } from './fileAmounts';
 
 export const CSV_DOCUMENT_TYPES = [
   'Party',
@@ -461,12 +463,45 @@ export function parseAmount(value: string, decimal: '.' | ','): string | null {
   const group = decimal === '.' ? ',' : '.';
   const re =
     decimal === '.'
-      ? /^(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$/
-      : /^(\d{1,3}(\.\d{3})+|\d+)(,\d+)?$/;
+      ? /^([1-9]\d{0,2}(,\d{3})+|\d+)(\.\d+)?$/
+      : /^([1-9]\d{0,2}(\.\d{3})+|\d+)(,\d+)?$/;
   if (!re.test(digits)) return null;
   v = digits.split(group).join('').replace(decimal, '.');
   v = v.replace(/^0+(?=\d)/, '');
   return negative && !/^0(\.0+)?$/.test(v) ? `-${v}` : v;
+}
+
+/**
+ * For a layout that has no setting for it (journal, trial balance, VAT lists):
+ * with the file's decimal sign stated, as the mapping's; else plain decimals.
+ */
+export function readAmount(text: string, decimal?: '.' | ','): string | null {
+  if (decimal !== ',') {
+    const plain = parseUnits(text);
+    if (plain !== null) return formatUnits(plain, 0);
+  }
+  return decimal ? parseAmount(text, decimal) : null;
+}
+
+/** Issue 471: the cells of a file that a mapping reads as amounts. */
+export function amountCells(m: CsvMapping, rows: CsvRow[]): FileCell[] {
+  const fields = m.fields.flatMap((f) => {
+    const { type } = CSV_FIELDS[m.documentType][f.field] ?? {};
+    if (f.column === undefined || (type !== 'money' && type !== 'quantity'))
+      return [];
+    const of: FileCell['of'] =
+      type === 'quantity'
+        ? 'number'
+        : f.field === 'exchangeRate'
+        ? 'rate'
+        : 'money';
+    return [{ column: f.column, key: colKey(f.column), of }];
+  });
+  return rows.flatMap((r) =>
+    fields.flatMap(({ column, key, of }) =>
+      r.cells[key] ? [{ line: r.line, column, text: r.cells[key], of }] : []
+    )
+  );
 }
 
 /** Fields that may hold line breaks. */
@@ -484,7 +519,12 @@ export interface BuiltRow {
  * The tool input for one row. Problems name the line and the field, never
  * the cell's value.
  */
-export function buildRow(m: CsvMapping, row: CsvRow): BuiltRow {
+export function buildRow(
+  m: CsvMapping,
+  row: CsvRow,
+  /** The file's decimal sign, if stated for this import (issue 471). */
+  stated?: '.' | ','
+): BuiltRow {
   const catalog = CSV_FIELDS[m.documentType];
   const input: Record<string, unknown> = {};
   const issues: FieldIssue[] = [];
@@ -494,6 +534,9 @@ export function buildRow(m: CsvMapping, row: CsvRow): BuiltRow {
       f.constant !== undefined
         ? f.constant.normalize('NFC')
         : row.cells[colKey(f.column as string)] ?? '';
+    // A constant is the mapping's, not the file's.
+    const sign =
+      f.constant === undefined && stated ? stated : m.decimalSeparator;
     const where = `line ${row.line}, ${f.field}${
       f.column ? ` (column "${f.column}")` : ''
     }`;
@@ -528,21 +571,21 @@ export function buildRow(m: CsvMapping, row: CsvRow): BuiltRow {
         } else input[f.field] = raw;
         break;
       case 'quantity': {
-        const v = parseAmount(raw, m.decimalSeparator);
+        const v = parseAmount(raw, sign);
         if (v === null || v.startsWith('-') || Number(v) === 0)
           issues.push({
             field: f.field,
-            message: `${where}: is not a quantity above 0 with "${m.decimalSeparator}" for decimals`,
+            message: `${where}: is not a quantity above 0 with "${sign}" for decimals`,
           });
         else input[f.field] = Number(v);
         break;
       }
       case 'money': {
-        const v = parseAmount(raw, m.decimalSeparator);
+        const v = parseAmount(raw, sign);
         if (v === null)
           issues.push({
             field: f.field,
-            message: `${where}: is not an amount with "${m.decimalSeparator}" for decimals`,
+            message: `${where}: is not an amount with "${sign}" for decimals`,
           });
         else
           input[f.field] =
@@ -610,8 +653,12 @@ export interface BuiltUnit {
  * same on each of them (the lines that differ are named), its line fields
  * make one line each.
  */
-export function buildUnits(m: CsvMapping, rows: CsvRow[]): BuiltUnit[] {
-  const built = rows.map((r) => buildRow(m, r));
+export function buildUnits(
+  m: CsvMapping,
+  rows: CsvRow[],
+  stated?: '.' | ','
+): BuiltUnit[] {
+  const built = rows.map((r) => buildRow(m, r, stated));
   if (!INVOICE_TYPES.includes(m.documentType))
     return built.map((b) => ({
       line: b.line,

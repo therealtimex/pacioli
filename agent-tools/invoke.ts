@@ -190,6 +190,16 @@ async function invokeParsed(
   }
 
   const key = input.idempotencyKey as string;
+  if (tool.askFirst) {
+    let issues: FieldIssue[];
+    try {
+      issues = await tool.askFirst(ctx, input);
+    } catch (err) {
+      throw toAgentToolError(err);
+    }
+    if (issues.length && (await ctx.store.get(key))?.status !== 'completed')
+      throw validationError(issues);
+  }
   // #31 (core-dev-2's note 2): a tool with secret inputs needs the
   // company's redaction key; it is made and committed here, in a step of
   // its own, before the call is recorded or runs.

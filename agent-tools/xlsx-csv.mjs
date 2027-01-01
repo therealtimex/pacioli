@@ -10,7 +10,9 @@
  * - Cells with a date number format are written as YYYY-MM-DD (or
  *   YYYY-MM-DD hh:mm:ss when they carry a time).
  * - Numbers are written in JavaScript's shortest round-trip form, so a
- *   spreadsheet value such as 31415.300000000003 is kept exactly.
+ *   spreadsheet value such as 31415.300000000003 is kept exactly. "." is
+ *   always their decimal sign: answer so if an import asks
+ *   (decimalSeparator, issue 471). A cell that holds text is kept as typed.
  * - .xls (Excel 97–2003, BIFF8, e.g. Vietcombank DigiBiz exports) gives the
  *   same cells as the same sheet saved as .xlsx (Spike 05). The file type is
  *   read from its first bytes, not its name.

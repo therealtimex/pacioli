@@ -52,7 +52,16 @@ import {
   readCsv,
   rowKey,
   unreadColumns,
+  amountCells,
+  parseAmount,
 } from '../imports/csvImport';
+import { decimalSeparatorInput } from '../imports/decimalSign';
+import {
+  amountsRead,
+  companyMinor,
+  twoWayCells,
+  twoWayIssues,
+} from '../imports/fileAmounts';
 import { findImportRecord, writeImportRecord } from '../imports/records';
 import { CallHandle } from '../store';
 import { InferShape, s, writeFields } from '../spec';
@@ -327,9 +336,10 @@ const importInput = s.object({
     description:
       'The CSV text, header first. Columns the mapping does not read are ignored (named in the result, never kept). Convert an .xlsx with `yarn xlsx:csv`.',
   }),
+  decimalSeparator: decimalSeparatorInput,
   dryRun: s.optional(
     s.boolean(
-      'Run every row and roll it all back: what would be made, each row’s refusals, the totals.'
+      'Run every row and roll it all back: what would be made, each row’s refusals, the totals, and the amounts as they were read (amountsRead).'
     )
   ),
 });
@@ -404,6 +414,19 @@ export const importCsvTool: WriteTool = {
   description:
     'Import a CSV file (#22) with a saved mapping (set_csv_mapping): each row makes one document of the mapping’s type through the tool that makes it (Party: create_party; Item: create_item; SalesInvoice / PurchaseInvoice: the draft tools, rows with the same `invoice` making one invoice), so a row is held to the same rules. Invoices are drafts, listed in `drafts` for request_batch_approval; one whose header fields differ between rows, or dated in a closed period (PERIOD_LOCKED), is refused. All or nothing: if any row is refused, nothing is kept and the refusals come back by line (`rows`, each with its issues). dryRun runs every row and rolls it all back. The same row again (in any file) creates nothing (`existing`); a row repeated in the file is `repeated`. Issue 321, Vietnam: `vatOnDirectSale` (drafts with VAT though the company pays it as a percentage of revenue): tell the Human its message and act on its `steps` before request_batch_approval. Refused before any row: an unknown mapping (NOT_FOUND), an empty file, a mapped column the header lacks, more than 2,000 rows. The log keeps the file as its SHA-256; columns the mapping does not read are listed in `unreadColumns` and kept nowhere.',
   input: importInput,
+  /**
+   * Issue 471: a saved "." is also what is saved when nobody chose, so it
+   * doesn't answer. A saved "," does.
+   */
+  async askFirst({ fyo }, input: ImportArgs) {
+    if (input.decimalSeparator) return [];
+    const mapping = await getCsvMapping(fyo, input.mapping.trim());
+    if (!mapping || mapping.decimalSeparator === ',') return [];
+    const { rows } = readCsv(input.content, mapping.delimiter);
+    return twoWayIssues(
+      twoWayCells(amountCells(mapping, rows), companyMinor(fyo))
+    );
+  },
   async run(ctx, input: ImportArgs, call) {
     const { fyo } = ctx;
     const mapping = await getCsvMapping(fyo, input.mapping.trim());
@@ -447,13 +470,17 @@ export const importCsvTool: WriteTool = {
     const report: RowReport[] = [];
     const seen = new Set<string>();
     const dryRun = Boolean(input.dryRun);
+    const sign = input.decimalSeparator ?? mapping.decimalSeparator;
+    const read = amountsRead(amountCells(mapping, rows), (x) =>
+      parseAmount(x, sign)
+    );
 
     try {
       await withDbTransaction(fyo, async () => {
         const lock = INVOICE_TYPES.includes(type)
           ? (await getPeriodLock(fyo)).lockDate
           : null;
-        for (const u of buildUnits(mapping, rows)) {
+        for (const u of buildUnits(mapping, rows, input.decimalSeparator)) {
           const at = {
             line: u.line,
             ...(u.lines.length > 1 ? { lines: u.lines } : {}),
@@ -659,6 +686,7 @@ export const importCsvTool: WriteTool = {
         // Issue 321: VAT on sales of a company that pays it on revenue.
         ...(await vatOnDirectSalesField(fyo, drafts)),
         unreadColumns: unreadColumns(mapping, header),
+        ...(read.length ? { amountsRead: read } : {}),
       },
     };
   },

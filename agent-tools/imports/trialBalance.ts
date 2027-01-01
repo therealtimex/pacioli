@@ -25,6 +25,8 @@
 import { csvLineIndex } from 'models/bank/csvSource';
 import { Units, ZERO, abs, formatUnits, parseUnits } from '../decimal';
 import { isAccountCode } from './accounts';
+import { readAmount } from './csvImport';
+import type { DecimalSign, SeeCell } from './fileAmounts';
 
 export interface TbRow {
   row: number;
@@ -62,7 +64,12 @@ const AMOUNT_COLUMNS: Record<typeof COLUMNS[number], string> = {
   closeCr: 'H (closing credit / Có cuối kỳ)',
 };
 
-export function parseTrialBalance(grid: string[][]): TbParseResult {
+export function parseTrialBalance(
+  grid: string[][],
+  /** Issue 471: the file's decimal sign, if stated; and its amounts. */
+  sign?: DecimalSign,
+  see?: SeeCell
+): TbParseResult {
   const rows: TbRow[] = [];
   const badRows: TbParseResult['badRows'] = [];
   const seen = new Map<string, number[]>();
@@ -74,7 +81,8 @@ export function parseTrialBalance(grid: string[][]): TbParseResult {
     const bad: string[] = [];
     COLUMNS.forEach((c, j) => {
       const text = (r[2 + j] ?? '').trim();
-      const v = text === '' ? ZERO : parseUnits(text);
+      if (text) see?.({ line: row, column: c, text, of: 'money' });
+      const v = text === '' ? ZERO : parseUnits(readAmount(text, sign) ?? '');
       if (v === null) bad.push(`${AMOUNT_COLUMNS[c]} "${text}"`);
       values.push(v ?? ZERO);
     });

@@ -156,7 +156,14 @@ export interface BankLineExtra {
 export function parseBankCsv(
   content: string,
   mapping: BankCsvMapping,
-  originalLines?: readonly number[]
+  originalLines?: readonly number[],
+  /** Issue 471: called with each cell that holds an amount. */
+  see?: (cell: {
+    line: number;
+    column: string;
+    text: string;
+    of: 'money';
+  }) => void
 ): ParsedBankLine[] {
   if (
     mapping.amount === undefined &&
@@ -236,6 +243,9 @@ export function parseBankCsv(
     const row = originalLines?.[i] ?? csvLineIndex(cells, first + i) + 1;
     const cell = (c: number | undefined) =>
       c === undefined ? '' : (cells[c] ?? '').trim();
+    for (const column of ['amount', 'moneyIn', 'moneyOut'] as const)
+      if (/\d/.test(cell(columns[column])))
+        see?.({ line: row, column, text: cell(columns[column]), of: 'money' });
     try {
       const date = parseDate(
         cell(columns.date),
@@ -357,7 +367,7 @@ function parseAmount(value: string, decimalSeparator: '.' | ',' = '.'): string {
     extra !== undefined ||
     (fraction !== undefined && thousands.test(fraction)) ||
     (groups.length > 1 &&
-      (!/^\d{1,3}$/.test(groups[0]) ||
+      (!/^[1-9]\d{0,2}$/.test(groups[0]) ||
         groups.slice(1).some((group) => !/^\d{3}$/.test(group))))
   ) {
     throw new Error(

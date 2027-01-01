@@ -59,6 +59,17 @@ import {
   resolveAccountCode,
   resolveAccountRef,
 } from '../imports/accounts';
+import { readAmount } from '../imports/csvImport';
+import { decimalSeparatorInput } from '../imports/decimalSign';
+import {
+  AmountsRead,
+  DecimalSign,
+  FileCell,
+  SeeCell,
+  amountsRead,
+  twoWayCells,
+  twoWayIssues,
+} from '../imports/fileAmounts';
 import { findImportRecord, writeImportRecord } from '../imports/records';
 import {
   VatInvoice,
@@ -131,6 +142,7 @@ const commonFields = {
       description: 'Field delimiter of a vat-list (default ",").',
     })
   ),
+  decimalSeparator: decimalSeparatorInput,
   series: s.optional(
     s.array(s.string({ min: 2, max: 20 }), {
       max: 50,
@@ -1663,13 +1675,15 @@ async function soldTo(
 function checkedVatList(
   content: string,
   side: Side,
-  delimiter = ','
+  delimiter = ',',
+  sign?: DecimalSign,
+  see?: SeeCell
 ): VatInvoice[] {
   const {
     invoices,
     badRows: issues,
     purchaseHeading,
-  } = parseVatList(parseCsv(content, delimiter), side);
+  } = parseVatList(parseCsv(content, delimiter), side, sign, see);
   if (purchaseHeading)
     throw fieldError(
       'content',
@@ -1725,13 +1739,75 @@ function checkedVatList(
   return invoices;
 }
 
+type ListInput = {
+  layout: string;
+  content?: string;
+  delimiter?: string;
+  decimalSeparator?: DecimalSign;
+  fromDate?: string;
+  toDate?: string;
+};
+
+/** The lines of the list's invoices in the asked period. */
+const linesOf = (invoices: VatInvoice[], input: ListInput) =>
+  new Set(
+    invoices
+      .filter(
+        (i) =>
+          (!input.fromDate || (i.date ?? '') >= input.fromDate) &&
+          (!input.toDate || (i.date ?? '9') <= input.toDate)
+      )
+      .flatMap((i) => i.rows)
+  );
+
+/** Issue 471. An e-invoice's XML has one way to write an amount. */
+function askList(fyo: Fyo, side: Side, input: ListInput) {
+  if (input.layout !== 'vat-list' || input.decimalSeparator || !input.content)
+    return [];
+  const cells: FileCell[] = [];
+  const { invoices } = parseVatList(
+    parseCsv(input.content, input.delimiter ?? ','),
+    side,
+    undefined,
+    (c) => cells.push(c)
+  );
+  const used = linesOf(invoices, input);
+  return twoWayIssues(
+    twoWayCells(cells, companyDecimals(fyo), (c) => used.has(c.line))
+  );
+}
+
+/** The list's invoices, and what its amounts were read as. */
+function readList(side: Side, input: ListInput & { content: string }) {
+  const cells: FileCell[] = [];
+  const sign = input.decimalSeparator;
+  const invoices = checkedVatList(
+    input.content,
+    side,
+    input.delimiter,
+    sign,
+    (c) => cells.push(c)
+  );
+  const used = linesOf(invoices, input);
+  return {
+    invoices,
+    read: amountsRead(
+      cells.filter((c) => used.has(c.line)),
+      (x) => readAmount(x, sign)
+    ),
+  };
+}
+
 export const importSalesInvoicesTool: WriteTool = {
   name: 'import_sales_invoices',
   kind: 'write',
   description: `Import issued sales e-invoices as DRAFT sales invoices, from e-invoice XML (meInvoice; layout einvoice-xml, e.g. series 1C26TXX) or a sales invoice list (layout vat-list). Only invoices this company issued: the seller is compared with the company's tax code, another seller's invoice is refused (not-our-invoice), and so is a list of purchases. sellerNotes in the answer (invoices under a household's older code, or a branch's): tell the Human before request_batch_approval. A supplier's XML file is a purchase: enter it with create_draft_purchase_invoice, with its series and number. Lines go to account (default 5113), the receivable to 131. Issue 321: \`vatOnDirectSale\` in the answer (a company that pays VAT as a percentage of revenue issued invoices with VAT): tell the Human its message and act on its \`steps\` before request_batch_approval. ${COMMON_DESCRIPTION}`,
   input: salesInput,
+  askFirst: ({ fyo }, input: InferShape<typeof salesInput.shape>) =>
+    Promise.resolve(askList(fyo, 'sales', input)),
   async run(ctx, input: InferShape<typeof salesInput.shape>, call) {
     let invoices: VatInvoice[];
+    let read: AmountsRead[] | undefined;
     if (input.layout === 'einvoice-xml') {
       if (!input.files?.length)
         throw fieldError('files', 'layout einvoice-xml needs files');
@@ -1739,7 +1815,10 @@ export const importSalesInvoicesTool: WriteTool = {
     } else {
       if (!input.content)
         throw fieldError('content', 'layout vat-list needs content');
-      invoices = checkedVatList(input.content, 'sales', input.delimiter);
+      ({ invoices, read } = readList('sales', {
+        ...input,
+        content: input.content,
+      }));
     }
     const result = await importVatInvoices(
       ctx.fyo,
@@ -1748,7 +1827,14 @@ export const importSalesInvoicesTool: WriteTool = {
       input,
       call.key
     );
-    return { result: { layout: input.layout, ...result }, reference: null };
+    return {
+      result: {
+        layout: input.layout,
+        ...result,
+        ...(read ? { amountsRead: read } : {}),
+      },
+      reference: null,
+    };
   },
 };
 
@@ -1757,8 +1843,10 @@ export const importPurchaseInvoicesTool: WriteTool = {
   kind: 'write',
   description: `Import purchase invoices from the tax portal's purchase invoice list, or a Bảng kê mua vào (layout vat-list, CSV), as DRAFT purchase invoices. Lines go to the supplier's account from accounts [{ taxId, account }], else account; the payable to 331, VAT to 1331; for lines on a fixed asset (211, 212, 213, 217, 241), to 1332 when the company has VAT-<rate>-IN-TSCD (create_tax_template adds it; add it before the import, at each rate you need). A drafted row with fixedAssetOn1331 had no such template: tell the Human its message. Issue 381: this is a way to enter a fixed asset's bill, such as a car's: account "2111" (Circular 133) or "211" (Circular 99); with other invoices in the list, name only its seller in accounts (JOURNAL_RECIPES.md, 5a). Only when the document, the Human or the accountant says that it is a fixed asset. Issue 340: a drafted row with controlFindings looks like a bill that is in the books already, often one made from a goods receipt without its series and number. Tell the Human before request_approval; if it is the same invoice, discard_draft this row's draft, and don't draft it again. An invoice in the books in several bills, one for each delivery, is compared with their sum and named in parts. ${COMMON_DESCRIPTION}`,
   input: purchaseInput,
+  askFirst: ({ fyo }, input: InferShape<typeof purchaseInput.shape>) =>
+    Promise.resolve(askList(fyo, 'purchase', input)),
   async run(ctx, input: InferShape<typeof purchaseInput.shape>, call) {
-    const invoices = checkedVatList(input.content, 'purchase', input.delimiter);
+    const { invoices, read } = readList('purchase', input);
     const result = await importVatInvoices(
       ctx.fyo,
       'purchase',
@@ -1766,6 +1854,9 @@ export const importPurchaseInvoicesTool: WriteTool = {
       input,
       call.key
     );
-    return { result: { layout: input.layout, ...result }, reference: null };
+    return {
+      result: { layout: input.layout, ...result, amountsRead: read },
+      reference: null,
+    };
   },
 };
