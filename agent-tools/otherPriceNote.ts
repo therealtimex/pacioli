@@ -169,9 +169,9 @@ const NOTED: HouseholdWords = {
 export const unsureWords = (x: LeftAtOtherPrice) =>
   x.moves.length ? MOVED : NOTED;
 const FOREIGN: HouseholdWords = {
-  en: 'The bill is in {currency}: the difference can come from the exchange rate alone.',
-  vi: 'Hóa đơn bằng {currency}: chênh lệch có thể chỉ do tỷ giá.',
-  pl: 'Faktura jest w {currency}: różnica może wynikać z samego kursu.',
+  en: 'The bill is in {currency}: the exchange rate may explain the price difference, or a part of it.',
+  vi: 'Hóa đơn bằng {currency}: chênh lệch giá, hoặc một phần chênh lệch, có thể do tỷ giá.',
+  pl: 'Faktura jest w {currency}: kurs może wyjaśniać różnicę w cenie albo jej część.',
 };
 /** `close`: in the year's last month. */
 const TODO: HouseholdWords = {

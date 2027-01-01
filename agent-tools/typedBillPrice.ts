@@ -56,9 +56,9 @@ const MANY: HouseholdWords = {
 };
 /** Earlier typed bills that fit none of these goods. */
 const TAKEN: HouseholdWords = {
-  en: 'Earlier bills for {item} may be for some of these units too.',
-  vi: 'Các hóa đơn trước của {item} cũng có thể là cho một phần số hàng này.',
-  pl: 'Wcześniejsze faktury za {item} też mogą dotyczyć części tych sztuk.',
+  en: 'Earlier bills may already cover some of these units of {item}.',
+  vi: 'Một phần số lượng {item} này có thể đã được tính trên các hóa đơn trước.',
+  pl: 'Wcześniejsze faktury mogą już obejmować część tej ilości towaru {item}.',
 };
 const LESS: HouseholdWords = {
   en: 'The unit price used here for the bill includes the discount.',
@@ -78,9 +78,9 @@ const COULD: HouseholdWords = {
 };
 /** The same with more goods receipts: counted once. */
 const EITHER: HouseholdWords = {
-  en: 'Whichever of these goods this bill is for, the price difference could leave {amount} on account “{account}”.',
-  vi: 'Dù hóa đơn này là cho số hàng nào trong số đó, chênh lệch giá có thể khiến tài khoản “{account}” còn dư {amount}.',
-  pl: 'Niezależnie od tego, których z tych towarów dotyczy faktura, różnica w cenie mogłaby zostawić {amount} na koncie „{account}”.',
+  en: 'For the quantity on this bill, the price difference could leave {amount} on account “{account}”.',
+  vi: 'Với số lượng trên hóa đơn này, chênh lệch giá có thể khiến tài khoản “{account}” còn dư {amount}.',
+  pl: 'Przy ilości podanej na tej fakturze różnica w cenie może pozostawić na koncie „{account}” kwotę {amount}.',
 };
 const SAME: HouseholdWords = {
   en: 'If this invoice covers only goods on {receipts}, don’t approve this draft. Have your agent check that the bill can be made from that receipt, replace this draft with the linked draft and compare it with the supplier’s invoice. Check any remaining price difference before approving. Don’t receive the goods again.',
@@ -230,8 +230,17 @@ export async function typedBillPrice(
   );
   const places = new Set(came.map((l) => l.place));
   // Not one that the batch posts first: no bill can be made from it yet.
+  // And only for just what waits on it: part of it can be another delivery.
   const one =
-    isSure && isComplete && places.size === 1 && !batch.includes(receipts[0]);
+    isSure &&
+    isComplete &&
+    places.size === 1 &&
+    !batch.includes(receipts[0]) &&
+    (await trackedOf(doc)).every(
+      (l) =>
+        Math.abs(unitsOf(waiting, text(l.item)) - onBill(text(l.item))) <= LEAST
+    ) &&
+    !(await hasOtherItems(doc, receipts[0]));
   const hasAmount = isSure && isComplete && !total.isZero();
   const fill = {
     receipts: receipts.join(', '),
@@ -386,6 +395,21 @@ async function trackedOf(doc: Doc): Promise<Doc[]> {
       .map((r) => text(r.name))
   );
   return lines.filter((l) => tracked.has(text(l.item)));
+}
+
+/** Whether goods came with that receipt that aren't on this bill. */
+async function hasOtherItems(doc: Doc, receipt: string): Promise<boolean> {
+  const own = new Set(((doc.items ?? []) as Doc[]).map((l) => text(l.item)));
+  const rows = await inParts(
+    doc.fyo,
+    ModelNameEnum.PurchaseReceiptItem,
+    ['item', 'rate'],
+    'parent',
+    [receipt]
+  );
+  return rows.some(
+    (r) => !own.has(text(r.item)) && !doc.fyo.pesa(text(r.rate)).isZero()
+  );
 }
 
 /**

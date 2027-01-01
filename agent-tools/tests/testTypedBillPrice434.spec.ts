@@ -5,6 +5,7 @@
  * its own supplier. Synthetic (shared rule 9).
  */
 import test from 'tape';
+import { otherPriceNote } from '../otherPriceNote';
 import { make, closeAll, PI, status } from './vatCompany287';
 
 type Any = any;
@@ -106,7 +107,7 @@ test('which typed bills are asked about', async (t) => {
       [[8, '90000']],
       [null, [0, 1], false],
     ],
-    ['fewer than came', [[[8, '80000']]], [[5, '90000']], [-50000, [0], MADE]],
+    ['fewer than came', [[[8, '80000']]], [[5, '90000']], [-50000, [0], false]],
     ['one more than came', [[[8, '80000']]], [[9, '90000']], null],
     ['nothing came', [], [[8, '90000']], null],
     [
@@ -143,24 +144,32 @@ test('which typed bills are asked about', async (t) => {
     ],
     [
       'a discount, and the goods at the price before it',
-      [[[10, '222739']]],
-      [[10, '8.79']],
-      [222743, [0], MADE],
-      { ...usd, discountPercent: '10' },
+      [[[10, '100000']]],
+      [[10, '100000']],
+      [100000, [0], MADE],
+      { discountPercent: '10' },
     ],
     [
       'a discount, and the goods at the price after it',
-      [[[10, '200465']]],
-      [[10, '8.79']],
+      [[[10, '90000']]],
+      [[10, '100000']],
       null,
-      { ...usd, discountPercent: '10' },
+      { discountPercent: '10' },
     ],
   ];
   for (const [name, came, billed, expected, more] of rows) {
-    const party = await supplier(more ? 'USD' : undefined);
+    const party = await supplier(more === usd ? 'USD' : undefined);
     const names: string[] = [];
     for (const lines of came) names.push(await receive(party, lines));
-    const { otherPrice } = await type(party, billed, more);
+    const isOff = !!more?.discountPercent;
+    const made = await type(party, billed, isOff ? {} : more);
+    let { otherPrice } = made;
+    if (isOff) {
+      // Refused now; a draft from before can have one.
+      const doc = await c.fyo.doc.getDoc('PurchaseInvoice', made.name);
+      await doc.setAndSync(more);
+      otherPrice = await otherPriceNote(doc);
+    }
     t.deepEqual(
       said(otherPrice) ?? null,
       expected && {
@@ -175,13 +184,10 @@ test('which typed bills are asked about', async (t) => {
     clean(t, otherPrice);
     t.equal(
       /Don’t cancel a receipt just because/.test(otherPrice.words.en),
-      !!more,
+      more === usd,
       'the rate, on a bill in another currency only'
     );
-    t.equal(
-      /includes the discount/.test(otherPrice.words.en),
-      !!more?.discountPercent
-    );
+    t.equal(/includes the discount/.test(otherPrice.words.en), isOff);
   }
   await closeAll();
   t.end();
@@ -382,7 +388,12 @@ test('other bills typed by themselves take goods at their price', async (t) => {
         },
         note.words.en
       );
-      t.equal(/Earlier bills for Hàng/.test(note.words.en), !fits);
+      t.equal(
+        /Earlier bills may already cover some of these units of Hàng/.test(
+          note.words.en
+        ),
+        !fits
+      );
       clean(t, note);
     }
   await closeAll();
