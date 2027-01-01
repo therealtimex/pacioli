@@ -25,6 +25,27 @@ const note: OtherPrice = {
   },
   next: '',
 };
+/** Issue 434: a bill in dollars, where the exchange rate alone can be why. */
+const byRate: OtherPrice = {
+  account: note.account,
+  amount: '-3516',
+  goods: [
+    {
+      item: 'Tea box',
+      receipts: ['PREC-1001'],
+      units: 10,
+      receiptRate: '222387',
+      billRate: '222738.6',
+      amount: '-3516',
+    },
+  ],
+  words: {
+    en: 'Tea box: 10 at 222,387 đồng in PREC-1001, 222,739 đồng on this bill. 3,516 đồng would stay on the account “Goods received, not yet invoiced”.\nThe bill is in USD, so the exchange rate alone can be the reason. Compare the price in USD and the rate with the supplier’s invoice and with what you agreed. Is one of them wrong on this bill? Have your agent correct it.\nAre both right? Before you approve, ask your accountant which rate applies to this purchase, and show them the bill, the goods receipt and any advance payment. A later rate alone doesn’t mean that the goods receipt is wrong: don’t have it cancelled for that.',
+    vi: 'Hộp trà: 10 giá 222.387 đồng trên PREC-1001, 222.739 đồng trên hóa đơn này. 3.516 đồng sẽ bị treo ở tài khoản “Hàng đã nhận, chưa có hóa đơn”.\nHóa đơn bằng USD, nên chênh lệch có thể chỉ do tỷ giá. Hãy so sánh giá bằng USD và tỷ giá với hóa đơn của nhà cung cấp và với giá đã thỏa thuận. Giá hoặc tỷ giá trên hóa đơn này sai? Hãy yêu cầu agent sửa.\nCả hai đều đúng? Trước khi duyệt, hãy hỏi kế toán tỷ giá nào áp dụng cho lần mua này, và cho kế toán xem hóa đơn, phiếu nhập kho và các khoản đã trả trước, nếu có. Chỉ riêng việc tỷ giá về sau khác đi không có nghĩa là phiếu nhập kho sai: đừng cho hủy phiếu vì lý do đó.',
+    pl: 'pl',
+  },
+  next: '',
+};
 const row = (n: number): OtherPricesLeft['receipts'][number] => ({
   receipt: `PREC-${1000 + n}`,
   receipts: [`PREC-${1000 + n}`],
@@ -155,6 +176,18 @@ export default defineEntry({
             },
           })),
         }),
+    },
+    {
+      id: 'rate',
+      kind: 'other',
+      label: 'A bill in dollars: the rate alone can be why',
+      render: () => show({ notes: [byRate] }),
+    },
+    {
+      id: 'rate-vi',
+      kind: 'other',
+      label: 'The same in Vietnamese',
+      render: () => show({ notes: [byRate] }, 'vi'),
     },
     {
       id: 'month-end',

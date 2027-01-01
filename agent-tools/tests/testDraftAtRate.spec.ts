@@ -120,10 +120,12 @@ test('the receipt has another price: the note’s way is right', async (t) => {
     /differ, also by very little\? Check the rate first/,
     /don't correct the price on the bill only/,
     /discard this draft \(discard_draft\), cancel PREC-1001/,
-    /price in VND at the bill's rate, not rounded/,
+    /price in VND at the rate that the accountant confirms, not rounded/,
     /wrong, discard this draft and draft it again with the right one/,
     /a receipt of its own for each price.*partOfInvoice: true/,
-    /asks the accountant first/,
+    /later rate alone doesn't make PREC-1001 wrong/,
+    /which rate applies to this purchase/,
+    /cancel nothing: the accountant checks/,
     /fewer units\? Correct the quantity with update_draft_invoice/,
   ])
     t.ok(words.test(made.priceNote), String(words));

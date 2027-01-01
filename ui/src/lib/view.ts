@@ -1786,6 +1786,8 @@ export interface VatInCost {
     check: boolean;
     /** What would stay, signed: more than nothing when the bill is dearer. */
     amount: string | null;
+    /** Issue 434: the bill's currency, where its rate alone can be why. */
+    byRate?: string;
   }[];
   /** VAT on goods that left in an earlier financial year. */
   earlierYear: string | null;

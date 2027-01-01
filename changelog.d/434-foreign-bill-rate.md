@@ -1,0 +1,1 @@
+- **A supplier's bill in another currency, where only the exchange rate moved since the goods receipt (#434):** Pacioli no longer tells your agent to cancel the goods receipt and enter it again for that alone. It asks which rate applies to the purchase, for your accountant. It also says so before you approve the bill where your company deducts VAT: until now only Month end did.

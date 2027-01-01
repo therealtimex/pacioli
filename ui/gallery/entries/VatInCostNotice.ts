@@ -121,6 +121,24 @@ export default defineEntry({
       render: show([{ left: [left({ amount: null })] }]),
     },
     {
+      id: 'price-rate',
+      kind: 'other',
+      label: 'The bill is in dollars: the rate alone can be why',
+      render: show([{ left: [left({ byRate: 'USD' })] }]),
+    },
+    {
+      id: 'price-rate-units',
+      kind: 'other',
+      label: 'The same, and more units than came',
+      render: show([{ left: [left({ byRate: 'USD', amount: null })] }]),
+    },
+    {
+      id: 'price-rate-vi',
+      kind: 'long',
+      label: 'The rate alone can be why, Vietnamese',
+      render: show([{ left: [left({ byRate: 'USD' })] }], 'approval', 'vi'),
+    },
+    {
       id: 'self-owed',
       kind: 'other',
       label: 'A service from abroad, on the posted bill',

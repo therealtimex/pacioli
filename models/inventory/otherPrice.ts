@@ -33,8 +33,10 @@ import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import {
   BilledLine,
+  canBeRate,
   comparePrices,
   isRounding,
+  isToTens,
   isUnsure,
   PriceDifference,
 } from './billedPrices';
@@ -67,12 +69,20 @@ export interface BillAtOtherPrice {
   /** What would stay: above 0 on its credit side. */
   amount: Money;
   differences: (PriceDifference & { receipts: string[] })[];
+  /**
+   * Issue 434: the bill's currency, where it isn't the company's and its
+   * exchange rate alone can be the reason for every difference.
+   */
+  byRate?: string;
+  /** The bill's currency, where it isn't the company's. */
+  currency?: string;
 }
 
 /**
  * Of a bill that is a draft. `before`: goods receipts and bills that a batch
- * posts before it. A bill in another currency isn't compared: its price moves
- * with the exchange rate.
+ * posts before it. A bill in another currency is compared at its own rate, as at
+ * Month end (issue 434). Its goods receipt at the same price, rounded to tens,
+ * isn't named here.
  */
 export async function billAtOtherPrice(
   draft: Doc,
@@ -88,10 +98,13 @@ export async function billAtOtherPrice(
     draft.submitted ||
     draft.cancelled ||
     draft.returnAgainst ||
-    !(draft.backReference || draft.order) ||
-    (Number(draft.exchangeRate ?? 1) || 1) !== 1
+    !(draft.backReference || draft.order)
   )
     return null;
+  const exchangeRate = Number(draft.exchangeRate ?? 1) || 1;
+  const ofBooks = fyo.singles.SystemSettings?.currency;
+  const currency = text(draft.currency ?? ofBooks);
+  const isForeign = currency !== text(ofBooks);
   const read = async (schemaName: string) =>
     (
       (await fyo.db.getAllRaw(schemaName, {
@@ -159,7 +172,7 @@ export async function billAtOtherPrice(
         rate: (l.rate as Money).store,
         quantity: l.quantity,
       },
-      1
+      exchangeRate
     )
   );
   const orders = ordersOf(
@@ -174,6 +187,7 @@ export async function billAtOtherPrice(
       (x) =>
         x.invoice === draft.name &&
         !isRounding(x, decimalsOf(fyo)) &&
+        !(isForeign && isToTens(x, decimalsOf(fyo))) &&
         !(
           orders &&
           isUnsure(x.item, came, compared.notBilled, its.receipts, orders)
@@ -190,6 +204,8 @@ export async function billAtOtherPrice(
     account,
     amount: differences.reduce((a, x) => a.sub(x.difference), fyo.pesa(0)),
     differences,
+    ...(isForeign ? { currency } : {}),
+    ...(isForeign && differences.every(canBeRate) ? { byRate: currency } : {}),
   };
 }
 

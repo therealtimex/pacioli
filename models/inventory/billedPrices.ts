@@ -202,6 +202,28 @@ export const isRounding = (x: PriceDifference, decimals: number): boolean =>
   (0.5 * x.quantity + 1) * 10 ** -decimals + LEAST;
 
 /**
+ * Issue 434: of a bill in another currency, whether its exchange rate alone can
+ * be the reason: the goods receipt has no price in that currency, so nobody can
+ * tell the two apart. Above 5 percent it is another price, as in rateCheck.ts.
+ */
+export const canBeRate = (
+  x: Pick<PriceDifference, 'receiptRate' | 'invoiceRate'>
+): boolean =>
+  Math.abs(x.invoiceRate.sub(x.receiptRate).float) <=
+  0.05 * Math.abs(x.invoiceRate.float) + LEAST;
+
+/**
+ * Issue 434: of a bill in another currency, a goods receipt that has the bill's
+ * own price, rounded to tens: no rate or price is behind it. Only in a currency
+ * without decimals, as ten cents can be another price, and at most 1 in 1,000.
+ */
+export const isToTens = (x: PriceDifference, decimals: number): boolean =>
+  decimals === 0 &&
+  x.receiptRate.eq(Math.round(x.invoiceRate.float / 10) * 10) &&
+  Math.abs(x.difference.float) <=
+    (Math.abs(x.invoiceRate.float) * x.quantity) / 1000 + LEAST;
+
+/**
  * What is billed after the debit notes, and which notes are for the price. At a
  * price of the bill a note takes units off; at another one it is for the price,
  * unless it has more than the bill's units differ by from those that came.
