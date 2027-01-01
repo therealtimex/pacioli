@@ -42,7 +42,9 @@ export function approverActionWords(
       str(d.party) ||
       str(d.budget) ||
       // Issue 310: never with the address.
-      str(d.person),
+      str(d.person) ||
+      // Issue 268: the approval that was withdrawn.
+      str(d.approval),
     id: str(d.id) || str(d.company) || str(d.cashier),
   });
 }

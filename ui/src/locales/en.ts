@@ -17565,6 +17565,9 @@ export default language({
     'settings.log.action.workspace_bound': 'Workspace linked: {id}',
     'settings.log.action.workspace_unbound': 'Workspace unlinked: {id}',
     'settings.log.action.decide_cancel': 'Cancellation decided: {name}',
+    'settings.log.action.approval_withdrawn': 'Approval withdrawn: {name}',
+    'settings.log.action.withdrawal_answered':
+      'Said later whether the money was sent: {name}',
     'settings.log.action.reject_clock_behind':
       'Rejected; the computer’s clock was earlier than at the approval: {name}',
     'home.zone.fallback':

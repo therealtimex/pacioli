@@ -1981,12 +1981,15 @@ export async function requestBatchApproval(
   };
   // Nor an agent's with only a draft that was ever rejected: in an older file
   // the times can be the wrong way round (the clock went back), so it is
-  // decided anew. A till session's has a drafter too.
+  // decided anew. A till session's has a drafter too. Not for a withdrawal: a
+  // later request goes by its number (withdrawals.ts), never by a time.
   const askAnew = async (b: BatchRecord) =>
     b.status === 'approved' &&
     !draftedBy &&
     documents.length === 1 &&
-    (await rejectionsOf(fyo, { ...documents[0], action: 'submit' })).length > 0;
+    (await rejectionsOf(fyo, { ...documents[0], action: 'submit' })).some(
+      (r) => !r.withdrawal
+    );
   // Issue 407: nor one asked for with another exemption of a customer, or that
   // a Delegate approved and a person has to.
   const remarked = new Set<string>();

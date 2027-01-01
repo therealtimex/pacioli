@@ -70,7 +70,7 @@ export default defineEntry({
       id: 'opens-from',
       kind: 'other',
       label: 'The company’s first: which version its file needs since',
-      render: shown({ opensFrom: '0.4.95' }),
+      render: shown({ opensFrom: '0.4.100' }),
     },
     {
       id: 'long',

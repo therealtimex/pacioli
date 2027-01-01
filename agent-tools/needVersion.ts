@@ -55,4 +55,4 @@ export const VAT_NUMBERS_NEED = '0.4.78';
  * others approve it again, and leaves its payment out of the rules' sums. A
  * test asks the changelog (testWithdrawVersion268).
  */
-export const WITHDRAW_NEED = '0.4.95';
+export const WITHDRAW_NEED = '0.4.100';

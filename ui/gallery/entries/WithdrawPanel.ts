@@ -191,7 +191,7 @@ export default defineEntry({
       id: 'opens-from',
       kind: 'other',
       label: 'The company’s first: which version its file then needs',
-      render: panel({ ...ONE, opensFrom: '0.4.95' }, [
+      render: panel({ ...ONE, opensFrom: '0.4.100' }, [
         OPEN,
         answer('notSent'),
       ]),

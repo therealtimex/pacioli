@@ -42,7 +42,7 @@ const consts = new Map(
 function logged(): Set<string> {
   const out = new Set<string>();
   for (const src of files) {
-    for (const m of src.matchAll(/recordApproverAction\(fyo,\s*\{/g)) {
+    for (const m of src.matchAll(/recordApproverAction\(\s*fyo,\s*\{/g)) {
       const at = m.index ?? 0;
       const seg = src.slice(at, at + 1500);
       const a = /\baction:\s*([\s\S]*?),\n/.exec(seg);
@@ -90,7 +90,9 @@ test('every logged action has words in en, vi and pl', (t) => {
       actions.includes('set_cooperative_revenue_choice') &&
       actions.includes('passkey_first') &&
       actions.includes('set_approval_rules') &&
-      actions.includes('recovery_code_new'),
+      actions.includes('recovery_code_new') &&
+      actions.includes('approval_withdrawn') &&
+      actions.includes('withdrawal_answered'),
     'literal, constant, wrapper, ternary and mapped actions all read'
   );
   const missing = actions.filter(

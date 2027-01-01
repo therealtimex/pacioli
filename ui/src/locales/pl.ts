@@ -18322,6 +18322,9 @@ export default language({
     'settings.log.action.workspace_bound': 'Połączono obszar roboczy: {id}',
     'settings.log.action.workspace_unbound': 'Odłączono obszar roboczy: {id}',
     'settings.log.action.decide_cancel': 'Zdecydowano o anulowaniu: {name}',
+    'settings.log.action.approval_withdrawn': 'Wycofano zatwierdzenie: {name}',
+    'settings.log.action.withdrawal_answered':
+      'Podano później, czy pieniądze wysłano: {name}',
     'settings.log.action.reject_clock_behind':
       'Odrzucono; zegar komputera wskazywał czas wcześniejszy niż przy zatwierdzeniu: {name}',
     'home.zone.fallback':

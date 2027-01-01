@@ -15,6 +15,7 @@ import {
   contentMatches,
   describeApproval,
   documentContentOf,
+  getApproval,
   listApprovalRecords,
 } from './approvals';
 import { AGENT_APPROVAL_BATCH_ITEM, describeBatch, getBatch } from './batches';
@@ -48,7 +49,13 @@ export async function requestSince(
   w: Withdrawal,
   d: Named
 ): Promise<{ id: string; is: string; by: string | null } | null> {
-  const all: { id: string; is: string; by: string | null; at: number }[] = [];
+  const all: {
+    id: string;
+    isBatch: boolean;
+    is: string;
+    by: string | null;
+    at: number;
+  }[] = [];
   for (const a of await listApprovalRecords(fyo, {
     ...{ schemaName: d.schemaName, name: d.name, action: w.action },
   })) {
@@ -57,7 +64,8 @@ export async function requestSince(
     const { effectiveStatus: is } = await describeApproval(fyo, a, {
       checkPosting: false,
     });
-    all.push({ id: a.id, is, by: a.approverId, at: timeOf(a.requestedAt) });
+    const at = timeOf(a.requestedAt);
+    all.push({ id: a.id, isBatch: false, is, by: a.approverId, at });
   }
   if (w.action === 'submit')
     for (const { batch } of (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH_ITEM, {
@@ -71,12 +79,19 @@ export async function requestSince(
       // Of one that has begun, this document still waits to post.
       const is =
         effectiveStatus === 'partly-posted' ? 'approved' : effectiveStatus;
-      all.push({ id: b.id, is, by: b.approverId, at: timeOf(b.requestedAt) });
+      const at = timeOf(b.requestedAt);
+      all.push({ id: b.id, isBatch: true, is, by: b.approverId, at });
     }
   const waits = (x: { is: string }) => Number(x.is === 'pending');
-  const [last] = all.sort(
-    (a, b) =>
-      waits(b) - waits(a) || b.at - a.at || placeOf(b.id) - placeOf(a.id)
+  // The last of each kind by its number, as the clock can go back; only between
+  // the two the time has to tell.
+  const lastOf = (isBatch: boolean) =>
+    all
+      .filter((x) => x.isBatch === isBatch)
+      .sort((a, b) => waits(b) - waits(a) || placeOf(b.id) - placeOf(a.id))
+      .slice(0, 1);
+  const [last] = [...lastOf(false), ...lastOf(true)].sort(
+    (a, b) => waits(b) - waits(a) || b.at - a.at
   );
   return last ?? null;
 }
@@ -87,6 +102,12 @@ const REQUEST: Record<string, WithdrawnRow['state']> = {
   rejected: 'rejected',
 };
 
+/** When the withdrawn approval was asked for; NaN: not in the file any more. */
+async function askedAt(fyo: Fyo, w: Withdrawal): Promise<number> {
+  const of = await (w.isBatch ? getBatch : getApproval)(fyo, w.approval);
+  return timeOf(of?.requestedAt ?? NaN);
+}
+
 /** `last`: the last withdrawal of this document and action. */
 async function stateOf(
   fyo: Fyo,
@@ -95,8 +116,14 @@ async function stateOf(
   row: Row | undefined
 ): Promise<Pick<WithdrawnRow, 'state' | 'request' | 'by'>> {
   if (!row) return { state: 'gone' };
-  // A backup put back gives numbers out again.
-  if (last.at && timeOf(row.created) > timeOf(last.at))
+  // A backup put back gives numbers out again. Not the one that was there when
+  // the approval was asked for: the clock can have gone back since.
+  const made = timeOf(row.created);
+  if (
+    last.at &&
+    made > timeOf(last.at) &&
+    !(made <= (await askedAt(fyo, last)))
+  )
     return { state: 'otherDocument' };
   const isOrder =
     last.action === 'confirm' && !isCustomsPaper(d.schemaName) && row.status;
