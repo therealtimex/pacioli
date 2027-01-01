@@ -140,6 +140,15 @@ test('an action reads as words, with the name from its detail', (t) => {
       approverActionWords('make_budget_official', { budget: 'BUD-0001' }, tr),
       approverActionWords('set_agent_key_always', { after: 'on' }, tr),
       approverActionWords('set_agent_key_always', { after: 'off' }, tr),
+      approverActionWords('approval_withdrawn', { approval: '12' }, tr),
+      approverActionWords(
+        'withdrawal_answered',
+        {
+          withdrawal: '7',
+          document: { schemaName: 'Payment', name: 'PAY-1001' },
+        },
+        tr
+      ),
       approverActionWords('a_newer_servers_action', {}, tr),
     ],
     [
@@ -149,6 +158,8 @@ test('an action reads as words, with the name from its detail', (t) => {
       'Budget made official: BUD-0001',
       'Agents always need their key: turned on',
       'Agents always need their key: turned off',
+      'Approval withdrawn: 12',
+      'Said later whether the money was sent: PAY-1001',
       'a_newer_servers_action',
     ],
     'en words; an action this page does not know shows its code'

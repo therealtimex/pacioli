@@ -43,8 +43,10 @@ export function approverActionWords(
       str(d.budget) ||
       // Issue 310: never with the address.
       str(d.person) ||
-      // Issue 268: the approval that was withdrawn.
-      str(d.approval),
+      // Issue 268: the approval that was withdrawn, or the payment whose
+      // money is answered for.
+      str(d.approval) ||
+      str((d.document as { name?: unknown } | null)?.name),
     id: str(d.id) || str(d.company) || str(d.cashier),
   });
 }
