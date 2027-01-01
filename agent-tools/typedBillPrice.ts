@@ -192,7 +192,11 @@ export async function typedBillPrice(
       continue;
     }
     // Any of them can be the bill's, also one at its price.
-    const rates = [...new Set(mine.map((l) => amountIn(fyo, l.rate)))];
+    const rates = listed(
+      mine
+        .filter((l, i) => mine.findIndex((x) => x.rate.eq(l.rate)) === i)
+        .map((l) => amountIn(fyo, l.rate))
+    );
     for (const receipt of names.slice(0, NAMED)) {
       const own = its.filter((l) => l.place === receipt);
       const at = own.every((l) => l.isKnown)
@@ -200,7 +204,7 @@ export async function typedBillPrice(
         : [{ ...own[0], rate: null }];
       for (const l of at)
         goods.push({
-          ...{ item, receipt, billed: rates.join(', ') },
+          ...{ item, receipt, billed: rates },
           units: l.rate
             ? l.quantity
             : own.reduce((n, x) => n + Number(x.quantity), 0),
@@ -283,6 +287,12 @@ export async function typedBillPrice(
   };
 }
 
+const listed = (all: HouseholdWords[]): HouseholdWords => ({
+  en: all.map((w) => w.en).join(', '),
+  vi: all.map((w) => w.vi).join(', '),
+  pl: all.map((w) => w.pl).join(', '),
+});
+
 type Waits = { name: string; item: string; units: number };
 type PricedCame = CameLine & { rate: Money; isKnown: boolean };
 
@@ -294,7 +304,7 @@ interface Good {
   receiptRate: Money | null;
   invoiceRate: Money | null;
   /** The bill's prices, where it has several or can be for other goods too. */
-  billed?: string;
+  billed?: HouseholdWords;
   /** Null where the bill can be for other goods than these. */
   difference: Money | null;
 }

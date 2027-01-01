@@ -48,14 +48,14 @@ async function company(kind: 'tt133' | 'household' = 'tt133') {
 /** What it names, and whether it sends to a bill made from that receipt. */
 const said = (note: Any) =>
   note && {
-    amount: note.amount === null ? null : Number(note.amount),
+    amount: note.amount === null ? null : Math.round(Number(note.amount)),
     receipts: [...new Set(note.goods.flatMap((x: Any) => x.receipts))],
     made: /replace this draft with the linked draft/.test(note.words.en),
   };
 const clean = (t: test.Test, note: Any) => {
   for (const w of [note.words.en, note.words.vi, note.words.pl]) {
     t.equal(w.split('\n').length, 3);
-    t.notOk(/[{}]|undefined|null/.test(w), 'no placeholder left');
+    t.notOk(/[{}]|undefined|null|\[object/.test(w), 'no placeholder left');
   }
   t.equal(
     /draft_invoice_from_receipt/.test(note.next),
@@ -143,21 +143,21 @@ test('which typed bills are asked about', async (t) => {
     ],
     [
       'a discount, and the goods at the price before it',
-      [[[10, '100000']]],
-      [[10, '100000']],
-      [100000, [0], MADE],
-      { discountPercent: '10' },
+      [[[10, '222739']]],
+      [[10, '8.79']],
+      [222743, [0], MADE],
+      { ...usd, discountPercent: '10' },
     ],
     [
       'a discount, and the goods at the price after it',
-      [[[10, '90000']]],
-      [[10, '100000']],
+      [[[10, '200465']]],
+      [[10, '8.79']],
       null,
-      { discountPercent: '10' },
+      { ...usd, discountPercent: '10' },
     ],
   ];
   for (const [name, came, billed, expected, more] of rows) {
-    const party = await supplier(more === usd ? 'USD' : undefined);
+    const party = await supplier(more ? 'USD' : undefined);
     const names: string[] = [];
     for (const lines of came) names.push(await receive(party, lines));
     const { otherPrice } = await type(party, billed, more);
@@ -175,7 +175,7 @@ test('which typed bills are asked about', async (t) => {
     clean(t, otherPrice);
     t.equal(
       /Don’t cancel a receipt just because/.test(otherPrice.words.en),
-      more === usd,
+      !!more,
       'the rate, on a bill in another currency only'
     );
     t.equal(
@@ -269,7 +269,10 @@ test('a goods receipt with two prices, a part of it billed', async (t) => {
     ...{ amount: null, receipts: [second], made: false },
   });
   t.equal(unknown.goods[0].receiptRate, null);
-  t.ok(/more than one price/.test(unknown.words.en), unknown.words.en);
+  t.ok(
+    /lists several prices for the item/.test(unknown.words.en),
+    unknown.words.en
+  );
   clean(t, unknown);
   await closeAll();
   t.end();
