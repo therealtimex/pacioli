@@ -723,11 +723,17 @@ export default language({
     'refusal.ACCOUNT_DISABLED':
       'it posts to an account that was disabled after the approval, so it could not be posted',
     'approval.refusedLast.cancel':
-      'Approved, but nothing was cancelled. Pacioli refused it at the last try, {at}.',
+      'The approval still stands. Pacioli last refused to cancel this document at {at}.',
     'approval.refusedLast.submit':
-      'Approved, but nothing was posted. Pacioli refused it at the last try, {at}.',
+      'The approval still stands. Pacioli last refused to post this document at {at}.',
     'approval.refusedLast.next':
-      'Ask your agent what has to be put right first.',
+      'Ask your agent what needs to happen before trying again.',
+    'approval.refusedLast.stands': 'The approval still stands.',
+    'approval.refusedLast.nonePosted': 'Nothing in this batch is posted yet.',
+    'approval.refusedLast.posted':
+      'Posted: {posted} of {documents} documents. Not posted: {left}.',
+    'approval.refusedLast.document':
+      '{document}: Pacioli last refused to post it at {at}.',
     'lapsed.refusedKnown': '{at}, {document}: {reason}.',
     'lapsed.serverWords': "The server's words",
     'nav.groupRefs': 'Accounts on groups',

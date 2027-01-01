@@ -1098,6 +1098,8 @@ export interface Batch extends RulesView {
   /** Issue 414: approved by a sign-in the owner hasn't confirmed yet. */
   waitsForOwner?: WaitsForOwner | null;
   submitRefusals?: SubmitRefusal[];
+  /** v0.4.100: the last one of each document that is still not posted. */
+  stillRefused?: SubmitRefusal[];
   /** r45: unposted items that post to an account disabled since. */
   postsToDisabled?: PostsToDisabled[];
   /** Issue 354: the ones it no longer covers, where the cause is known. */

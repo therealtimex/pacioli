@@ -805,11 +805,18 @@ export default language({
     'refusal.ACCOUNT_DISABLED':
       'księguje na konto wyłączone po zatwierdzeniu, więc nie można go było zaksięgować',
     'approval.refusedLast.cancel':
-      'Zatwierdzono, ale niczego nie anulowano. Pacioli odmówiło przy ostatniej próbie, {at}.',
+      'Zgoda nadal obowiązuje. Pacioli ostatnio odmówiło anulowania tego dokumentu ({at}).',
     'approval.refusedLast.submit':
-      'Zatwierdzono, ale niczego nie zaksięgowano. Pacioli odmówiło przy ostatniej próbie, {at}.',
+      'Zgoda nadal obowiązuje. Pacioli ostatnio odmówiło zaksięgowania tego dokumentu ({at}).',
     'approval.refusedLast.next':
-      'Zapytaj swojego agenta, co trzeba najpierw poprawić.',
+      'Zapytaj agenta, co trzeba zrobić przed kolejną próbą.',
+    'approval.refusedLast.stands': 'Zgoda nadal obowiązuje.',
+    'approval.refusedLast.nonePosted':
+      'Nic z tego pakietu nie jest jeszcze zaksięgowane.',
+    'approval.refusedLast.posted':
+      'Zaksięgowane dokumenty: {posted} z {documents}. Niezaksięgowane: {left}.',
+    'approval.refusedLast.document':
+      '{document}: Pacioli ostatnio odmówiło zaksięgowania ({at}).',
     'lapsed.refusedKnown': '{at}, {document}: {reason}.',
     'lapsed.serverWords': 'Słowa serwera',
     'nav.groupRefs': 'Konta zbiorcze',

@@ -692,11 +692,17 @@ export default language({
     'refusal.ACCOUNT_DISABLED':
       'chứng từ ghi vào tài khoản đã bị ngừng sử dụng sau khi duyệt, nên không ghi sổ được',
     'approval.refusedLast.cancel':
-      'Đã duyệt, nhưng chưa hủy được gì. Pacioli đã từ chối ở lần thử gần nhất, {at}.',
+      'Quyết định duyệt vẫn có hiệu lực. Lần gần nhất Pacioli từ chối hủy chứng từ này là lúc {at}.',
     'approval.refusedLast.submit':
-      'Đã duyệt, nhưng chưa ghi sổ được gì. Pacioli đã từ chối ở lần thử gần nhất, {at}.',
-    'approval.refusedLast.next':
-      'Hãy hỏi agent của bạn cần xử lý điều gì trước.',
+      'Quyết định duyệt vẫn có hiệu lực. Lần gần nhất Pacioli từ chối ghi sổ chứng từ này là lúc {at}.',
+    'approval.refusedLast.next': 'Hãy hỏi trợ lý cần làm gì trước khi thử lại.',
+    'approval.refusedLast.stands': 'Quyết định duyệt vẫn có hiệu lực.',
+    'approval.refusedLast.nonePosted':
+      'Chưa có chứng từ nào trong lô này được ghi sổ.',
+    'approval.refusedLast.posted':
+      'Đã ghi sổ: {posted} trên {documents} chứng từ. Chưa ghi sổ: {left}.',
+    'approval.refusedLast.document':
+      '{document}: lần gần nhất Pacioli từ chối ghi sổ là lúc {at}.',
     'lapsed.refusedKnown': '{at}, {document}: {reason}.',
     'lapsed.serverWords': 'Nguyên văn của máy chủ',
     'nav.groupRefs': 'Tài khoản tổng hợp',

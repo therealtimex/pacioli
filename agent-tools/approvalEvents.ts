@@ -218,6 +218,19 @@ export async function refusalOf(
   );
 }
 
+/** The last refusal of each document, the newest first. */
+export function lastRefusals<T extends { schemaName: string; name: string }>(
+  refusals: T[]
+): T[] {
+  const last = new Map<string, T>();
+  for (const r of refusals) {
+    const key = `${r.schemaName}\u0000${r.name}`;
+    last.delete(key);
+    last.set(key, r);
+  }
+  return [...last.values()].reverse();
+}
+
 /** What get_approval / get_batch_approval show of the events. */
 export async function eventsView(
   fyo: Fyo,

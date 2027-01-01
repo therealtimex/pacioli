@@ -3720,6 +3720,11 @@ export interface BatchView extends RulesView {
   decision: DecisionView | null;
   lapsed: LapsedView | null;
   submitRefusals: SubmitRefusalView[];
+  /**
+   * v0.4.100: the last refusal of each document that is still a draft as it
+   * was approved, the newest first. Absent with none.
+   */
+  stillRefused?: SubmitRefusalView[];
   /** Pending drafts no longer as approved: missing, changed, submitted… */
   /** #86: status `pricing changed` carries `pricingDrift` (the why). */
   notCurrent?: {

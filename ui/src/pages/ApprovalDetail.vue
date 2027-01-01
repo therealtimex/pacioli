@@ -64,6 +64,8 @@ import {
 import { api, handleError, token } from '../lib/useApi';
 import Alert from '../components/ui/Alert.vue';
 import Notice from '../components/ui/Notice.vue';
+import RefusedLast from '../components/RefusedLast.vue';
+import { refusedNow } from '../lib/refusals';
 import { vatSideOwnerWords } from '../lib/vatSide';
 import Badge from '../components/ui/Badge.vue';
 import { useBackLink } from '../lib/backLink';
@@ -787,17 +789,10 @@ const paysTooMuch = computed(() => {
   );
 });
 
-/**
- * Approved, and the last try to post or cancel it was refused. Only while the
- * approval still stands: a lapsed one lists its refusals in its own note.
- */
-const refusedLast = computed(() => {
-  const a = approval.value;
-  const all = a?.submitRefusals ?? [];
-  return a?.effectiveStatus === 'approved' && !a.posted && !a.overruled
-    ? all[all.length - 1] ?? null
-    : null;
-});
+/** v0.4.100: approved, and refused at the last try to post or cancel it. */
+const refusedLast = computed(() =>
+  approval.value ? refusedNow(approval.value) : []
+);
 
 /**
  * Approved, not done yet: the agent's step is still to come, so the page
@@ -1011,24 +1006,12 @@ const ratesAbove = computed(
           ></Notice
         >
         <!-- v0.4.100: approved, tried and refused: why nothing happened. -->
-        <Notice v-if="refusedLast" level="attention" data-test="refused-last"
-          >{{
-            t(
-              approval.action === 'cancel'
-                ? 'approval.refusedLast.cancel'
-                : 'approval.refusedLast.submit',
-              { at: when(refusedLast.at) }
-            )
-          }}{{ approval.draftedBy ? '' : ` ${t('approval.refusedLast.next')}` }}
-          <details v-if="refusedLast.message" class="text-xs">
-            <summary class="cursor-pointer">
-              {{ t('lapsed.serverWords') }}
-            </summary>
-            <span lang="en" data-test="refused-last-message">{{
-              refusedLast.message
-            }}</span>
-          </details></Notice
-        >
+        <RefusedLast
+          v-if="refusedLast.length"
+          :refusals="refusedLast"
+          :cancel="approval.action === 'cancel'"
+          :by-agent="!approval.draftedBy"
+        />
         <!-- Task os1 (ga1 FU 1): one stop, every reason, most serious
            first (lib/approvalStop); each reason's words as its own box had
            them. -->

@@ -3,13 +3,16 @@
  * post. The page says so beside "approved", with the last refusal's words.
  * Made-up names, the API mocked.
  */
+import fs from 'fs';
 import path from 'path';
 import test from 'tape';
 import * as agentAccess from '../src/lib/agentAccess';
 import * as download from '../src/lib/download';
 import * as focusHeading from '../src/lib/focusHeading';
 import { translate } from '../src/lib/i18n';
+import { refusedNow } from '../src/lib/refusals';
 import { session } from '../src/lib/session';
+import type { Batch } from '../src/lib/view';
 import { mountPage, settle } from './sfc';
 
 const src = path.resolve(__dirname, '../src');
@@ -115,15 +118,24 @@ test('approved and refused since: what happened, and the last refusal', async (t
   try {
     const page = await open({});
     const text = page.text('refused-last').replace(/\s+/g, ' ');
-    t.ok(text.includes('Approved, but nothing was cancelled.'), text);
-    t.ok(text.includes('Ask your agent what has to be put right first.'));
+    t.ok(
+      text.includes(
+        'The approval still stands. Pacioli last refused to cancel this document at'
+      ),
+      text
+    );
+    t.ok(
+      text.includes('Ask your agent what needs to happen before trying again.')
+    );
     t.equal(page.text('refused-last-message').trim(), SAID, 'the last one');
     page.unmount();
 
     const draft = { action: 'submit', documentStatus: 'Draft' };
     const post = await open(draft);
     t.ok(
-      post.text('refused-last').includes('Approved, but nothing was posted.')
+      post
+        .text('refused-last')
+        .includes('Pacioli last refused to post this document at')
     );
     post.unmount();
 
@@ -157,13 +169,104 @@ test('approved and refused since: what happened, and the last refusal', async (t
   t.end();
 });
 
+const batchOf = (o: Record<string, unknown>) => ({
+  ...approvalOf({}),
+  id: 'APB-0100',
+  kind: 'batch',
+  action: 'submit',
+  batchHash: 'f'.repeat(64),
+  integrity: { ok: true },
+  effectiveStatus: 'partly-posted',
+  documents: 5,
+  posted: 2,
+  postedElsewhere: 1,
+  stillRefused: [TWICE[1]],
+  items: [],
+  summary: {
+    documents: 5,
+    bySchema: { SalesInvoice: 5 },
+    dateRange: { from: '2026-06-04', to: '2026-06-04' },
+    accounts: [],
+    totals: { debit: '0.00', credit: '0.00' },
+    balanced: true,
+    unbalanced: [],
+    partial: [],
+  },
+  ...o,
+});
+
+test('a batch: what is posted, what was refused, and gone once it posted', async (t) => {
+  const said = (b: Record<string, unknown>) =>
+    refusedNow(batchOf(b) as unknown as Batch, true).map((r) => r.name);
+  t.deepEqual(said({}), ['SINV-1001'], 'half way');
+  t.deepEqual(
+    said({ effectiveStatus: 'approved', posted: 0 }),
+    ['SINV-1001'],
+    'nothing posted yet'
+  );
+  for (const [why, more] of [
+    ['a later try posted it', { stillRefused: undefined }],
+    ['all posted', { effectiveStatus: 'posted' }],
+    ['lapsed', { effectiveStatus: 'lapsed' }],
+    ['held by the rules', { rulesNotMet: 'NOT_MET' }],
+    ['it waits for the owner', { waitsForOwner: { why: 'tap' } }],
+    [
+      'it was rejected since',
+      { leftOut: { count: 1, documents: [{ name: 'SINV-1001' }] } },
+    ],
+  ] as const)
+    t.deepEqual(said(more), [], why);
+
+  const show = async (posted: number) => {
+    const m = await mountPage(path.join(src, 'components/RefusedLast.vue'), {
+      props: {
+        refusals: [TWICE[1]],
+        byAgent: true,
+        batch: { posted, documents: 5 },
+      },
+    });
+    const text = m.text('refused-last').replace(/\s+/g, ' ');
+    m.unmount();
+    return text;
+  };
+  const half = await show(3);
+  t.ok(half.includes('Posted: 3 of 5 documents. Not posted: 2.'), half);
+  t.ok(half.includes('SINV-1001: Pacioli last refused to post it at'));
+  t.notOk(half.includes('Nothing in this batch'));
+  const none = await show(0);
+  t.ok(none.includes('Nothing in this batch is posted yet.'), none);
+
+  // The page reads the batch again by itself and takes over only what it names.
+  const page = fs.readFileSync(path.join(src, 'pages/BatchDetail.vue'), 'utf8');
+  t.ok(page.includes('stillRefused: fresh.stillRefused'), 'and this is named');
+  t.ok(page.includes('posted: batch.posted + (batch.postedElsewhere ?? 0)'));
+  t.end();
+});
+
 test('approved and refused since: in three languages', (t) => {
-  for (const key of ['cancel', 'submit', 'next']) {
+  for (const [key, holds] of [
+    ['cancel', ['AT']],
+    ['submit', ['AT']],
+    ['next', []],
+    ['stands', []],
+    ['nonePosted', []],
+    ['posted', ['P1', 'D2', 'L3']],
+    ['document', ['DOC', 'AT']],
+  ] as const) {
     const words = (['en', 'vi', 'pl'] as const).map((l) =>
-      translate(l, `approval.refusedLast.${key}`, { at: 'AT' })
+      translate(l, `approval.refusedLast.${key}`, {
+        at: 'AT',
+        document: 'DOC',
+        posted: 'P1',
+        documents: 'D2',
+        left: 'L3',
+      })
     );
     t.equal(new Set(words).size, 3, words.join(' | '));
-    t.ok(words.every((w) => w.includes('AT') === (key !== 'next')));
+    t.ok(
+      words.every((w) => holds.every((h) => w.includes(h))),
+      key
+    );
   }
   t.end();
 });
