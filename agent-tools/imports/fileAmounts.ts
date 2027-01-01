@@ -103,7 +103,7 @@ export function readInTwoWays(
       .filter((c) => c.of === kind)
       .map((cell) => ({ cell, shape: shapeOf(cell.text) }));
     const has = (f: (x: Shape) => unknown) => all.some((x) => f(x.shape));
-    const isOpen = (two: NonNullable<Shape['two']>, column: string) => {
+    const openIn = (two: NonNullable<Shape['two']>, column: string) => {
       const { mark, decimal } = two;
       const other = mark === '.' ? ',' : '.';
       if (has((x) => x.groups === mark || x.decimal?.mark === other))
@@ -130,6 +130,20 @@ export function readInTwoWays(
         has((x) => x.decimal?.mark === '.') ||
         (kind === 'number' || decimals > 0 ? has((x) => x.isPlain) : false)
       );
+    };
+    // It goes through all cells, so once for each answer that can differ.
+    const known = new Map<string, boolean>();
+    const isOpen = (two: NonNullable<Shape['two']>, column: string) => {
+      const key = [
+        two.mark,
+        two.decimal.split('.')[1]?.length === 3,
+        column,
+      ].join('|');
+      const before = known.get(key);
+      if (before !== undefined) return before;
+      const answer = openIn(two, column);
+      known.set(key, answer);
+      return answer;
     };
     for (const { cell, shape } of all)
       if (shape.two && used(cell)) {

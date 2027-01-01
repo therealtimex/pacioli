@@ -582,6 +582,56 @@ test('a call that is done is answered, whatever the mapping is now', async (t) =
   t.deepEqual(await run(w.tool, input, k), done, 'the same call is answered');
 });
 
+test('one answer is kept for a mark, three digits and a column', (t) => {
+  const asked = (of: 'money' | 'number', texts: [string, string][]) =>
+    twoWayCells(
+      texts.map(([column, text], i) => ({ line: i + 2, column, text, of })),
+      2
+    ).map((c) => `${c.column} ${c.text}`);
+  for (const [of, texts, open] of [
+    // a shows two decimals as well, b three everywhere.
+    [
+      'money',
+      ['a 12.5', 'b 1234.567', 'b 500.000', 'a 500.000'],
+      ['a 500.000'],
+    ],
+    // A number cell never ends in 0, beside one written out in full.
+    ['money', ['a 1500', 'a 12.345', 'a 12.500'], ['a 12.500']],
+    ['number', ['a 1500', 'a 1.234', 'a 12,345'], ['a 12,345']],
+  ] as ['money' | 'number', string[], string[]][])
+    for (const list of [texts, [...texts].reverse()])
+      t.deepEqual(
+        asked(
+          of,
+          list.map((x) => x.split(' ') as [string, string])
+        ),
+        open,
+        list.join(', ')
+      );
+  t.end();
+});
+
+test('a big file is looked through quickly', (t) => {
+  // Each cell went through all the others: ten seconds and more.
+  const column = (texts: string[]) =>
+    Array.from({ length: 20000 }, (_, i) => ({
+      line: i + 2,
+      column: 'amount',
+      text: texts[i] ?? '500.000',
+      of: 'money' as const,
+    }));
+  for (const [texts, asked] of [
+    [[], 20000],
+    [['31417.000'], 0],
+  ] as [string[], number][]) {
+    const start = Date.now();
+    t.equal(twoWayCells(column(texts), 2).length, asked);
+    const took = Date.now() - start;
+    t.ok(took < 2000, `${took} ms`);
+  }
+  t.end();
+});
+
 test('not a number without a sign: what each sign makes of it', async (t) => {
   for (const label of ['VAT list', 'journal']) {
     const w = WAYS[label];
