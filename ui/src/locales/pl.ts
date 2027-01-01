@@ -804,6 +804,19 @@ export default language({
       'reguła ceny lub rabatu zmieniła się po zatwierdzeniu, więc przy księgowaniu ceny już się nie zgadzały',
     'refusal.ACCOUNT_DISABLED':
       'księguje na konto wyłączone po zatwierdzeniu, więc nie można go było zaksięgować',
+    'approval.refusedLast.cancel':
+      'Zgoda nadal obowiązuje. Pacioli ostatnio odmówiło anulowania tego dokumentu ({at}).',
+    'approval.refusedLast.submit':
+      'Zgoda nadal obowiązuje. Pacioli ostatnio odmówiło zaksięgowania tego dokumentu ({at}).',
+    'approval.refusedLast.next':
+      'Zapytaj agenta, co trzeba zrobić przed kolejną próbą.',
+    'approval.refusedLast.stands': 'Zgoda nadal obowiązuje.',
+    'approval.refusedLast.nonePosted':
+      'Nic z tego pakietu nie jest jeszcze zaksięgowane.',
+    'approval.refusedLast.posted':
+      'Zaksięgowane dokumenty: {posted} z {documents}. Niezaksięgowane: {left}.',
+    'approval.refusedLast.document':
+      '{document}: Pacioli ostatnio odmówiło zaksięgowania ({at}).',
     'lapsed.refusedKnown': '{at}, {document}: {reason}.',
     'lapsed.serverWords': 'Słowa serwera',
     'nav.groupRefs': 'Konta zbiorcze',

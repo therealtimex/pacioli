@@ -467,6 +467,18 @@ const count = async (c: Company, name: string) =>
 for (const what of Object.keys(LATER_NO)) {
   on(`its approved batch of one, then a no to ${what}`, async (t, c, x) => {
     const { name, yes } = await aloneAndRejected(c, x, what);
+    const held = await refusal(() => x.discard(name));
+    t.equal(
+      held.details?.draftCode,
+      'DRAFT_IN_APPROVAL',
+      'the old yes holds it'
+    );
+    t.ok(
+      held.message.includes(
+        `ask for this draft alone in a batch (request_batch_approval { documents: [{ schemaName: "${SALE}", name: "${name}" }] })`
+      ),
+      `the refused discard names the way that works: ${held.message}`
+    );
     const asked = await askAlone(c, name);
     t.notEqual(asked.batch.id, yes, 'a new batch, not the old one');
     t.deepEqual(
@@ -506,12 +518,17 @@ for (const what of Object.keys(LATER_NO)) {
     const sent = await x.submit(batch.id);
     t.deepEqual(
       [sent.posted, sent.postedElsewhere.map((d: Any) => d.name)],
-      [0, [name]],
-      'posted, and the draft’s oldest approval is the one used'
+      [1, []],
+      'posted under the batch that was sent, not under the draft’s oldest'
     );
     const rows = await count(c, name);
     t.ok(rows > 0, 'it is in the books');
-    await refusal(() => x.submit(yes));
+    const older = await x.submit(yes);
+    t.deepEqual(
+      [older.posted, older.postedElsewhere.map((d: Any) => d.name)],
+      [0, [name]],
+      'the older batch doesn’t call it its own'
+    );
     t.equal(await count(c, name), rows, 'once, whatever batch is sent');
   });
 }

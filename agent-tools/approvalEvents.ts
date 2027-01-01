@@ -6,6 +6,7 @@
  * - `submitRefused`: a submit under the approval or batch (it covered the
  *   draft's current content) was refused by a core or tool rule, not by the
  *   approval itself. Its code and message are kept.
+ *   On the approval of a cancel it is a refused cancel (its `action` says so).
  * - `lapsed`: the draft was discarded after such a refusal. The approval or
  *   batch can then never post anything: a lapsed batch's other drafts need a
  *   new batch.
@@ -57,6 +58,17 @@ export const SUBMIT_REFUSAL_CODES: readonly string[] = [
   // account disabled since is refused at posting; recorded, so a discard
   // lapses its approval or batch (lead's discard rule).
   'ACCOUNT_DISABLED',
+];
+
+/**
+ * The same at cancel_document. CONFLICT counts there: it is what stands in the
+ * way of the cancel (a posted payment, an invoice made from the goods), the
+ * commonest refusal. One that is already cancelled isn't recorded at all
+ * (recordCancelRefusal).
+ */
+export const CANCEL_REFUSAL_CODES: readonly string[] = [
+  ...SUBMIT_REFUSAL_CODES,
+  'CONFLICT',
 ];
 
 export interface ApprovalEvent {
@@ -204,6 +216,19 @@ export async function refusalOf(
       )
       .at(-1) ?? null
   );
+}
+
+/** The last refusal of each document, the newest first. */
+export function lastRefusals<T extends { schemaName: string; name: string }>(
+  refusals: T[]
+): T[] {
+  const last = new Map<string, T>();
+  for (const r of refusals) {
+    const key = `${r.schemaName}\u0000${r.name}`;
+    last.delete(key);
+    last.set(key, r);
+  }
+  return [...last.values()].reverse();
 }
 
 /** What get_approval / get_batch_approval show of the events. */

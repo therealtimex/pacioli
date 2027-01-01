@@ -722,6 +722,18 @@ export default language({
       'a price or discount rule changed after the approval, so its prices no longer held when it was posted',
     'refusal.ACCOUNT_DISABLED':
       'it posts to an account that was disabled after the approval, so it could not be posted',
+    'approval.refusedLast.cancel':
+      'The approval still stands. Pacioli last refused to cancel this document at {at}.',
+    'approval.refusedLast.submit':
+      'The approval still stands. Pacioli last refused to post this document at {at}.',
+    'approval.refusedLast.next':
+      'Ask your agent what needs to happen before trying again.',
+    'approval.refusedLast.stands': 'The approval still stands.',
+    'approval.refusedLast.nonePosted': 'Nothing in this batch is posted yet.',
+    'approval.refusedLast.posted':
+      'Posted: {posted} of {documents} documents. Not posted: {left}.',
+    'approval.refusedLast.document':
+      '{document}: Pacioli last refused to post it at {at}.',
     'lapsed.refusedKnown': '{at}, {document}: {reason}.',
     'lapsed.serverWords': "The server's words",
     'nav.groupRefs': 'Accounts on groups',

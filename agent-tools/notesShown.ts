@@ -283,6 +283,7 @@ export const BATCH_FIELDS: Kinds<BatchView> = {
   decision: 'not',
   lapsed: 'not',
   submitRefusals: 'not',
+  stillRefused: 'not',
   notCurrent: 'not',
   staleCauses: 'not',
   staleBecause: 'not',

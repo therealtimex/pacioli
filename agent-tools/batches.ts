@@ -258,7 +258,7 @@ import { batchFixedAssetWarnings } from './fixedAssetDraftWarnings';
 import { journalScope } from './controls/journal';
 import { moneyToString } from './money';
 import { Units, ZERO, formatUnits, parseUnits } from './decimal';
-import { eventsView, recordPricesPaid } from './approvalEvents';
+import { eventsView, lastRefusals, recordPricesPaid } from './approvalEvents';
 import {
   APPROVER_REVOKED,
   APPROVER_SIGN_IN_UNVERIFIED,
@@ -1479,7 +1479,8 @@ interface TillAskedAgain {
 /**
  * Create (or complete, when `resumeId` names a batch this call started) a
  * pending batch. Every document must be a draft. An open batch (pending or
- * approved) with exactly the same items is returned instead.
+ * approved) with exactly the same items is returned instead, except an
+ * approved one of a single draft that was ever rejected (`askAnew`).
  */
 export async function requestBatchApproval(
   fyo: Fyo,
@@ -2820,6 +2821,8 @@ export async function describeBatch(
     events.lapsed || posted + elsewhere.size === items.length
       ? null
       : await waitsForOwner(fyo, batch);
+  // v0.4.100: what the last try to post it stopped at, if nothing posted it.
+  const stillRefused = await stillRefusedOf(fyo, items, events.submitRefusals);
   let effectiveStatus: string = batch.status;
   if (integrity || signatureCheck === 'invalid') effectiveStatus = 'invalid';
   else if (batch.supersededBy && posted < items.length)
@@ -3021,6 +3024,7 @@ export async function describeBatch(
     lapsed: events.lapsed,
     ...(waits ? { waitsForOwner: waits } : {}),
     submitRefusals: events.submitRefusals,
+    ...(stillRefused.length ? { stillRefused } : {}),
     ...(stale ? { notCurrent: stale } : {}),
     ...(couponsShort.length
       ? {
@@ -4518,6 +4522,49 @@ async function postedElsewhere(
   return out;
 }
 
+/**
+ * v0.4.100: the last refusal of each document that is still a draft as the
+ * batch has it. One that was posted or cancelled since isn't in the way, also
+ * when a call broke off before it was marked; nor is one that was edited, as
+ * the approval doesn't stand for it.
+ */
+async function stillRefusedOf<T extends { schemaName: string; name: string }>(
+  fyo: Fyo,
+  items: BatchItem[],
+  refusals: T[]
+): Promise<T[]> {
+  const out: T[] = [];
+  for (const r of lastRefusals(refusals)) {
+    const item = items.find((i) => draftKey(i) === draftKey(r));
+    if (!item || item.consumedAt) continue;
+    const row = (await fyo.db.exists(r.schemaName, r.name))
+      ? await fyo.db.get(r.schemaName, r.name, ['submitted'])
+      : null;
+    if (!row || row.submitted) continue;
+    const content = await loadProjected(fyo, r.schemaName, r.name)
+      .then((d) => approvalContent(d, 'submit'))
+      .catch(() => null);
+    if (
+      (content && contentMatches(item, content)) ||
+      (await rowsUnchanged(fyo, item))
+    )
+      out.push(r);
+  }
+  return out;
+}
+
+/** The item of another batch that this one's document was posted with. */
+export async function postedByOther(
+  fyo: Fyo,
+  item: BatchItem
+): Promise<string | null> {
+  const rows = (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH_ITEM, {
+    fields: ['name', 'batch', 'consumedAt'],
+    filters: { referenceType: item.schemaName, referenceName: item.name },
+  })) as { name: string; batch: string; consumedAt: string | null }[];
+  return rows.find((r) => r.consumedAt && r.batch !== item.batch)?.name ?? null;
+}
+
 /** The batch's own, for one of its documents. */
 const batchTimes = (b: BatchRecord) => ({
   id: b.id,
@@ -5372,8 +5419,8 @@ function snapshotPostingDifference(
 /**
  * verify r139 S4 (agent r185): the batch whose submit is posting now, so the
  * gate's refusal names it, not the document's first stale batch. Set by
- * submit_batch around each post; read only for the refusal words (what the
- * gate allows doesn't change).
+ * submit_batch around each post; read for the refusal words, and for which of
+ * several valid batches is used (what the gate allows doesn't change).
  */
 const submitting = new AsyncLocalStorage<string>();
 
@@ -5517,9 +5564,13 @@ export async function findBatchItemFor(
   // #11: only batches of this posting's origin (selfApproval.ts).
   const origin = currentOrigin();
   let rejections: Awaited<ReturnType<typeof rejectionsOf>> | null = null;
+  // v0.4.100 (core-dev, 0442): the batch that is posting uses its own item, if
+  // that one is valid. Which are valid doesn't change.
+  const posting = currentSubmittingBatch();
+  const notOwn = (i: BatchItem) => Number(i.batch !== posting);
   for (const item of rows
     .map(rowToItem)
-    .sort((a, b) => a.id.localeCompare(b.id))) {
+    .sort((a, b) => notOwn(a) - notOwn(b) || a.id.localeCompare(b.id))) {
     if (item.consumedAt) continue;
     if (args.batchId && item.batch !== args.batchId) continue;
     const batch = await getBatch(fyo, item.batch);

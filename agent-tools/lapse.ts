@@ -24,6 +24,7 @@
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import {
+  CANCEL_REFUSAL_CODES,
   SUBMIT_REFUSAL_CODES,
   eventsOf,
   recordApprovalEvent,
@@ -38,6 +39,7 @@ import {
   approvalContent,
   approvalSignatureCheck,
   contentMatches,
+  describeApproval,
   getApproval,
   listApprovalRecords,
   loadProjected,
@@ -120,13 +122,15 @@ function takenBackRead(fyo: Fyo, schemaName: string, name: string) {
  * (approved, unused, not lapsed, current content, this posting's origin).
  * `unverifiedToo` (issue 408): also one whose approver's sign-in the owner's
  * key hasn't signed. It posts nothing, but it holds the draft, so a refusal is
- * written down for it as for the owner's own.
+ * written down for it as for the owner's own. `sent`: the batch that is
+ * posting; if it covers the draft, it is the one.
  */
 export async function coverOf(
   fyo: Fyo,
   schemaName: string,
   name: string,
-  unverifiedToo = false
+  unverifiedToo = false,
+  sent: string | null = null
 ): Promise<{
   id: string;
   kind: 'approval' | 'batch';
@@ -144,6 +148,28 @@ export async function coverOf(
   };
   // Issue 383: one that a later rejection took back would post nothing.
   const takenBack = takenBackRead(fyo, schemaName, name);
+  const rows = (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH_ITEM, {
+    fields: ['name', 'batch'],
+    filters: { referenceType: schemaName, referenceName: name },
+  })) as { name: string; batch: string }[];
+  const inBatch = async (itemId: string) => {
+    const item = await getBatchItem(fyo, itemId);
+    if (!item || item.consumedAt) return null;
+    // agent-dev N3: content that moved while the draft's rows didn't (a
+    // stock cost) still counts as the batch's: the draft wasn't edited.
+    if (!contentMatches(item, content) && !(await rowsUnchanged(fyo, item)))
+      return null;
+    const batch = await getBatch(fyo, item.batch);
+    if (!batch || batch.status !== 'approved' || originOf(batch) !== origin)
+      return null;
+    if (await ended(batch)) return null;
+    if (await takenBack(batchDecision(batch, item))) return null;
+    return { id: batch.id, kind: 'batch' as const, snapshot: item.snapshot };
+  };
+  for (const row of rows.filter((r) => sent && r.batch === sent)) {
+    const own = await inBatch(row.name);
+    if (own) return own;
+  }
   for (const a of await listApprovalRecords(fyo, {
     schemaName,
     name,
@@ -155,23 +181,9 @@ export async function coverOf(
     if (await takenBack(a)) continue;
     return { id: a.id, kind: 'approval', snapshot: a.snapshot };
   }
-  const rows = (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH_ITEM, {
-    fields: ['name'],
-    filters: { referenceType: schemaName, referenceName: name },
-  })) as { name: string }[];
-  for (const { name: itemId } of rows) {
-    const item = await getBatchItem(fyo, itemId);
-    if (!item || item.consumedAt) continue;
-    // agent-dev N3: content that moved while the draft's rows didn't (a
-    // stock cost) still counts as the batch's: the draft wasn't edited.
-    if (!contentMatches(item, content) && !(await rowsUnchanged(fyo, item)))
-      continue;
-    const batch = await getBatch(fyo, item.batch);
-    if (!batch || batch.status !== 'approved' || originOf(batch) !== origin)
-      continue;
-    if (await ended(batch)) continue;
-    if (await takenBack(batchDecision(batch, item))) continue;
-    return { id: batch.id, kind: 'batch', snapshot: item.snapshot };
+  for (const row of rows) {
+    const found = await inBatch(row.name);
+    if (found) return found;
   }
   return null;
 }
@@ -180,13 +192,14 @@ export async function coverOf(
  * At submit (submit_document, a batch): a refusal by a core or tool rule,
  * recorded on the approval or batch that covers the draft's current
  * content. Approval refusals (required, pending, stale, …) are not
- * recorded: the approval didn't cover it.
+ * recorded: the approval didn't cover it. `batch`: the one that was sent, so
+ * that its page says why it stopped and not another's.
  */
 export async function recordSubmitRefusal(
   fyo: Fyo,
   doc: Doc,
   error: unknown,
-  by: { agentId?: string | null; key?: string | null }
+  by: { agentId?: string | null; key?: string | null; batch?: string }
 ): Promise<void> {
   const e = error instanceof AgentToolError ? error : toAgentToolError(error);
   if (
@@ -203,7 +216,7 @@ export async function recordSubmitRefusal(
   // Issue 192: a till's sale or return stays locked by an approval that posts
   // nothing. A refusal made under it would let go of it, so it isn't written.
   const till = schemaName === 'SalesInvoice' && !!doc.tillSession;
-  const cover = await coverOf(fyo, schemaName, name, !till);
+  const cover = await coverOf(fyo, schemaName, name, !till, by.batch);
   if (!cover || (till && !(await checksNow(fyo, cover)))) return;
   await recordApprovalEvent(fyo, {
     approval: cover.id,
@@ -215,6 +228,52 @@ export async function recordSubmitRefusal(
     agentId: by.agentId ?? null,
     callKey: by.key ?? null,
   });
+}
+
+/**
+ * At cancel_document: a refusal by a core or tool rule, recorded on the
+ * approval that would have cancelled it, so that whoever approved it can see
+ * why nothing happened. It is the submit's record (`submitRefused`): the
+ * approval's own `action` says which of the two it was. As there, a refusal
+ * by the approval itself isn't recorded. A cancel has no batch, and the
+ * approval stays as it is: once the cause is put right, it cancels.
+ */
+export async function recordCancelRefusal(
+  fyo: Fyo,
+  doc: Doc,
+  error: unknown,
+  by: { agentId?: string | null; key?: string | null }
+): Promise<void> {
+  const e = error instanceof AgentToolError ? error : toAgentToolError(error);
+  if (!CANCEL_REFUSAL_CODES.includes(e.code)) return;
+  const schemaName = doc.schemaName;
+  const name = doc.name as string;
+  const row = (await fyo.db.exists(schemaName, name))
+    ? await fyo.db.get(schemaName, name, ['submitted', 'cancelled'])
+    : null;
+  if (!row?.submitted || row.cancelled) return;
+  const origin = currentOrigin();
+  const of = { schemaName, name, action: 'cancel' as const };
+  for (const a of await listApprovalRecords(fyo, of)) {
+    if (a.status !== 'approved' || a.consumedAt || originOf(a) !== origin)
+      continue;
+    // What the page says of it: only one that stands would have cancelled it.
+    const now = await describeApproval(fyo, a);
+    if (now.effectiveStatus !== 'approved' || now.overruled) continue;
+    if (now.rulesNotMet || now.rulesUnverified) continue;
+    if ('waitsForOwner' in now) continue;
+    await recordApprovalEvent(fyo, {
+      approval: a.id,
+      kind: 'submitRefused',
+      schemaName,
+      name,
+      code: e.code,
+      message: e.message,
+      agentId: by.agentId ?? null,
+      callKey: by.key ?? null,
+    });
+    return;
+  }
 }
 
 /** Whether today's approver key can check this approval or batch. */
@@ -266,6 +325,8 @@ export interface DiscardCovers {
     /** The batch holds nothing else. */
     alone: boolean;
   } & Unchecked)[];
+  /** The draft was rejected before: asked for alone, it would be refused. */
+  rejectedBefore?: true;
   /**
    * Approved and current, but a submit under it was refused, or (agent
    * r216, `closing`) it's a year-end closing draft posting would refuse
@@ -481,6 +542,10 @@ export async function discardCovers(
     // Moved and never refused: it can't post as approved, so it doesn't
     // block (as a stale one).
   }
+  if (out.approvals.length || out.batches.length) {
+    const of = { schemaName, name, action: 'submit' as const };
+    if ((await rejectionsOf(fyo, of)).length) out.rejectedBefore = true;
+  }
   return out;
 }
 
@@ -490,10 +555,16 @@ export async function discardCovers(
  * (issue 383), so rejecting one that waits is enough. Asked for as it was
  * approved, the approved request is only given back. So it is asked for in
  * another way: alone in a batch, alone, or, if both are approved, in a batch
- * with one more.
+ * with one more. One that was rejected before (an older approval can still
+ * hold it, as a clock that went back left them) isn't asked for alone again;
+ * a batch of it alone is then always a new one (`askAnew`, batches.ts).
  */
 export function wayToFree(
-  { approvals, batches }: Pick<DiscardCovers, 'approvals' | 'batches'>,
+  {
+    approvals,
+    batches,
+    rejectedBefore,
+  }: Pick<DiscardCovers, 'approvals' | 'batches' | 'rejectedBefore'>,
   { schemaName, name }: { schemaName: string; name: string }
 ): string {
   const all = [...approvals, ...batches];
@@ -505,6 +576,8 @@ export function wayToFree(
         : ''
     }`;
   const document = `schemaName: "${schemaName}", name: "${name}"`;
+  const inBatch = `request_batch_approval { documents: [{ ${document} }] }`;
+  const aloneInBatch = `for this draft alone in a batch (${inBatch})`;
   if (onlyUnchecked({ approvals, batches })) {
     const names = (of: (string | undefined)[]) =>
       [...new Set(of)].join(' and ');
@@ -527,7 +600,11 @@ export function wayToFree(
     ].join(', and ');
     return `${why}, so nothing posts under ${
       all.length > 1 ? 'them' : 'it'
-    }, but the draft stays held. Ask for its approval again (request_approval { ${document} }), and the owner decides: approved, it posts; rejected, it can be discarded. If that is refused because its period is closed, submit it instead (submit_document): that is refused too, and then it can be discarded.${
+    }, but the draft stays held. Ask for its approval again${
+      rejectedBefore
+        ? `, alone in a batch (${inBatch})`
+        : ` (request_approval { ${document} })`
+    }, and the owner decides: approved, it posts; rejected, it can be discarded. If that is refused because its period is closed, submit it instead (submit_document): that is refused too, and then it can be discarded.${
       people.every(Boolean)
         ? ` Or the owner revokes the sign-in of ${names(
             people
@@ -535,11 +612,13 @@ export function wayToFree(
         : ''
     }`;
   }
-  const ask = !approvals.length
+  const ask = rejectedBefore
+    ? aloneInBatch
+    : !approvals.length
     ? `for this draft alone (request_approval { ${document} })`
     : batches.some((b) => b.alone)
     ? `for this draft and one other in one batch (request_batch_approval { documents: [{ ${document} }, …] }; the other is rejected with it, and a person can approve it when you ask for it again)`
-    : `for this draft alone in a batch (request_batch_approval { documents: [{ ${document} }] })`;
+    : aloneInBatch;
   return `An approved one stops holding it once the draft is rejected: if the Human doesn't want it posted, ask ${ask}, say in the reason that it is to be rejected so that the draft can be discarded, and tell the Human to reject it. It also stops once a submit under it was refused, or once the draft changed.`;
 }
 

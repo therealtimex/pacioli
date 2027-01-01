@@ -193,6 +193,8 @@ import {
   warningsOf,
 } from '../lib/fixedAssetWarnings';
 import Notice from '../components/ui/Notice.vue';
+import RefusedLast from '../components/RefusedLast.vue';
+import { refusedNow } from '../lib/refusals';
 import OpenedWithNotice from '../components/OpenedWithNotice.vue';
 import { isUsualSignIn, openedWithWords } from '../lib/cashiers';
 import PointsBackCard from '../components/PointsBackCard.vue';
@@ -886,6 +888,8 @@ async function checkPosting() {
       decision: fresh.decision,
       lapsed: fresh.lapsed,
       submitRefusals: fresh.submitRefusals,
+      // v0.4.100: gone once a later try has posted it.
+      stillRefused: fresh.stillRefused,
       // r45: an account enabled again (or disabled) since the page opened.
       postsToDisabled: fresh.postsToDisabled,
       cantPost: fresh.cantPost,
@@ -955,6 +959,10 @@ useLookAgain(
   }
 );
 onUnmounted(stopPolling);
+/** v0.4.100: approved, and refused at the last try to post it. */
+const refusedLast = computed(() =>
+  batch.value ? refusedNow(batch.value, true) : []
+);
 /** A document's type in words (r23, lib/docTypes); unnamed: as given. */
 const typeName = (
   s: unknown,
@@ -1019,6 +1027,16 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
           v-if="batch.leftOut"
           :batch="batch"
           @jump="jumpToItem"
+        />
+        <!-- v0.4.100: what is posted, and what Pacioli refused to post. -->
+        <RefusedLast
+          v-if="refusedLast.length"
+          :refusals="refusedLast"
+          :by-agent="!batch.draftedBy"
+          :batch="{
+            posted: batch.posted + (batch.postedElsewhere ?? 0),
+            documents: batch.documents,
+          }"
         />
         <!-- Task os1 (ga1 FU 1): one stop, every reason, most serious
            first (lib/approvalStop); each reason's words as its own box had

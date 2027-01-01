@@ -445,6 +445,46 @@ test('408: the old key put back: it holds and posts as before', async (t) => {
   t.ok(submitted, 'and it posts');
 });
 
+test('408: rejected before, then approved: the refusal names a request that works', async (t) => {
+  for (const no of ['approval', 'batch'])
+    for (const size of [1, 2])
+      for (const then of ['reject', 'approve']) {
+        process.env.PACIOLI_APPROVER_TOKEN = KEY;
+        const label = `${no} rejected, a batch of ${size} approved, ${then}`;
+        const name = await draft();
+        await decide(no, await ask(no, [name]), 'reject', KEY);
+        const names = size === 1 ? [name] : [name, await draft()];
+        await decide('batch', await ask('batch', names), 'approve', KEY);
+        process.env.PACIOLI_APPROVER_TOKEN = NEW;
+        const discard = () =>
+          tried(() => call('discard_draft', { schemaName: SI, name }));
+        const said = await discard();
+        t.ok(
+          said.includes(
+            `Ask for its approval again, alone in a batch (request_batch_approval { documents: [{ schemaName: "${SI}", name: "${name}" }] }), and the owner decides`
+          ),
+          `${label}: ${said}`
+        );
+        // After a single no, a single request is refused: the circle it was.
+        if (no === 'approval')
+          t.match(
+            await tried(() => ask('approval', [name])),
+            /^APPROVAL_REJECTED/,
+            `${label}: asked for alone, it is refused`
+          );
+        const next = await ask('batch', [name]);
+        await decide('batch', next, then, NEW);
+        if (then === 'reject')
+          t.equal(await discard(), 'DONE', `${label}: then discarded`);
+        else {
+          const sent = await call('submit_batch', { batchId: next });
+          t.equal(sent.posted, 1, `${label}: then posted`);
+        }
+      }
+  process.env.PACIOLI_APPROVER_TOKEN = KEY;
+  t.end();
+});
+
 test('408: cleanup', async (t) => {
   delete process.env.PACIOLI_APPROVER_TOKEN;
   await fyo.close();
