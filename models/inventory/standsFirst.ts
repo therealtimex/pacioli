@@ -31,6 +31,9 @@ export class BillStaysError extends StandsFirstError {}
  */
 export class NoStepsError extends StandsFirstError {}
 
+/** Issue 404: later returns and bills that counted on a goods return. */
+export class LaterAverageError extends StandsFirstError {}
+
 /** Issue 485: it says itself what to do; with no steps, `first` is empty. */
 export class SwapsSinceError extends StandsFirstError {
   constructor(

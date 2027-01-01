@@ -604,6 +604,9 @@ export async function postedTimes(
 export const RETURN_AGAIN =
   'If the goods actually went back and no other record covers that return, re-enter the corrected goods return once, with the actual return date and quantities.';
 
+export const RETURN_CHECK =
+  "Before cancelling anything, if you'll need to record a corrected return of billed units, check that a debit note covers those units and that you can record the return against it. If you're unsure, cancel nothing and ask your accountant.";
+
 /**
  * Before the steps of a goods return `doc` of billed goods: the corrected one
  * can be entered only for a debit note (creditFirst.ts). One that was entered
@@ -613,20 +616,79 @@ export async function returnCheck(doc: Doc): Promise<string[]> {
   if (!isGoodsReturn(doc)) return [];
   const own = { schemaName: doc.schemaName, name: String(doc.name) };
   if (!(await creditFirst(doc.fyo, [own]))) return [];
-  return [
-    "Before cancelling anything, if you'll need to record a corrected return of billed units, check that a debit note covers those units and that you can record the return against it. If you're unsure, cancel nothing and ask your accountant.",
-  ];
+  return [RETURN_CHECK];
 }
 
 /** `again`, in the order posted, after the corrected goods return. */
-export const restoreWords = (again: DocumentRef[], invoices = '') =>
+export const restoreWords = (
+  again: DocumentRef[],
+  invoices = '',
+  /** Bills among them that lose their discount (billDiscount.ts). */
+  lost: string[] = []
+) =>
   again.length === 1
-    ? `Restore ${again[0].name} with its original date, details and links${invoices}.`
+    ? `Restore ${again[0].name}${
+        lost.length
+          ? `. ${keepLinks(again, lost, invoices)}`
+          : ` with its original date, details and links${invoices}.`
+      }`
     : `Restore the later documents in this order — ${again
         .map((d) => d.name)
-        .join(
-          ', '
-        )} — each with its original date, details and links${invoices}.`;
+        .join(', ')}${
+        lost.length
+          ? `. ${keepLinks(again, lost, invoices)}`
+          : ` — each with its original date, details and links${invoices}.`
+      }`;
+
+/** After a list with bills that can't be entered again as they were. */
+export const keepLinks = (
+  again: DocumentRef[],
+  lost: string[],
+  invoices = ''
+) =>
+  [
+    `Keep the original dates and links${invoices}.`,
+    ...(again.length > lost.length
+      ? ['Restore the other documents with their original details.']
+      : []),
+    `For ${list(
+      again.map((d) => d.name).filter((name) => lost.includes(name))
+    )}, use only the method your accountant agreed to for recording the discounted price.`,
+  ].join(' ');
+
+/** After what a discount loses, before any step. */
+const NO_METHOD = 'If no workable method has been agreed, cancel nothing.';
+
+/**
+ * What to ask before the first of `steps`, where a bill or a debit note is
+ * among them or is cancelled itself; which of them are bills, not notes; and
+ * the bills that lose their discount.
+ */
+export async function askedOfBills(
+  fyo: Fyo,
+  steps: DocumentRef[],
+  isInvoice: boolean
+): Promise<{ asked: string[]; bills: string[]; lost: string[] }> {
+  const { PurchaseInvoice } = ModelNameEnum;
+  const names = steps
+    .filter((d) => d.schemaName === PurchaseInvoice)
+    .map((d) => d.name);
+  const rows = (await fyo.db.getAllRaw(PurchaseInvoice, {
+    fields: ['name', 'returnAgainst'],
+    filters: { name: ['in', names] },
+  })) as { name: string; returnAgainst: string | null }[];
+  const notes = rows.filter((r) => r.returnAgainst).map((r) => r.name);
+  const bills = names.filter((name) => !notes.includes(name));
+  const lost = await withLostDiscount(fyo, bills);
+  return {
+    asked: [
+      ...(isInvoice || names.length ? [BILLS_FILED] : []),
+      ...(lost.length ? [discountGoes(lost), NO_METHOD] : []),
+    ],
+    bills,
+    lost,
+  };
+}
 
 /** `latestFirst`, a list to cancel, as it is entered again: as it was posted. */
 export async function toEnterAgain(
@@ -1282,7 +1344,8 @@ export async function assertCancelCosts(doc: Doc): Promise<KeepsCost[]> {
       cancelFirst.filter(isBillStep).map((d) => d.referenceName)
     )),
   ];
-  const discountWords = discounts.length ? [discountGoes(discounts)] : [];
+  // Before the steps, as in askedOfBills.
+  if (discounts.length) before.push(discountGoes(discounts), NO_METHOD);
   const reads = bills.some((b) => b.reads.includes(String(doc.name)));
   const warning = reads ? await askFirst(doc, cancelFirst) : [];
   if (below) {
@@ -1301,7 +1364,6 @@ export async function assertCancelCosts(doc: Doc): Promise<KeepsCost[]> {
           all,
           await invoicesBehind(doc.fyo, cancelFirst)
         )}.`,
-        ...discountWords,
         ...billsWords(bills),
       ].join(' '),
       cancelFirst,
@@ -1362,12 +1424,12 @@ export async function assertCancelCosts(doc: Doc): Promise<KeepsCost[]> {
                 name: d.referenceName,
               }))
             ),
-            invoices
+            invoices,
+            discounts
           )
         : n > 1
         ? `Then make the others again, the earliest first, each with its own date${invoices}.`
         : `Then make ${all[0]} again with its own date${invoices}.`,
-      ...discountWords,
       ...(onlyBills ? [] : billsWords(bills)),
       ...(keeps.length ? [keepWords(keeps)] : []),
     ].join(' '),

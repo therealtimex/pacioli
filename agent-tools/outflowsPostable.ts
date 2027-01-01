@@ -159,7 +159,7 @@ export async function assertCancelKeepsStockWorth(
     // Issue 485: more goes before this debit note than the check names: the
     // cancel's trial says all of it, as with a document's bills.
     if ((await wholeOrder(doc.fyo, itemOf(doc), err)) !== err) return;
-    await sayCreditFirst(doc.fyo, err);
+    await sayCreditFirst(doc.fyo, err, itemOf(doc));
     throw new AgentToolError(
       'BUSINESS_RULE_VIOLATION',
       what
@@ -202,9 +202,13 @@ async function laterDetails(doc: Doc, err: ValidationError) {
       // None where the accountant has to look first (issue 480).
       ...(err.cancelFirst.length
         ? {
-            cancelFirst: withCheck(
-              err.cancelFirst,
-              await creditFirst(fyo, err.cancelFirst)
+            cancelFirst: await withOwnCheck(
+              fyo,
+              itemOf(doc),
+              withCheck(
+                err.cancelFirst,
+                await creditFirst(fyo, err.cancelFirst)
+              )
             ),
           }
         : {}),
@@ -229,7 +233,7 @@ async function laterDetails(doc: Doc, err: ValidationError) {
 export async function cancelRefusal(doc: Doc, err: unknown): Promise<unknown> {
   const whole = await wholeOrder(doc.fyo, itemOf(doc), err);
   if (whole !== err) return whole;
-  await sayCreditFirst(doc.fyo, err);
+  await sayCreditFirst(doc.fyo, err, itemOf(doc));
   if (
     !(
       err instanceof LaterGoodsError ||

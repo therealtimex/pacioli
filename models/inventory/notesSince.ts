@@ -332,10 +332,16 @@ async function assertNoneCounts(
     return;
   const name = String(note.name);
   // All of them are entered again, also one that only counts on a later note.
-  const { toEnterAgain } = await import('./costsTaken');
+  const { askedOfBills, keepLinks, toEnterAgain } = await import(
+    './costsTaken'
+  );
   const all = await toEnterAgain(note.fyo, first);
   const namesOf = (docs: DocumentRef[]) => docs.map((d) => d.name).join(', ');
-  const its = all.filter((d) => d.schemaName === INVOICE);
+  const { asked, bills, lost } = await askedOfBills(note.fyo, first, true);
+  // A later bill of the same receipt can be among them: it is no note.
+  const its = all.filter(
+    (d) => d.schemaName === INVOICE && !bills.includes(d.name)
+  );
   const isOne = its.length === 1;
   const notes = namesOf(its);
   const why =
@@ -349,10 +355,13 @@ async function assertNoneCounts(
       isOne ? 'both' : 'all the'
     } notes against the supplier's documents.`,
     `If ${name} is correct, leave it in place.`,
+    ...asked,
     ...(credit ? [credit.words] : []),
-    `If only ${name} is wrong and you can enter ${namesOf(
-      all
-    )} again exactly as before, cancel ${namesOf(first)} first${
+    `If only ${name} is wrong and ${
+      lost.length
+        ? 'the later documents can be entered again as described below'
+        : `you can enter ${namesOf(all)} again exactly as before`
+    }, cancel ${namesOf(first)} first${
       first.length === 1 ? '' : ', in the order shown'
     }, then ${name}.`,
     its.length === all.length
@@ -361,6 +370,11 @@ async function assertNoneCounts(
         } against the same bill, with ${
           isOne ? 'its original date' : 'their original dates'
         }, lines, quantities, prices, discounts and VAT.`
+      : lost.length
+      ? `Then re-enter only ${namesOf(all)}, in that order. ${keepLinks(
+          all,
+          lost
+        )}`
       : `Then re-enter only ${namesOf(
           all
         )}, in that order, each with its original date, details and links.`,

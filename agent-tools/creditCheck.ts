@@ -12,6 +12,8 @@ import {
   restoreWords,
   RETURN_AGAIN,
   returnCheck,
+  askedOfBills,
+  keepLinks,
   toEnterAgain,
   YEAR_FILED,
 } from 'models/inventory/costsTaken';
@@ -20,6 +22,7 @@ import { inOneRead } from 'models/inventory/readOnce';
 import { undoWords } from 'models/inventory/returnsSince';
 import {
   BillStaysError,
+  LaterAverageError,
   NoStepsError,
   StandsFirstError,
   SwapsSinceError,
@@ -49,35 +52,59 @@ export const withCheck = <T extends { name: string }>(
       }))
     : steps;
 
+/** What to check for `item` itself, before its steps; none but for a return. */
+const ownCheck = async (fyo: Fyo, { schemaName, name }: DocumentRef) =>
+  schemaName === ModelNameEnum.PurchaseReceipt
+    ? returnCheck(await fyo.doc.getDoc(schemaName, name))
+    : [];
+
 /** Issue 491: with what to check for `item`, a goods return, itself. */
 export async function withOwnCheck<T extends CreditCheck>(
   fyo: Fyo,
-  { schemaName, name }: DocumentRef,
+  item: DocumentRef,
   steps: T[]
 ): Promise<T[]> {
-  if (!steps.length || schemaName !== ModelNameEnum.PurchaseReceipt)
-    return steps;
-  const own = await returnCheck(await fyo.doc.getDoc(schemaName, name));
+  const own = steps.length ? await ownCheck(fyo, item) : [];
   if (!own.length) return steps;
   const [{ checkFirst, ...first }, ...others] = steps;
   const words = [...(checkFirst ? [checkFirst] : []), ...own].join(' ');
   return [{ ...first, checkFirst: words } as T, ...others];
 }
 
-/** The refusal of a cancel, with the check before the documents it names. */
-export async function sayCreditFirst(fyo: Fyo, error: unknown): Promise<void> {
+/**
+ * The refusal of the cancel of `item`, with what to ask before the documents it
+ * names: for the bills and the goods returns among them, and, where those came
+ * later, for `item` itself.
+ */
+export async function sayCreditFirst(
+  fyo: Fyo,
+  error: unknown,
+  item: DocumentRef
+): Promise<void> {
   // That one says it itself.
   if (error instanceof SwapsSinceError) return;
-  const credit =
+  const first =
     error instanceof StandsFirstError
-      ? await creditFirst(fyo, error.first)
+      ? error.first
       : error instanceof LaterGoodsError
-      ? await creditFirst(fyo, error.cancelFirst)
-      : null;
+      ? error.cancelFirst
+      : [];
+  if (!first.length) return;
+  const isLater =
+    error instanceof LaterGoodsError || error instanceof LaterAverageError;
+  // Any other names only what was made from `item`, as it always did.
+  const { asked, lost } = await askedOfBills(fyo, first, false);
+  const credit = await creditFirst(fyo, first);
   const { message } = error as Error;
   // One about a production says it itself, before its steps.
-  if (credit && !message.includes(credit.words))
-    (error as Error).message = `${credit.words} ${message}`;
+  const words = [
+    ...(isLater || (lost.length && !(error instanceof NoStepsError))
+      ? asked
+      : []),
+    ...(isLater ? await ownCheck(fyo, item) : []),
+    ...(credit ? [credit.words] : []),
+  ].filter((w) => !message.includes(w));
+  if (words.length) (error as Error).message = [...words, message].join(' ');
 }
 
 /** The documents that a refusal names to go first, in their order. */
@@ -121,6 +148,17 @@ function notesAgain(again: DocumentRef[]): string[] {
           ', '
         )} are still needed: re-enter them afterwards, in that order, each with its original date, details and links.`,
   ];
+}
+
+/** All that is entered again, in the order posted. */
+function againWords(again: DocumentRef[], lost: string[]): string {
+  const names = again.map((d) => d.name).join(', ');
+  const isOne = again.length === 1;
+  const list = `Then re-enter only ${names}${isOne ? '' : ', in that order'}`;
+  if (lost.length) return `${list}. ${keepLinks(again, lost)}`;
+  return `${list}, ${
+    isOne ? '' : 'each '
+  }with its original date, details and links.`;
 }
 
 /**
@@ -183,23 +221,32 @@ export async function wholeOrder(
   if (!first.length || namesOf(first) === namesOf(named)) return error;
   // Entered again as they were posted, whatever their dates.
   const again = await toEnterAgain(fyo, first);
+  // Before any step, as where one check names them all (costsTaken.ts).
+  const { asked, bills, lost } = await askedOfBills(
+    fyo,
+    first,
+    // Its own refusal asks that only with others.
+    isNote && !own
+  );
+  const ask = (words: string[]) => [why, ...words].join(' ');
   if (own) {
-    const undo = await undoWords(fyo, why, item.name, first);
-    const words = [undo, ...notesAgain(again)].join(' ');
+    const undo = await undoWords(fyo, ask(asked), item.name, first);
+    const words = [
+      undo,
+      ...(bills.length ? [againWords(again, lost)] : notesAgain(again)),
+    ].join(' ');
     return new SwapsSinceError(item.name, why, words, first);
   }
-  const check = (await returnCheck(doc)).map((w) => ` ${w}`).join('');
   const words = [
-    await undoWords(fyo, `${why} ${YEAR_FILED}${check}`, item.name, first),
+    await undoWords(
+      fyo,
+      ask([YEAR_FILED, ...asked, ...(await returnCheck(doc))]),
+      item.name,
+      first
+    ),
     !isNote
-      ? `${RETURN_AGAIN} ${restoreWords(again)}`
-      : again.length === 1
-      ? `Then re-enter only ${again[0].name}, with its original date, details and links.`
-      : `Then re-enter only ${again
-          .map((d) => d.name)
-          .join(
-            ', '
-          )}, in that order, each with its original date, details and links.`,
+      ? `${RETURN_AGAIN} ${restoreWords(again, '', lost)}`
+      : againWords(again, lost),
     ...(order.keeps.length ? [keepWords(order.keeps)] : []),
   ].join(' ');
   return new SwapsSinceError(item.name, why, words, first);

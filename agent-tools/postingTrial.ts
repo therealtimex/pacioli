@@ -25,6 +25,7 @@ import Observable from 'fyo/utils/observable';
 import { clearPostedReadingCaches } from 'models/baseModels/Invoice/Invoice';
 import { keepingCoupons } from 'models/baseModels/Invoice/couponsKept';
 import { withDbTransaction } from 'models/dbTransaction';
+import { RETURN_CHECK } from 'models/inventory/costsTaken';
 import { creditFirst } from 'models/inventory/creditFirst';
 import { leaveCancelWaiting } from './cancelWords';
 import {
@@ -425,7 +426,7 @@ export async function rehearse(
       });
     }
   } catch (error) {
-    if (action === 'cancel') await sayCreditFirst(fyo, error);
+    if (action === 'cancel') await sayCreditFirst(fyo, error, item);
     if (error instanceof ReachedTheGate) return null;
     return action === 'cancel'
       ? await cancelRefused(fyo, item, error, outcome)
@@ -563,7 +564,9 @@ async function inTheWay(
             status: Number(row.submitted) ? 'posted' : 'draft',
           });
     }
-  return withHolds(fyo, out);
+  const held = await withHolds(fyo, out);
+  // Where the refusal asks it of the return itself, its data do too.
+  return message.includes(RETURN_CHECK) ? withOwnCheck(fyo, item, held) : held;
 }
 
 /** The same of a refusal that knows all of them, in their order. */

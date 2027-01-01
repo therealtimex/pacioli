@@ -79,10 +79,15 @@ async function shop(method: Any, kind: Any, lines: number[][], steps: Step[]) {
           ...{ item: items[item], quantity: -q, rate: price, location: at[0] },
         }))
       ),
-    sale: (n, item: string, quantity: number, from = 0) =>
-      g.post('Shipment', { party: 'KH', date: on(n) }, [
-        { item: items[item], location: at[from], quantity, rate: 900000 },
-      ]),
+    sale: (n, item: string, quantity: number, from = 0, more: Any[] = []) =>
+      g.post(
+        'Shipment',
+        { party: 'KH', date: on(n) },
+        [[item, quantity], ...more].map(([what, units]) => ({
+          ...{ item: items[what], location: at[from] },
+          ...{ quantity: units, rate: 900000 },
+        }))
+      ),
     use: (n, item: string, quantity: number) =>
       move(n, 'MaterialIssue', [
         { ...out(item, quantity), account: g.acc('6422') },
@@ -98,6 +103,13 @@ async function shop(method: Any, kind: Any, lines: number[][], steps: Step[]) {
       await invoice.submit();
       return invoice;
     },
+    /** A bill of what is still there, with `percent` off on its lines. */
+    bill: (n, percent: number) =>
+      g.billOf(docs.R, `2026-11-${String(n).padStart(2, '0')}`, {
+        [items.m]: percent
+          ? { setItemDiscountAmount: false, itemDiscountPercent: percent }
+          : {},
+      }),
     customer: async (n, of: string) => {
       const back = withReturnReason(await docs[of].getReturnDoc()) as Any;
       await back.set('date', on(n));
@@ -122,12 +134,17 @@ async function shop(method: Any, kind: Any, lines: number[][], steps: Step[]) {
       })) as Any
     ).result;
   /** As an agent does it: asked for, approved, cancelled. */
-  const cancel = async (id: string): Promise<Any> => {
+  const cancel = async (
+    id: string,
+    /** What is entered after it was asked for, or approved. */
+    since: { asked?: () => Promise<void>; approved?: () => Promise<void> } = {}
+  ): Promise<Any> => {
     const { schemaName, name } = docs[id];
     try {
       const { approval } = await call('request_approval', {
         ...{ schemaName, name, action: 'cancel' },
       });
+      await since.asked?.();
       const { keepsCost = [] } = (
         (await invokeAgentTool(fyo, 'get_approval', {
           id: approval.id,
@@ -142,6 +159,7 @@ async function shop(method: Any, kind: Any, lines: number[][], steps: Step[]) {
         },
         TOKEN
       );
+      await since.approved?.();
       await call('cancel_document', { schemaName, name });
       await apart();
       return { keepsCost, words: '', first: [] };
@@ -410,6 +428,142 @@ test('491: billed, the corrected return needs the credit first', async (t) => {
       t.ok(words.indexOf('Restore') > words.indexOf(AGAIN), 'then the others');
       await closeAll();
     }
+  t.end();
+});
+
+test('491: billed, and only a later return in the way', async (t) => {
+  const own = "if you'll need to record a corrected return";
+  const bill: Step = ['I', 'invoice', 1, 'R'];
+  const C: Step = ['C', 'back', 6, 1, 90000];
+  for (const method of METHODS)
+    for (const isBilled of [true, false]) {
+      const what = `${method}, ${isBilled ? 'billed' : 'not billed'}`;
+      const c = await shop(method, 'tt133', TWO, [
+        ...[START[0], ...(isBilled ? [bill] : []), START[1], B, C],
+      ]);
+      const names = ['C', 'B'].map((id) => String(c.docs[id].name));
+      const { first, words, checks } = await c.cancel('B');
+      t.deepEqual(first, ['C'], `${what}: the later one only`);
+      t.equal(words.split(own).length - 1, isBilled ? 1 : 0, words);
+      t.equal(checks[0].includes(own), isBilled, 'as data');
+      const ofLater = `check which units on ${names[0]} the supplier billed`;
+      t.equal(words.includes(ofLater), isBilled, 'and of the later one');
+      t.equal(checks[0].includes(ofLater), isBilled, 'as data, too');
+      t.ok(words.includes(`First cancel goods return ${names[0]}, then`));
+      // Followed: the later one goes, and then this one.
+      for (const id of ['C', 'B'])
+        t.equal((await c.cancel(id)).words, '', `${id} goes`);
+      await closeAll();
+      // Asked for while it could go, or approved, and the later one since.
+      for (const when of ['asked', 'approved'] as const) {
+        const d = await shop(method, 'tt133', TWO, [
+          ...[START[0], ...(isBilled ? [bill] : []), START[1], B],
+        ]);
+        const late = await d.cancel('B', { [when]: () => d.enter(C) });
+        t.equal(late.words.split(own).length - 1, isBilled ? 1 : 0, late.words);
+        t.deepEqual(late.first, ['C'], `${when}: named`);
+        t.equal(late.checks[0].includes(own), isBilled, 'with the check');
+        await closeAll();
+      }
+    }
+  t.end();
+});
+
+test('491: a bill among the steps: what to ask before any of them', async (t) => {
+  const lines = [
+    [5, 50000],
+    [3, 120000],
+  ];
+  for (const method of METHODS)
+    for (const kind of ['tt133', 'household']) {
+      const c = await shop(method, kind, lines, [
+        ['R', 'came', 1],
+        ['P', 'make', 3, 'm', 2, 4],
+        ['B', 'back', 4, 2, 120000],
+        ['C', 'back', 5, 1, 50000],
+        ['I', 'bill', 6, 10],
+        ['O', 'sale', 7, 'a', 1],
+      ]);
+      const [O, I, C] = ['O', 'I', 'C'].map((id) => String(c.docs[id].name));
+      const { first, words } = await c.cancel('B');
+      t.equal(first.join(' '), 'O I C', `${method}, ${kind}: the steps`);
+      const before = words.slice(0, words.indexOf(`cancel ${O}`));
+      for (const said of [
+        'Is one of the bills or debit notes named here on a VAT return',
+        `${I} has a discount before tax`,
+        'If no workable method has been agreed, cancel nothing.',
+      ])
+        t.equal(before.split(said).length, 2, `once, and first: ${said}`);
+      t.ok(
+        words.includes(
+          `in this order — ${C}, ${I}, ${O}. Keep the original dates and links. Restore the other documents with their original details. For ${I}, use only the method your accountant agreed to`
+        ),
+        `it isn't promised as it was: ${words}`
+      );
+      for (const id of [...first, 'B'])
+        t.equal((await c.cancel(id)).words, '', `${id} goes`);
+      await closeAll();
+    }
+  t.end();
+});
+
+test('491: and where the bill alone is in the way', async (t) => {
+  for (const method of METHODS) {
+    const c = await shop(method, 'tt133', ONE, [
+      ['R', 'came', 1],
+      ['B', 'back', 4, 2, 70000],
+      ['I', 'bill', 6, 10],
+    ]);
+    const bill = String(c.docs.I.name);
+    const { first, words } = await c.cancel('B');
+    t.equal(first.join(' '), 'I', `${method}: the bill goes first`);
+    const step = words.indexOf(`first cancel PurchaseInvoice ${bill}`);
+    t.ok(step > 0, words);
+    const before = words.slice(0, step);
+    for (const said of [
+      `${bill} has a discount before tax`,
+      'If no workable method has been agreed, cancel nothing.',
+    ]) {
+      t.ok(before.includes(said), `before it: ${said}`);
+      t.equal(words.split(said).length, 2, 'once');
+    }
+    t.match(words.slice(step), /use only the method your accountant/);
+    for (const id of ['I', 'B'])
+      t.equal((await c.cancel(id)).words, '', `${id} goes`);
+    await closeAll();
+  }
+  t.end();
+});
+
+test('491: one sale of the material and of goods made from it', async (t) => {
+  const four = [
+    [4, 90000],
+    [4, 50000],
+  ];
+  const steps: Step[] = [
+    ['R', 'came', 1],
+    ['P', 'make', 3, 'm', 2, 2],
+    ['B', 'back', 5, 2, 90000],
+    ['O', 'sale', 7, 'a', 1, 0, [['m', 3]]],
+    ['X', 'invoice', 8, 'O'],
+  ];
+  const c = await shop('MovingAverage', 'tt133', four, steps);
+  const never = await shop('MovingAverage', 'tt133', four, without(steps, 'B'));
+  const cost = Math.round(await c.costOf('O'));
+  const right = Math.round(await never.costOf('O'));
+  t.deepEqual([cost, right], [253334, 280000], 'by the books');
+  const { words, keepsCost } = await c.cancel('B');
+  t.equal(words, '', 'it goes');
+  t.deepEqual(
+    keepsCost.map((k: Any) => [
+      k.name,
+      Math.round(Number(k.cost)),
+      Math.round(Number(k.costWithout)),
+    ]),
+    [[c.docs.O.name, cost, right]],
+    'named once, with both costs'
+  );
+  await closeAll();
   t.end();
 });
 

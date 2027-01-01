@@ -9,7 +9,7 @@
 import type { Doc } from 'fyo/model/doc';
 import { ModelNameEnum } from 'models/types';
 import { postedOn, swappers } from './noteSwaps';
-import { StandsFirstError } from './standsFirst';
+import { LaterAverageError } from './standsFirst';
 import { isAverageRest } from './stockOrder';
 import { ValuationMethod } from './types';
 import { sourceOf, valuationMethodOf, valuedEntries } from './valuation';
@@ -91,7 +91,7 @@ export async function assertNoLaterAverage(
   }
   if (!later.size) return;
   const first = [...later.values()].sort((a, b) => (a.at < b.at ? 1 : -1));
-  throw new StandsFirstError(
+  throw new LaterAverageError(
     `First cancel ${first
       .map((l) => `${l.what} ${l.name}`)
       .join(', ')}, then ${String(doc.name)}: ${
