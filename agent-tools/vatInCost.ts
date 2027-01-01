@@ -47,8 +47,6 @@ import { vatDayOf, vatInCostOf } from 'models/baseModels/Invoice/vatInCost';
 import { accountSideOf } from 'models/baseModels/Tax/taxSide';
 import { fiscalYearOf, previousFiscalYear } from 'models/fiscalYear';
 import { billedAgainBy, openUnits } from 'models/inventory/billedAgain';
-import { canBeRate } from 'models/inventory/billedPrices';
-import { billAtOtherPrice } from 'models/inventory/otherPrice';
 import {
   billUnits,
   EVERY_DAY,
@@ -97,8 +95,8 @@ export interface VatLeft {
    */
   amount: string | null;
   /**
-   * Issue 434, of `price`: the bill's currency, where its exchange rate alone
-   * can be the reason.
+   * Issue 434, of `price`: the bill's currency, where it isn't the company's.
+   * Its exchange rate can be the reason then, or a part of it.
    */
   byRate?: string;
 }
@@ -486,24 +484,12 @@ async function hasMoreThan(doc: Invoice, receipt: string, key: string) {
   return !!its && billUnits(fyo, its, units).beyond > 0;
 }
 
-/**
- * Issue 434: the items of a bill in another currency whose price is so near to
- * their goods receipt's that the exchange rate alone can be the reason.
- */
-async function ratesOnly(doc: Invoice): Promise<Set<string> | null> {
-  if (!doc.isMultiCurrency) return null;
-  const its = (await billAtOtherPrice(doc))?.differences ?? [];
-  const far = new Set(its.filter((x) => !canBeRate(x)).map((x) => x.item));
-  return new Set(its.map((x) => x.item).filter((item) => !far.has(item)));
-}
-
 /** What the bill leaves on 3389, per item and batch. */
 async function leftOf(doc: Invoice): Promise<VatLeft[]> {
   const out: VatLeft[] = [];
   const seen = new Set<string>();
   const byKey = new Map<string, GoodsLine>();
   const again = Boolean(await billedAgainBy(doc));
-  let byRate: Set<string> | null = null;
   for (const l of await receiptLineAmounts(doc)) {
     const row = doc.items?.[l.index];
     const batch = String(row?.batch ?? '');
@@ -527,7 +513,6 @@ async function leftOf(doc: Invoice): Promise<VatLeft[]> {
       if (seen.has(key)) continue;
       seen.add(key);
       const { receipt } = l.open;
-      byRate ??= (await ratesOnly(doc)) ?? new Set();
       const amount = again
         ? await leftAgain(doc, receipt, key, l.open.amount)
         : l.open.amount;
@@ -543,7 +528,7 @@ async function leftOf(doc: Invoice): Promise<VatLeft[]> {
           !again && (await hasMoreThan(doc, receipt, key))
             ? null
             : moneyToString(amount),
-        ...(!again && byRate.has(l.item) ? { byRate: doc.currency } : {}),
+        ...(!again && doc.isMultiCurrency ? { byRate: doc.currency } : {}),
       });
       continue;
     }
@@ -679,9 +664,12 @@ export const AGAIN =
 const SOLD_FIRST =
   'If some of the goods are already sold, or a period is closed or a return filed, the owner asks the accountant first; what left the stock since is cancelled before the receipt and made again after it, on its own date.';
 
-/** Issue 434 (finance-architect): what a later rate does and doesn't mean. */
-export const RATE_ALONE =
-  "Don't cancel the goods receipt because of the rate alone: a later rate doesn't make it wrong. Only if the accountant says that its cost is wrong, and nothing of it was billed, sold, used, moved or sent back, its month is open and no tax return is filed for it: with the Human's go-ahead discard_draft this bill, ask for the cancel of the goods receipt, enter it again with its own date at the cost that the accountant confirms, not rounded, and make the bill from that one with draft_invoice_from_receipt.";
+/**
+ * Issue 434, finance-architect's words: what the agent does where a bill in
+ * another currency and its goods receipt don't have the same price.
+ */
+export const RATE_STEPS =
+  "Check the supplier's price and quantities, and apply the accountant's instructions for the purchase rate and any advance. If the receipt is correct, leave it in place. Correct the draft to match the supplier's invoice, and report any difference on goods received, not yet invoiced, including any VAT missing from inventory cost. If the treatment is unclear, stop before requesting approval. If any goods were billed, sold, used, moved or returned, an affected period is closed or a return has been filed for it, cancel nothing and ask the owner to consult the accountant. Only if the accountant confirms that the receipt cost is wrong and the documents can be recreated correctly, and the Human agrees, discard_draft this bill, request cancellation of the receipt (request_approval, action cancel) and wait for it, re-enter the receipt on its original date at the confirmed cost, not rounded, and make the bill from the new receipt with draft_invoice_from_receipt.";
 
 function leftWords(l: VatLeft): string {
   const names = l.receipts.join(', ');
@@ -689,7 +677,7 @@ function leftWords(l: VatLeft): string {
     ? `${l.amount} would stay on goods received not yet invoiced (3389)`
     : 'a difference would stay on goods received not yet invoiced (3389)';
   if (l.kind === 'price' && l.byRate)
-    return `${l.item}: receipt ${names} has another price than this bill, so ${stays}, and the VAT isn't added to the goods. The bill is in ${l.byRate}, so the exchange rate alone can be the reason. Compare the price in ${l.byRate} and exchangeRate with the supplier's invoice. One of them is wrong: correct it with update_draft_invoice. Both are right: before request_approval the owner asks the accountant which rate applies to this purchase, with the bill, the goods receipt and any advance payment. ${RATE_ALONE}`;
+    return `${l.item}: receipt ${names} and this bill have different prices in the books' currency, so ${stays}, and the VAT isn't added to the goods. The bill is in ${l.byRate}: the exchange rate may explain the price difference, or a part of it, but not the VAT. ${RATE_STEPS}`;
   if (l.kind === 'price' && !l.amount)
     return `${l.item}: this bill has other prices than receipt ${names}, and more units, so ${stays}, and the VAT isn't added to the goods. Check both against the supplier's invoice. If the price on the receipt is wrong, or the supplier changed it: tell the owner; with their go-ahead discard this bill, cancel the receipt, receive the goods that came again at the invoice's price, and make the bill from the new receipt with draft_invoice_from_receipt. If some of the goods are already sold, the owner asks the accountant first.`;
   if (l.kind === 'price')

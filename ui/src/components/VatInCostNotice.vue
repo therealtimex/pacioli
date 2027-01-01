@@ -77,7 +77,7 @@ function leftText(l: Left): string {
     bills: (l.bills ?? []).join(', '),
     currency: l.byRate ?? '',
   };
-  // Issue 434: the exchange rate alone can be why; the VAT stays all the same.
+  // Issue 434: the exchange rate can be why; the VAT stays all the same.
   if (l.kind === 'price' && l.byRate)
     return t(
       l.amount === null ? 'vatInCost.rateUnits' : 'vatInCost.rate',

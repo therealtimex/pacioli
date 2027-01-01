@@ -25,7 +25,7 @@ const note: OtherPrice = {
   },
   next: '',
 };
-/** Issue 434: a bill in dollars, where the exchange rate alone can be why. */
+/** Issue 434: a bill in dollars, where the exchange rate can be why. */
 const byRate: OtherPrice = {
   account: note.account,
   amount: '-3516',
@@ -40,8 +40,8 @@ const byRate: OtherPrice = {
     },
   ],
   words: {
-    en: 'Tea box: 10 at 222,387 đồng in PREC-1001, 222,739 đồng on this bill. 3,516 đồng would stay on the account “Goods received, not yet invoiced”.\nThe bill is in USD, so the exchange rate alone can be the reason. Compare the price in USD and the rate with the supplier’s invoice and with what you agreed. Is one of them wrong on this bill? Have your agent correct it.\nAre both right? Before you approve, ask your accountant which rate applies to this purchase, and show them the bill, the goods receipt and any advance payment. A later rate alone doesn’t mean that the goods receipt is wrong: don’t have it cancelled for that.',
-    vi: 'Hộp trà: 10 giá 222.387 đồng trên PREC-1001, 222.739 đồng trên hóa đơn này. 3.516 đồng sẽ bị treo ở tài khoản “Hàng đã nhận, chưa có hóa đơn”.\nHóa đơn bằng USD, nên chênh lệch có thể chỉ do tỷ giá. Hãy so sánh giá bằng USD và tỷ giá với hóa đơn của nhà cung cấp và với giá đã thỏa thuận. Giá hoặc tỷ giá trên hóa đơn này sai? Hãy yêu cầu agent sửa.\nCả hai đều đúng? Trước khi duyệt, hãy hỏi kế toán tỷ giá nào áp dụng cho lần mua này, và cho kế toán xem hóa đơn, phiếu nhập kho và các khoản đã trả trước, nếu có. Chỉ riêng việc tỷ giá về sau khác đi không có nghĩa là phiếu nhập kho sai: đừng cho hủy phiếu vì lý do đó.',
+    en: 'Tea box: 10 at 222,387 đồng in PREC-1001, 222,739 đồng on this bill. 3,516 đồng would stay on the account “Goods received, not yet invoiced”.\nThe exchange rate may explain the price difference, or a part of it. Check the price in USD against the supplier’s invoice and your agreement.\nCheck the rate and how to account for the difference using your accountant’s instructions for this purchase. If those instructions don’t cover it or you’re unsure, show your accountant the invoice, receipt and details of any advance before approving. Have your agent correct any errors in the draft. Don’t cancel the receipt just because the rate changed.',
+    vi: 'Hộp trà: 10 giá 222.387 đồng trên PREC-1001, 222.739 đồng trên hóa đơn này. 3.516 đồng sẽ bị treo ở tài khoản “Hàng đã nhận, chưa có hóa đơn”.\nChênh lệch giá, hoặc một phần chênh lệch, có thể do tỷ giá. Hãy đối chiếu đơn giá bằng USD với hóa đơn của nhà cung cấp và thỏa thuận mua hàng.\nHãy kiểm tra tỷ giá và cách xử lý chênh lệch theo hướng dẫn của kế toán áp dụng cho lần mua này. Nếu hướng dẫn chưa bao quát trường hợp này hoặc bạn chưa chắc, hãy cho kế toán xem hóa đơn, phiếu nhập kho và thông tin về khoản trả trước, nếu có, trước khi duyệt. Nếu bản nháp có sai sót, hãy yêu cầu trợ lý sửa. Đừng hủy phiếu nhập kho chỉ vì tỷ giá thay đổi.',
     pl: 'pl',
   },
   next: '',
@@ -180,7 +180,7 @@ export default defineEntry({
     {
       id: 'rate',
       kind: 'other',
-      label: 'A bill in dollars: the rate alone can be why',
+      label: 'A bill in dollars: the rate can be why',
       render: () => show({ notes: [byRate] }),
     },
     {

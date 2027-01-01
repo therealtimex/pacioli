@@ -233,8 +233,11 @@ async function afterDiscount(
   )
     return null;
   const near = 0.5 * 10 ** -decimalsOf(doc.fyo) + LEAST;
+  // None outside Vietnam: a discount has an account of its own there.
+  const lines = await receiptLineAmounts(doc);
+  if (!lines.length) return null;
   return new Map(
-    (await receiptLineAmounts(doc)).flatMap((l) =>
+    lines.flatMap((l) =>
       l.quantity
         ? [[l.index, { rate: l.posted.abs().div(Math.abs(l.quantity)), near }]]
         : []

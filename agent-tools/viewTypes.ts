@@ -2165,7 +2165,7 @@ export interface VatInCostView {
     check: boolean;
     /** What would stay, signed; null when several receipts are behind it. */
     amount: string | null;
-    /** Issue 434: the bill's currency, where its rate alone can be why. */
+    /** Issue 434: the bill's currency, where it isn't the company's. */
     byRate?: string;
   }[];
   /** VAT on goods that left in an earlier financial year. */

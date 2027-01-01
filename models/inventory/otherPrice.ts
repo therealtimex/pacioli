@@ -33,7 +33,6 @@ import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import {
   BilledLine,
-  canBeRate,
   comparePrices,
   isRounding,
   isToTens,
@@ -70,11 +69,10 @@ export interface BillAtOtherPrice {
   amount: Money;
   differences: (PriceDifference & { receipts: string[] })[];
   /**
-   * Issue 434: the bill's currency, where it isn't the company's and its
-   * exchange rate alone can be the reason for every difference.
+   * Issue 434: the bill's currency, where it isn't the company's. The goods
+   * receipt has no price in it, so nobody can tell a later rate from another
+   * price, however far apart they are.
    */
-  byRate?: string;
-  /** The bill's currency, where it isn't the company's. */
   currency?: string;
 }
 
@@ -205,7 +203,6 @@ export async function billAtOtherPrice(
     amount: differences.reduce((a, x) => a.sub(x.difference), fyo.pesa(0)),
     differences,
     ...(isForeign ? { currency } : {}),
-    ...(isForeign && differences.every(canBeRate) ? { byRate: currency } : {}),
   };
 }
 

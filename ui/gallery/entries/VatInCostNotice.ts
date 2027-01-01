@@ -123,7 +123,7 @@ export default defineEntry({
     {
       id: 'price-rate',
       kind: 'other',
-      label: 'The bill is in dollars: the rate alone can be why',
+      label: 'The bill is in dollars: the rate can be why',
       render: show([{ left: [left({ byRate: 'USD' })] }]),
     },
     {
@@ -135,7 +135,7 @@ export default defineEntry({
     {
       id: 'price-rate-vi',
       kind: 'long',
-      label: 'The rate alone can be why, Vietnamese',
+      label: 'The rate can be why, Vietnamese',
       render: show([{ left: [left({ byRate: 'USD' })] }], 'approval', 'vi'),
     },
     {

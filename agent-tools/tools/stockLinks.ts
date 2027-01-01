@@ -84,6 +84,7 @@ import { maybeReceived } from '../maybeReceived';
 import { maybeInvoiced, maybeShipped } from '../maybeTwice';
 import { WriteTool } from '../types';
 import { undoesNote } from '../undoesRejected';
+import { RATE_STEPS } from '../vatInCost';
 import type { RatesGiven } from '../vndRate';
 import {
   documentRate,
@@ -614,9 +615,8 @@ function priceNoteOf(doc: Doc): { priceNote?: string } {
   const { vndRate } = vndRateView(fyo, doc.currency, doc.exchangeRate);
   const books = companyCurrency(fyo);
   const from = String(doc.backReference);
-  // Corrected on the bill only, a household's VAT misses the goods (issue 434).
   const differs = receipt
-    ? `the supplier's invoice. Does a price differ, also by very little? Check the rate first. If it is wrong, discard this draft and draft it again with the right one: the prices were worked out at it. If it is right, ${from} has another price or was entered at another rate. A later rate alone doesn't make ${from} wrong: before request_approval the owner asks the accountant which rate applies to this purchase, with the receipt, the invoice and any advance payment. ${from} stays: put the supplier's price on the bill with update_draft_invoice, and tell the accountant what then stays on goods received, not yet invoiced, with the VAT if it can't be deducted. The cost on ${from} is wrong: don't correct the price on the bill only, or VAT that can't be deducted, and the difference, stay there. Tell the owner; with their go-ahead discard this draft (discard_draft), cancel ${from}, receive the goods again with their old date at the invoice's price in ${books} at the rate that the accountant confirms, not rounded, with a receipt of its own for each price of the same item, and draft the bill from the new receipt (from several: one from each, all with this invoice's number, from the second on with partOfInvoice: true and partOfInvoiceTotal, the total printed on it). If some of the goods are billed, sold, used or moved already, the month is closed or a tax return is filed for it, cancel nothing: the accountant checks the documents first. Is the bill for fewer units? Correct the quantity with update_draft_invoice.`
+    ? `the supplier's invoice. Does a price differ, also by very little? Check the rate first. If it is wrong, discard this draft and draft it again with the right one: the prices were worked out at it. If it is right, the exchange rate may explain the price difference, or a part of it. ${RATE_STEPS} That last step for ${from}: in ${books}, with a receipt of its own for each price of the same item. Only if the supplier's invoice covers all of these receipts, and the parts add up to its printed total, draft one bill from each, all with this invoice's number, from the second on with partOfInvoice: true and partOfInvoiceTotal, that total. Is the bill for fewer units? Correct the quantity with update_draft_invoice.`
     : 'what was agreed with the customer, and correct what differs with update_draft_invoice.';
   return {
     priceNote: `This draft is in ${String(
