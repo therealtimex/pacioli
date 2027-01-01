@@ -353,7 +353,7 @@ test('328: approved but overruled: the badge doesn’t say approved alone', asyn
     )
   );
   t.ok(
-    /<Notice\s+v-if="approval\.overruled"\s+level="attention"\s+data-test="cancel-overruled"\s*>\{\{\s+overruledWords\(\s+approval\.overruled,\s+t,\s+newerRequest,\s+approval\.action !== 'cancel'\s+\)\s+\}\}/.test(
+    /<Notice\s+v-if="approval\.overruled && !approval\.withdrawn"\s+level="attention"\s+data-test="cancel-overruled"\s*>\{\{\s+overruledWords\(\s+approval\.overruled,\s+t,\s+newerRequest,\s+approval\.action !== 'cancel'\s+\)\s+\}\}/.test(
       page
     ),
     'and the page says why'

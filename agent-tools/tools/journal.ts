@@ -72,6 +72,7 @@ import {
   vndRateView,
 } from '../vndRate';
 import { undoesNote } from '../undoesRejected';
+import { assertNotWaitingAfterWithdrawal } from '../withdrawnLock';
 
 const ENTRY_TYPES = [
   'Journal Entry',
@@ -966,6 +967,8 @@ export const setJournalLinksTool: WriteTool = {
   async run(ctx, input: InferShape<typeof setLinksInput.shape> & Who, call) {
     const { fyo } = ctx;
     const reference = { schemaName: JOURNAL_ENTRY, name: input.name };
+    // Issue 268: withdrawn, and it waits as it is for a person.
+    await assertNotWaitingAfterWithdrawal(fyo, JOURNAL_ENTRY, input.name);
     const auditName = configAuditName(call.key, input.name);
     const doc = await loadDoc(fyo, JOURNAL_ENTRY, input.name, 'name');
     const result = async (changed: boolean, auditRecord: string | null) => ({

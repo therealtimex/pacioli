@@ -185,6 +185,7 @@ import {
   assertAnswersKnownToCancel,
 } from '../asking/beside';
 import { companyPartyAccounts } from './tillSettings';
+import { assertNotWaitingAfterWithdrawal } from '../withdrawnLock';
 
 type InvoiceSchema = typeof SALES_INVOICE | typeof PURCHASE_INVOICE;
 
@@ -2347,6 +2348,8 @@ export const updateDraftInvoice: WriteTool = {
     const doc = await loadDoc(fyo, schemaName, input.name, 'name');
     // #21: a till session's invoice is changed by the till only.
     await assertNotTillDocument(fyo, schemaName, input.name, "it's changed");
+    // Issue 268: withdrawn, and it waits as it is for a person.
+    await assertNotWaitingAfterWithdrawal(fyo, schemaName, input.name);
     if (doc.submitted || doc.cancelled) {
       throw conflict(
         `${schemaName} ${input.name} is ${doc.cancelled ? 'cancelled' : 'submitted'}; only drafts can be changed`,

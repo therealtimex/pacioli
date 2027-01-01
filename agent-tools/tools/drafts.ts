@@ -65,6 +65,7 @@ import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
 import { AGENT_TOOL_CALL } from '../store';
 import { DATABASE_ERROR_MESSAGE, isRawDatabaseError } from 'utils/sqlError';
+import { assertNotWaitingAfterWithdrawal } from '../withdrawnLock';
 
 const discardInput = s.object({
   ...writeFields,
@@ -191,6 +192,8 @@ export const discardDraft: WriteTool = {
     }
 
     // #21: a till session's document is discarded by the till (who, why).
+    // Issue 268: withdrawn, and it waits as it is for a person.
+    await assertNotWaitingAfterWithdrawal(fyo, schemaName, name);
     await assertNotTillDocument(
       fyo,
       schemaName,

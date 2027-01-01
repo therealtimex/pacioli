@@ -33,6 +33,8 @@ const props = defineProps<{
   overruled?: boolean;
   /** Issue 383: approved, but a rejection took that back. */
   wontPost?: WontPost;
+  /** Issue 268: a person withdrew it, or the owner stopped it. */
+  withdrawn?: 'own' | 'owner';
   /**
    * Issue 233 round 2: a budget's approval; used, it made the budget
    * official, so "Made official" rather than "Posted".
@@ -59,6 +61,8 @@ const variant = computed(() => {
     case 'wontPost':
     case 'wontUse':
     case 'someWontPost':
+    case 'withdrawn':
+    case 'stopped':
       return 'warning';
     case 'approved':
     case 'posted':

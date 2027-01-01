@@ -36,6 +36,7 @@ import type {
   SessionSignIn,
 } from '../../../agent-tools/viewTypes';
 import type { WontPost } from './statusShown';
+import { withdrawnAs } from './withdraw';
 export type { ApprovalView, RejectedBeforeView };
 import type { NotesShown } from './notesShown';
 import type {
@@ -964,6 +965,13 @@ export const waitsWordsKey = (w: WaitsForOwner) =>
   w.why === 'tap' && w.unused ? 'newPassphrase' : w.why;
 
 export interface Batch extends RulesView {
+  /** Issue 268: withdrawn, asked for again after that, and what can be. */
+  withdrawn?: BatchView['withdrawn'];
+  afterWithdrawal?: BatchView['afterWithdrawal'];
+  withdrawnNearby?: BatchView['withdrawnNearby'];
+  withdraw?: BatchView['withdraw'];
+  withdrawStates?: BatchView['withdrawStates'];
+  moneyLater?: BatchView['moneyLater'];
   /** Task small75: with its invoice's date, as nobody gave one. */
   datedAsInvoices?: DatedAsInvoice[];
   /** Task small75: the mark of its notes, while it waits. */
@@ -1861,6 +1869,13 @@ export type DriftFact =
     };
 
 export interface Approval extends RulesView {
+  /** Issue 268: withdrawn, asked for again after that, and what can be. */
+  withdrawn?: ApprovalView['withdrawn'];
+  afterWithdrawal?: ApprovalView['afterWithdrawal'];
+  withdrawnNearby?: ApprovalView['withdrawnNearby'];
+  withdraw?: ApprovalView['withdraw'];
+  withdrawStates?: ApprovalView['withdrawStates'];
+  moneyLater?: ApprovalView['moneyLater'];
   /** Task small75: with its invoice's date, as nobody gave one. */
   datedAsInvoice?: DatedAsInvoice;
   /** Task small75: the mark of its notes, while it waits. */
@@ -3080,6 +3095,8 @@ export interface ListRow {
   overruled?: boolean;
   /** Issue 383: its badge reads "Approved · won’t post". */
   wontPost?: WontPost;
+  /** Issue 268: its badge reads "Approval withdrawn", or "Posting stopped…". */
+  withdrawn?: 'own' | 'owner';
   /** Issue 354: a single's `staleCause`. */
   staleCause?: StaleCause;
   /** It lapsed: it posts nothing. */
@@ -3152,6 +3169,7 @@ export function batchRow(b: Batch): ListRow {
     outOfDate: batchOutOfDate(b),
     cantPost: batchCantPost(b),
     ...(b.leftOut ? { wontPost: batchWontPost(b) } : {}),
+    ...(withdrawnAs(b) ? { withdrawn: withdrawnAs(b) } : {}),
     lapsed: isLapsed(b),
     lapseCode: b.lapsed?.code ?? null,
     askedAgainAs: null,
@@ -3210,6 +3228,7 @@ export function approvalRow(a: Approval): ListRow {
     ...(a.overruled && a.action !== 'cancel'
       ? { wontPost: approvalWontPost(a) }
       : {}),
+    ...(withdrawnAs(a) ? { withdrawn: withdrawnAs(a) } : {}),
     lapsed: isLapsed(a),
     lapseCode: a.lapsed?.code ?? null,
     askedAgainAs: a.askedAgainAs ?? null,

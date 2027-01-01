@@ -39,7 +39,14 @@ import {
   type RelatedRecord,
 } from '../lib/related';
 import { documentState } from '../lib/views';
-import { isNamedApprover, session, t, tn } from '../lib/session';
+import { deciderName } from '../lib/decider';
+import {
+  isNamedApprover,
+  isOwnerSignIn,
+  session,
+  t,
+  tn,
+} from '../lib/session';
 import { moreThanLeftAbove, moreThanLeftTitle } from '../lib/moreThanLeft';
 import {
   findingsLinkFor,
@@ -110,6 +117,11 @@ import CustomsOfEntry from '../components/CustomsOfEntry.vue';
 import ReviewLayout from '../components/ReviewLayout.vue';
 import VerificationDetails from '../components/VerificationDetails.vue';
 import AfterDecision from '../components/AfterDecision.vue';
+import AfterWithdrawal from '../components/AfterWithdrawal.vue';
+import MoneyLater from '../components/MoneyLater.vue';
+import WithdrawPanel from '../components/WithdrawPanel.vue';
+import WithdrawnNotice from '../components/WithdrawnNotice.vue';
+import { moneyAbove, withdrawnAs, withdrawnBlockers } from '../lib/withdraw';
 import { fetchNextRequest, type NextRequest } from '../lib/nextRequest';
 import PaymentSettlesCard from '../components/PaymentSettlesCard.vue';
 import FundTransferCard from '../components/FundTransferCard.vue';
@@ -429,8 +441,13 @@ const blockers = computed(() =>
     ? [
         ...approvalApproveBlockers(approval.value),
         ...rulesBlockers(approval.value, session.credential),
+        ...withdrawnBlockers(approval.value, isOwnerSignIn(), deciderName()),
       ]
     : []
+);
+/** Issue 268: above the decision, that its money was sent already. */
+const sentAbove = computed(() =>
+  moneyAbove(approval.value?.afterWithdrawal, t)
 );
 /**
  * Issue 233 round 2 (Product/UX S3-3): a budget's approve confirmation, one
@@ -487,7 +504,8 @@ const stopShown = computed(() => {
   return {
     integrity: a.snapshotValid === false,
     unbalancedDocs: Boolean(imbalance.value),
-    lapsed: Boolean(a.lapsed),
+    // Issue 268: withdrawn is said by its own notice.
+    lapsed: Boolean(a.lapsed) && !a.withdrawn,
     waitsForOwner: !a.lapsed && Boolean(a.waitsForOwner),
     vatWrongSide: Boolean(a.vatWrongSide),
     changed:
@@ -609,6 +627,15 @@ async function faFocus() {
   )?.focus();
 }
 
+/** Issue 268: what it is now, with the form left standing. */
+async function rereadNow() {
+  approval.value = (await api.getApproval(token(), props.id)).approval;
+}
+async function withdrawn() {
+  stopPolling();
+  await load();
+  await focusAfter('[data-test=withdrawn]');
+}
 async function decided(wasReplayed: boolean) {
   faStatus.value = '';
   await load();
@@ -924,6 +951,7 @@ const ratesAbove = computed(
           :out-of-date="approvalOutOfDate(approval)"
           :overruled="!!approval.overruled && approval.action === 'cancel'"
           :wont-post="approvalWontPost(approval)"
+          :withdrawn="withdrawnAs(approval)"
           :budget="approval.schemaName === 'Budget'"
           :customs="customsPapers && approval.action === 'confirm'"
         />{{ ' '
@@ -982,9 +1010,28 @@ const ratesAbove = computed(
           decided
           top
         />
+        <!-- Issue 268: a person withdrew it, or it was asked for after that. -->
+        <WithdrawnNotice
+          v-if="approval.withdrawn"
+          :withdrawn="approval.withdrawn"
+          :action="approval.action"
+        />
+        <MoneyLater
+          v-if="approval.moneyLater"
+          :id="props.id"
+          :asked="approval.moneyLater"
+          :currency="companyCurrency"
+          :reread="rereadNow"
+        />
+        <AfterWithdrawal
+          v-if="approval.afterWithdrawal || approval.withdrawnNearby"
+          :after="approval.afterWithdrawal"
+          :nearby="approval.withdrawnNearby"
+          :requested-at="approval.requestedAt"
+        />
         <!-- Issues 328, 383: approved, but a rejection counts instead. -->
         <Notice
-          v-if="approval.overruled"
+          v-if="approval.overruled && !approval.withdrawn"
           level="attention"
           data-test="cancel-overruled"
           >{{
@@ -1863,6 +1910,18 @@ const ratesAbove = computed(
               :replayed="replayed"
               :next="next"
             />
+            <!-- Issue 268: until it has posted, a person can stop it. -->
+            <WithdrawPanel
+              v-if="approval.decision && !reader"
+              :id="approval.id"
+              :offer="approval.withdraw"
+              :action="approval.action"
+              :states="approval.withdrawStates"
+              :withdrawn="approval.withdrawn"
+              :lapsed="!!approval.lapsed"
+              :reread="rereadNow"
+              @withdrawn="withdrawn"
+            />
             <!-- Issue 321: the notice may be out of sight from here. -->
             <VatOnDirectSaleAbove
               v-if="!approval.decision && !reader && approval.vatOnDirectSale"
@@ -2123,6 +2182,17 @@ const ratesAbove = computed(
               v-if="!approval.decision && !reader && approval.payrollMonth"
               :entries="[{ payrollMonth: approval.payrollMonth }]"
             />
+            <!-- Issue 268: it was sent already, and what that asks for here. -->
+            <NoticeAbove
+              v-if="
+                !approval.decision &&
+                !reader &&
+                sentAbove
+              "
+              :title="t('withdrawn.above.title')"
+              :text="sentAbove"
+              target="after-withdrawal-heading"
+            />
             <!-- Issue 293: what paying these bills in cash may cost. -->
             <CashCostNotice
               v-if="!approval.decision && !reader && approval.cashCost"
@@ -2163,6 +2233,7 @@ const ratesAbove = computed(
               :cancel="approval.action === 'cancel'"
               :person-only="approval.schemaName === 'Budget' || customsPapers"
               :rejected-by-person="!!approval.needsPerson"
+              :after-withdrawal="!!approval.afterWithdrawal"
               :exemption-moved="!!approval.exemptionMoved?.needsPerson"
               :tax-left-out="!!approval.taxLeftOut"
               :by-rules="!!approval.rulesApply?.length"

@@ -12,6 +12,7 @@ import type {
   DistributionStale,
   GoodsAcrossYearEnd,
   StockOffValue,
+  WithdrawnAtClose,
 } from '../../../agent-tools/viewTypes';
 import type { NotReady } from '../../../agent-tools/closeReasons';
 import type {
@@ -231,6 +232,8 @@ export interface PeriodCloseCheck {
   openAfterReturns?: OpenAfterReturns;
   /** Issue 379: debit notes whose goods haven't gone back, and the reverse. */
   waitingNotes?: WaitingNotes;
+  /** Issue 268: approvals withdrawn, and open money; it informs. */
+  withdrawnApprovals?: WithdrawnAtClose;
   backsWithoutNote?: BacksWithoutNote;
   matchedAtOtherPrice?: MatchedAtOtherPrice;
   /** Issue 355: receipts whose bills left VAT there; a reminder. */

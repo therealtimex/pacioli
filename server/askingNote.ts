@@ -14,6 +14,31 @@ export const ASKING_FILE = 'asking.json';
 const isCount = (v: unknown): v is number =>
   Number.isSafeInteger(v) && (v as number) >= 0;
 
+/** Writes a note beside a company file: all of it, or as it was before. */
+export function writeNoteFile(file: string, value: object): void {
+  const tmp = `${file}.tmp`;
+  const at = new Date().toISOString();
+  const fd = fs.openSync(tmp, 'w', 0o600);
+  try {
+    fs.writeSync(fd, `${JSON.stringify({ ...value, at })}\n`);
+    fs.fchmodSync(fd, 0o600);
+    // On the disk before it takes the old one's place: after a crash an
+    // empty note would stop every question for nothing.
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+  fs.renameSync(tmp, file);
+  // So that a loss of power doesn't bring the old one back. Windows can't.
+  if (process.platform === 'win32') return;
+  const folder = fs.openSync(path.dirname(file), 'r');
+  try {
+    fs.fsyncSync(folder);
+  } finally {
+    fs.closeSync(folder);
+  }
+}
+
 const memory: NoteMemory = {
   read(id) {
     const file = besideCompanyFile(id, ASKING_FILE);
@@ -39,27 +64,7 @@ const memory: NoteMemory = {
   write(id, note) {
     const file = besideCompanyFile(id, ASKING_FILE);
     if (!file) return;
-    const tmp = `${file}.tmp`;
-    const at = new Date().toISOString();
-    const fd = fs.openSync(tmp, 'w', 0o600);
-    try {
-      fs.writeSync(fd, `${JSON.stringify({ ...note, at })}\n`);
-      fs.fchmodSync(fd, 0o600);
-      // On the disk before it takes the old one's place: after a crash an
-      // empty note would stop every question for nothing.
-      fs.fsyncSync(fd);
-    } finally {
-      fs.closeSync(fd);
-    }
-    fs.renameSync(tmp, file);
-    // So that a loss of power doesn't bring the old one back. Windows can't.
-    if (process.platform === 'win32') return;
-    const folder = fs.openSync(path.dirname(file), 'r');
-    try {
-      fs.fsyncSync(folder);
-    } finally {
-      fs.closeSync(folder);
-    }
+    writeNoteFile(file, note);
   },
 };
 

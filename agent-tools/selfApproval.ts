@@ -50,6 +50,7 @@ import {
   livePersonNames,
   loadPersonCredentials,
 } from './personCredential';
+import type { PasskeyColumns } from './passkeyDecision';
 import { signInEndOf } from './signInEnd';
 import { canonical } from './store';
 
@@ -457,7 +458,9 @@ export async function recordApproverAction(
    * person's device shows and signs everything but those names: they are
    * others each time.
    */
-  listsWithNewNames: string[] = []
+  listsWithNewNames: string[] = [],
+  /** Issue 268: a person's device signed this act. */
+  passkey?: PasskeyColumns
 ): Promise<string> {
   const id = signing?.id ?? (await nextActionId(fyo));
   const detail = JSON.stringify(args.detail);
@@ -482,6 +485,7 @@ export async function recordApproverAction(
               keyId: keyIdFor(signing.token),
             })
           : {}),
+        ...(passkey?.passkey ? passkey : {}),
       } as DocValueMap,
       false
     )

@@ -23,11 +23,13 @@ import {
   CHECK_CLOCK,
   COUNTS_AS_LATER,
   askedLater,
+  assertWithdrawnApprovable,
   byPerson,
   isAhead,
   overruledBy,
   rejectedOf,
   timeOf,
+  withdrawnOf,
 } from './lastDecision';
 import type { Overruled } from './lastDecision';
 import type { RejectedBeforeView } from './viewTypes';
@@ -254,16 +256,19 @@ export const cancelRejected = (
 export async function assertCancelApprovable(
   fyo: Fyo,
   request: ApprovalRecord,
-  approverKind: ApproverKind,
+  who: { approverKind: ApproverKind; approverCredential: string },
   records: ApprovalRecord[]
 ): Promise<void> {
   const now = {
     ...request,
-    approverKind,
+    ...who,
     decidedAt: new Date().toISOString(),
   };
-  const over = overruledBy(now, records);
+  const withdrawn = await withdrawnOf(fyo, request);
+  const over = overruledBy(now, [...records, ...withdrawn]);
   if (!over) return;
+  const w = withdrawn.find((r) => r.id === over.by);
+  if (w) return assertWithdrawnApprovable(request.id, request, over, w);
   const what = `${request.schemaName} ${request.name}`;
   if (over.why === 'NEEDS_PERSON')
     throw new AgentToolError(

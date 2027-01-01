@@ -2669,6 +2669,334 @@ export default language({
     'after.cancelledOne': 'Anulowano',
     'after.next': 'Dalej: {what}',
     'after.caughtUp': 'Wszystko załatwione',
+    // Issue 268: an approval withdrawn until it has posted.
+    'status.withdrawn':
+      'Zatwierdzenie wycofane',
+    'status.stopped':
+      'Księgowanie zatrzymane przez właściciela',
+    'block.withdrawn':
+      'jej zatwierdzenie wycofano, więc teraz może ją zatwierdzić tylko osoba, która to zrobiła, albo właściciel',
+    'withdraw.mine':
+      'Wycofaj moje zatwierdzenie',
+    'withdraw.stop':
+      'Zatrzymaj księgowanie',
+    'withdraw.stopCancel':
+      'Zatrzymaj anulowanie',
+    'withdraw.stopConfirm':
+      'Zatrzymaj potwierdzenie',
+    'withdraw.limits':
+      'Pacioli nie zaksięguje tego na podstawie tego zatwierdzenia. Poza Pacioli niczego to nie zatrzymuje: ani przelewu, ani e-faktury, ani dostawy.',
+    'withdraw.limitsCancel':
+      'Dokument pozostanie bez zmian: nic nie zostanie anulowane na podstawie tego zatwierdzenia.',
+    'withdraw.limitsConfirm':
+      'Nie zostanie potwierdzone na podstawie tego zatwierdzenia. To, co już wysłano do dostawcy, nie zostanie cofnięte.',
+    'withdraw.staysOnRecord':
+      'Zatwierdził(a) to {who}; ta decyzja pozostaje w historii.',
+    'withdraw.needsPasskey':
+      'Zatwierdzono to kluczem dostępu, więc wycofanie też go wymaga. Otwórz tę stronę na urządzeniu, na którym używasz swojego klucza.',
+    'withdraw.done':
+      'Już zaksięgowane i takie pozostaną: {names}.',
+    'withdraw.which':
+      'Zostaną zatrzymane',
+    'withdraw.together':
+      'Te dokumenty księgują się razem, więc zatrzymane zostaną wszystkie.',
+    'withdraw.needDocuments':
+      'Wybierz co najmniej jeden dokument.',
+    'withdraw.askPayee':
+      'Czy te pieniądze zostały już wysłane, temu odbiorcy i w tej kwocie?',
+    'withdraw.askAccount':
+      'Czy te pieniądze opuściły już konto {account}, w tej kwocie?',
+    'withdraw.askEach':
+      'Czy pieniądze zostały już wysłane, temu odbiorcy i w tej kwocie?',
+    'withdraw.answerAll':
+      'Ta sama odpowiedź dla wszystkich',
+    'withdraw.choose':
+      'Wybierz odpowiedź',
+    'withdraw.needMoney':
+      'Najpierw odpowiedz na to pytanie, dla każdej płatności.',
+    'withdraw.paysTo':
+      '{name}: {amount} dla {to}',
+    'withdraw.paysFrom':
+      '{name}: {amount} z konta {account}',
+    'withdraw.money.sent':
+      'Tak',
+    'withdraw.money.sentOther':
+      'Tak, ale inna kwota lub inny odbiorca',
+    'withdraw.money.sentOtherAccount': 'Tak, ale inna kwota lub z innego konta',
+    'withdraw.money.notSent':
+      'Nie',
+    'withdraw.money.unknown':
+      'Nie wiem',
+    'withdraw.sent':
+      'Nie można wycofać tej zgody, bo potwierdzono wysłanie pieniędzy zgodnie z tymi danymi. Zgoda pozostaje w mocy, a dokument zostanie zaksięgowany, aby księgi pokazywały te pieniądze. Jeśli inny szczegół jest błędny, przed anulowaniem dokumentów zapytaj księgowego. Nie płać ponownie.',
+    'withdraw.sentAll':
+      'Nie można wycofać tej zgody: jej dokumenty księgują się razem, a potwierdzono wysłanie pieniędzy z jednego z nich zgodnie z danymi. To nie znaczy, że pozostałe są poprawne. Jeśli inny szczegół jest błędny, przed anulowaniem dokumentów zapytaj księgowego. Nie płać ponownie.',
+    'withdraw.sentAsMuch':
+      'Ale w księgach jest już taka sama kwota: {payments}. Jeśli to te pieniądze wysłano, tej płatności nie wysłano: odpowiedz „{no}”.',
+    'withdraw.sentStays':
+      'Wysłane, więc pozostaje zatwierdzone i nadal zostanie zaksięgowane: {names}.',
+    'withdraw.then.sentOther':
+      'Zostanie zatrzymane i trzeba to zmienić na to, co naprawdę wysłano: {names}.',
+    'withdraw.then.notSent':
+      'Zostanie zatrzymane. Dopilnuj, żeby tego też nie wysłano ani nie wypłacono: {names}.',
+    'withdraw.then.unknown':
+      'Zostanie zatrzymane. Potem ustal, czy pieniądze wysłano lub wypłacono: {names}.',
+    'withdraw.receives':
+      'Jeśli te pieniądze już wpłynęły, księgi pokażą je dopiero po zaksięgowaniu.',
+    'withdraw.till':
+      'Sprzedaży z tej sesji nie będzie w księgach, dopóki nie zostanie zaksięgowana.',
+    'withdraw.sale':
+      'Jeśli w księgach brakuje tej sprzedaży, deklaracja podatkowa też może być niepełna. Sprawdź wystawioną fakturę i złożoną deklarację.',
+    'withdraw.bill':
+      'Jeśli dostawca rzeczywiście to przysłał, kwota do zapłaty i podatek w księgach nie będą poprawne, dopóki nie zostanie to zaksięgowane.',
+    'withdraw.goods':
+      'Jeśli te towary już przemieszczono, stan zapasów pokaże to dopiero po zaksięgowaniu.',
+    'withdraw.opensFrom':
+      'Po tym kroku do pracy z plikiem tej firmy używaj Pacioli w wersji {version} lub nowszej.',
+    'withdraw.reason':
+      'Dlaczego?',
+    'withdraw.next':
+      'Co ma się stać ze szkicem?',
+    'withdraw.next.wait':
+      'Niech czeka bez zmian',
+    'withdraw.next.waitHelp':
+      'Wniosek zostanie złożony ponownie bez zmian. Zatwierdzić może tylko {who}.',
+    'withdraw.next.waitHelpTill':
+      'Ponowny wniosek składa się ze strony sesji. Zatwierdzić może tylko {who}.',
+    'withdraw.next.change':
+      'Trzeba go zmienić',
+    'withdraw.next.changeHelp':
+      'Najpierw zostanie poprawiony lub utworzony na nowo, a potem wniosek zostanie złożony ponownie. Zatwierdzić może tylko {who}.',
+    'withdraw.late':
+      'Za późno: {names} zaksięgowano wcześniej. Niczego nie wycofano.',
+    'withdraw.lateCancel':
+      'Za późno: {names} anulowano wcześniej. Niczego nie wycofano.',
+    'withdraw.lateConfirm':
+      'Za późno: {names} potwierdzono wcześniej. Niczego nie wycofano.',
+    'withdraw.lateNext':
+      'To, co jest błędne, można poprawić na stronie dokumentu.',
+    'withdraw.lateRest':
+      'Reszta nadal jest zatwierdzona. Możesz ją zatrzymać poniżej; to, co napisano, zostało zachowane.',
+    'withdraw.kept':
+      'Twój tekst: „{reason}”',
+    'withdraw.failed':
+      'Nie zatrzymano. Zatwierdzenie nadal obowiązuje i dokument nadal może zostać zaksięgowany. Spróbuj ponownie.',
+    'withdraw.notKept':
+      'Twoja odpowiedź o pieniądzach nie została zapisana',
+    'withdraw.notKeptEach':
+      'Zatwierdzenie dla {name} wycofano już na innym ekranie. Zapisana stamtąd odpowiedź na pytanie, czy pieniądze zostały wysłane: „{kept}”. Twoja odpowiedź: „{mine}”.',
+    'withdraw.notKeptThen':
+      'Zanim zostanie to ponownie zatwierdzone lub ktoś wyśle pieniądze, ustal, która odpowiedź jest prawdziwa, na przykład na wyciągu bankowym, i powiedz o tym osobie, która teraz o tym decyduje. Inaczej pieniądze mogą zostać wysłane dwa razy albo wcale.',
+    'withdraw.unknown':
+      'Brak odpowiedzi od Pacioli, więc nie wiadomo, czy to zatrzymano. Wczytaj stronę ponownie, zanim na tym polegasz.',
+    'withdraw.changed':
+      'Teraz niczego nie zatrzymano: w międzyczasie zdecydowano na innym ekranie. Strona pokazuje obecny stan.',
+    'withdraw.needThen':
+      'Wybierz, co dalej ze szkicem.',
+    'withdraw.lateGone':
+      '{names}: szkic usunięto wcześniej.',
+    'withdraw.lateHeld':
+      'Niczego nie wycofano: to zatwierdzenie zmieniło się w międzyczasie i nie można go już wycofać.',
+    'withdraw.held':
+      'Jeszcze niezaksięgowane: {names}. Góra strony pokazuje, czy to zatwierdzenie nadal obowiązuje.',
+    'withdraw.lateNothing':
+      'Niczego nie wycofano.',
+    'withdraw.lateGoneMoney':
+      'Czy pieniądze wysłano? Porównaj wyciąg bankowy z zaksięgowanymi płatnościami. Jeśli brakuje tego przelewu, zaksięguj go tylko raz. Nie wysyłaj pieniędzy ponownie.',
+    'withdraw.heldCancel':
+      'Jeszcze nieanulowane: {names}. Góra strony pokazuje, czy to zatwierdzenie nadal obowiązuje.',
+    'withdraw.heldConfirm':
+      'Jeszcze niepotwierdzone: {names}. Góra strony pokazuje, czy to zatwierdzenie nadal obowiązuje.',
+    'withdraw.heldTogether':
+      'Niezatrzymane i nadal może zostać zaksięgowane: {names}. Te dokumenty należą do siebie: gdy jeden jest już zaksięgowany, reszty nie można tu wycofać.',
+    'withdraw.partly':
+      'Niezatrzymane: {names}. Nadal może to zostać zaksięgowane. Już wycofane na innym ekranie: {others}. Sprawdź, co zostało, i spróbuj ponownie.',
+    'withdrawn.limitsBatch':
+      'Te dokumenty nie zostaną zaksięgowane na podstawie tego zatwierdzenia. Poza Pacioli niczego to nie zatrzymuje: ani przelewu, ani e-faktury, ani dostawy.',
+    'moneyLater.title':
+      'Czy pieniądze wysłano?',
+    'moneyLater.limits':
+      'Pacioli nie widzi Twojego banku. Porównaj to z wyciągiem bankowym, zanim odpowiesz i zanim wyślesz cokolwiek ponownie.',
+    'moneyLater.answer':
+      'Podaj, czy je wysłano',
+    'moneyLater.change':
+      'Zmień odpowiedź',
+    'moneyLater.itIs':
+      '{name} to te pieniądze',
+    'moneyLater.notSent':
+      'Nie. Do dziś nie ma tego na wyciągu bankowym i nic nie czeka w banku.',
+    'moneyLater.sent':
+      'Tak, temu odbiorcy i w tej kwocie',
+    'moneyLater.sentAccount':
+      'Tak, z tego konta i w tej kwocie',
+    'moneyLater.on':
+      'Którego dnia wyszły według wyciągu bankowego?',
+    'moneyLater.which':
+      'Która z tych płatności to te pieniądze? Wybierz wszystkie, które do nich należą.',
+    'moneyLater.noneThere':
+      'W księgach nie ma jeszcze płatności, która mogłaby nią być.',
+    'moneyLater.payment':
+      '{name}, {day}: {amount} dla {to}',
+    'moneyLater.paymentNoParty':
+      '{name}, {day}: {amount}',
+    'moneyLater.notInBooks':
+      'Jeśli nie ma jej jeszcze w księgach, nie wybieraj żadnej i zapisz. Potem podaj agentowi, co pokazuje wyciąg bankowy: kwotę, odbiorcę i dzień.',
+    'moneyLater.sentBack':
+      'Bank zwrócił pieniądze? Wtedy księgi potrzebują obu: wypłaty i zwrotu.',
+    'moneyLater.needMoney':
+      'Wybierz odpowiedź.',
+    'moneyLater.needDay':
+      'Podaj dzień z wyciągu bankowego.',
+    'moneyLater.needDayRange':
+      'Ten dzień nie może być właściwy: jest po dzisiejszym albo ponad rok przed datą płatności.',
+    'moneyLater.save':
+      'Zapisz odpowiedź',
+    'moneyLater.toMonthEnd':
+      'Wróć do zamknięcia miesiąca',
+    'moneyLater.failed':
+      'Nie zapisano. Spróbuj ponownie.',
+    'moneyLater.unknown':
+      'Brak odpowiedzi od Pacioli, więc nie wiadomo, czy to zapisano. Wczytaj stronę ponownie, żeby to zobaczyć.',
+    'moneyLater.needsPasskey':
+      'Zatwierdzono to kluczem dostępu, więc odpowiedź też go wymaga. Otwórz tę stronę na urządzeniu, na którym używasz swojego klucza.',
+    'moneyLater.next.waits':
+      '{request} już czeka w sprawie tej płatności, z dniem, w którym pieniądze wyszły: zatwierdź, księgi jej potrzebują. Nie wysyłaj pieniędzy ponownie.',
+    'moneyLater.next.waitsDated':
+      '{request} czeka w sprawie tej płatności, ale ma datę {dated}, a pieniądze wyszły {on}. Odrzuć, a agent niech usunie szkic i wprowadzi płatność ponownie z datą {on}. Nie wysyłaj pieniędzy ponownie.',
+    'moneyLater.next.waitsChanged':
+      '{request} dotyczy czegoś innego, niż wysłano. Odrzuć, a agent niech usunie szkic i wprowadzi płatność ponownie tak, jak ją wysłano, z datą {on}. Nie wysyłaj pieniędzy ponownie.',
+    'moneyLater.next.reject':
+      '{request} nadal dotyczy płatności w wycofanej postaci. Odrzuć, chyba że te pieniądze też mają zostać wysłane.',
+    'moneyLater.next.rejectOld':
+      'Odrzuć {request}: nie odpowiada płatności, którą wysłano.',
+    'moneyLater.next.same':
+      'Poproś agenta o ponowną prośbę o zatwierdzenie: księgi potrzebują tej płatności. Nie wysyłaj jej ponownie.',
+    'moneyLater.next.sameDated':
+      'Szkic ma datę {dated}, ale pieniądze wyszły {on}. Niech agent go usunie, wprowadzi ponownie z datą {on} i poprosi o zatwierdzenie: księgi potrzebują tej płatności. Nie wysyłaj jej ponownie.',
+    'moneyLater.next.changed':
+      'Szkic zmienił się od tego czasu. Niech agent go usunie i wprowadzi płatność ponownie tak, jak ją wysłano, z datą {on}. Nie wysyłaj jej ponownie.',
+    'moneyLater.next.gone':
+      'Szkic usunięto. Niech agent wprowadzi płatność ponownie tak, jak ją wysłano, z datą {on}. Nie wysyłaj jej ponownie.',
+    'moneyLater.next.enter':
+      'Niech agent wprowadzi tę płatność tak, jak ją wysłano, z datą {on}. Nie wysyłaj pieniędzy ponownie.',
+    'moneyLater.next.entered':
+      'Wprowadzono od tego czasu na tę samą kwotę i jeszcze nie zaksięgowano: {entered}. Jeśli to ta płatność, nie wprowadzaj jej jeszcze raz: musi mieć datę {on} i zostać zatwierdzona. Jeśli nie, niech agent wprowadzi tę płatność tak, jak ją wysłano, z datą {on}. Nie wysyłaj pieniędzy ponownie.',
+    'moneyLater.next.inBooks':
+      'Ta płatność jest w księgach: {payments}.',
+    'moneyLater.next.wrongDay':
+      'Pieniądze wyszły {on}, ale w księgach są z innym dniem: {payments}. Niech agent anuluje tę płatność i wprowadzi ją ponownie z datą {on}. Nie wysyłaj pieniędzy ponownie.',
+    'moneyLater.next.already':
+      'Ta płatność jest już w księgach: {payments}. {request} wprowadziłoby ją jeszcze raz: odrzuć.',
+    'moneyLater.next.spare':
+      'Szkic {name} wprowadziłby ją jeszcze raz: niech agent go usunie.',
+    'moneyLater.next.otherDay':
+      'Pieniądze wyszły {on}, a w księgach jest już taka sama kwota: {payments}. Porównaj to z wyciągiem bankowym.',
+    'moneyLater.next.otherDayYes':
+      'Jeśli to te pieniądze, potwierdź to przyciskiem poniżej. Jeśli dzień w księgach jest błędny, niech agent anuluje tę płatność i wprowadzi ją ponownie z datą {on}.',
+    'moneyLater.next.otherDayYesSame':
+      'Jeśli to te pieniądze, potwierdź to przyciskiem poniżej.',
+    'moneyLater.next.otherDayNo':
+      'Jeśli to inna płatność, nie używaj tego przycisku. Księgi potrzebują wtedy także tej:',
+    'moneyLater.next.posted':
+      '{name} zaksięgowano inaczej, niż wysłano pieniądze. Niech agent porówna to z wyciągiem bankowym i poprawi. Nie wysyłaj pieniędzy ponownie.',
+    'moneyLater.next.twice':
+      'To jest zaksięgowane. Nie wiadomo, czy wysłano to raz, czy dwa razy: porównaj z wyciągiem bankowym.',
+    'withdrawn.title':
+      'Zatwierdzenie wycofane',
+    'withdrawn.titleOwner':
+      'Księgowanie zatrzymane przez właściciela',
+    'withdrawn.titleOwnerCancel':
+      'Anulowanie zatrzymane przez właściciela',
+    'withdrawn.titleOwnerConfirm':
+      'Potwierdzenie zatrzymane przez właściciela',
+    'withdrawn.by':
+      '{who}, {at}: „{reason}”',
+    'withdrawn.byNoDate':
+      '{who}: „{reason}”',
+    'withdrawn.documents':
+      'Nie zostaną już zaksięgowane na podstawie tego zatwierdzenia: {names}.',
+    'withdrawn.andMore':
+      '{names} i jeszcze {count}',
+    'withdrawn.limits':
+      'Na podstawie tego zatwierdzenia nic nie zostanie zaksięgowane. Poza Pacioli niczego to nie zatrzymuje: ani przelewu, ani e-faktury, ani dostawy.',
+    'withdrawn.limitsCancel':
+      'Na podstawie tego zatwierdzenia nic nie zostanie anulowane: dokument pozostaje bez zmian.',
+    'withdrawn.limitsConfirm':
+      'Na podstawie tego zatwierdzenia nic nie zostanie potwierdzone.',
+    'withdrawn.checkMoney':
+      'Ustal, czy pieniądze wysłano lub wypłacono: {names}.',
+    'withdrawn.moneyUnknown':
+      'Gdy wycofano zatwierdzenie, nikt nie wiedział, czy te pieniądze wysłano. Ustal to, zanim zatwierdzisz lub coś wyślesz.',
+    'withdrawn.moneySentOther':
+      'Pieniądze już wysłano, ale w innej kwocie lub innemu odbiorcy. Porównaj to z wyciągiem bankowym, zanim zatwierdzisz, i nie wysyłaj ich ponownie.',
+    'withdrawn.moneySent':
+      'Pieniądze wysłano {on}, temu odbiorcy i w tej kwocie. Zatwierdź to, żeby było w księgach, i nie wysyłaj ich ponownie.',
+    'withdrawn.moneySentDated':
+      'Pieniądze wysłano {on}, temu odbiorcy i w tej kwocie, ale ta prośba ma datę {dated}. Odrzuć ją, a agent niech wprowadzi płatność z dniem, w którym pieniądze wyszły. Nie wysyłaj ich ponownie.',
+    'withdrawn.moneySentAs':
+      'Pieniądze z wycofanej płatności wysłano {on}. Ustal, czy to ta sama płatność, zanim zatwierdzisz, i nie wysyłaj ich ponownie.',
+    'withdrawn.moneySentInBooks':
+      'Pieniądze z wycofanej płatności wysłano {on} i są już w księgach: {payments}. Zatwierdź to tylko wtedy, gdy to inna płatność.',
+    'withdrawn.moneySentMaybe':
+      'Pieniądze z wycofanej płatności wysłano {on}, a w księgach jest już taka sama kwota: {payments}. Ustal, czy to te pieniądze, zanim zatwierdzisz, bo mogą zostać wprowadzone dwa razy. Nie wysyłaj ich ponownie.',
+    'withdrawn.moneySentMaybeDated':
+      'Pieniądze wysłano {on}, ale ta prośba ma datę {dated}, a w księgach jest już taka sama kwota: {payments}. Odrzuć tę prośbę. Jeśli to nie te pieniądze, niech agent wprowadzi tę płatność ponownie z dniem, w którym pieniądze wyszły. Nie wysyłaj ich ponownie.',
+    'withdrawn.moneyNotSent':
+      '{who}, {at}: pieniędzy nie wysłano.',
+    'withdrawn.above.title':
+      'Pieniądze już wysłano: przeczytaj, zanim zdecydujesz',
+    'withdrawn.above.inBooks':
+      'Te pieniądze są już w księgach: {payments}. Zatwierdź to tylko wtedy, gdy to inna płatność.',
+    'withdrawn.above.maybe':
+      'Pieniądze wyszły {on}, a w księgach jest już taka sama kwota: {payments}. Ustal, czy to te pieniądze, zanim zatwierdzisz.',
+    'withdrawn.above.dated':
+      'Pieniądze wyszły {on}, ale ta prośba ma datę {dated}. Odrzuć ją, a agent niech poprosi o zatwierdzenie z dniem z wyciągu bankowego.',
+    'withdrawn.otherMoney':
+      'Wysłano inną kwotę lub innemu odbiorcy: {names}. Podaj swojemu agentowi, co pokazuje wyciąg bankowy: kwotę, odbiorcę i dzień. Księgi potrzebują tej płatności. Trafiła do niewłaściwej osoby? Od razu skontaktuj się z bankiem.',
+    'withdrawn.laterNotSent':
+      '{who}, {at}: pieniędzy z {name} nie wysłano.',
+    'withdrawn.laterSent':
+      '{who}, {at}: pieniądze z {name} wysłano {on}, temu odbiorcy i w tej kwocie.',
+    'withdrawn.laterSentOther':
+      '{who}, {at}: zamiast {name} wysłano inną kwotę lub innemu odbiorcy. W księgach: {payments}.',
+    'withdrawn.opensFrom':
+      'Do pracy z plikiem tej firmy używaj Pacioli w wersji {version} lub nowszej.',
+    'withdrawn.askedAgain':
+      'Wniosek złożono ponownie jako',
+    'withdrawn.onlyThey':
+      'Zatwierdzić może tylko {who}.',
+    'withdrawn.who':
+      '{name} albo właściciel',
+    'withdrawn.whoOwner':
+      'właściciel',
+    'withdrawn.notAsked':
+      'Wniosek nie został złożony ponownie automatycznie. Twój agent musi złożyć go znowu, a zatwierdzić może tylko {who}.',
+    'withdrawn.hasToChange':
+      'Najpierw trzeba zmienić szkic. Potem twój agent złoży wniosek ponownie, a zatwierdzić może tylko {who}.',
+    'withdrawn.afterTitle':
+      'Ponowny wniosek po wycofaniu zatwierdzenia',
+    'withdrawn.afterTitleAs':
+      'Wycofano zatwierdzenie {name}, dokumentu podobnego do tego',
+    'withdrawn.nearbyTitle':
+      'Ostatnio wycofano zatwierdzenie dla tego samego klienta lub dostawcy',
+    'withdrawn.nearbyNext':
+      'Jeśli ten dokument go zastępuje, sprawdź, czy błąd został poprawiony.',
+    'withdrawn.times':
+      'Pierwszy wniosek: {first}; ponowny: {again}.',
+    'withdrawn.personOnly':
+      'Jego zatwierdzenie wycofano wcześniej, więc musi go zatwierdzić osoba, a nie Delegate.',
+    'withdrawn.overruled':
+      'To zatwierdzenie się nie liczy: wcześniejsze zatwierdzenie tego dokumentu wycofano, więc może go zatwierdzić tylko osoba, która to zrobiła, albo właściciel.',
+    'withdrawn.overruledAs':
+      'To zatwierdzenie się nie liczy: wycofano zatwierdzenie {name}, podobnego dokumentu, więc ten może zatwierdzić tylko osoba, która to zrobiła, albo właściciel.',
+    'withdrawn.leftOut':
+      'Jego zatwierdzenie wycofano.',
+    'withdrawn.leftOutAs':
+      'Wycofano zatwierdzenie {name}, podobnego dokumentu.',
+    'withdrawn.leftOutRest':
+      'Pozostałe nadal mogą zostać zaksięgowane.',
+    'withdrawn.leftOutAll':
+      'Nic więcej z tej partii nie zostanie zaksięgowane.',
     'settles.title': 'Co rozlicza ta płatność',
     'distChecks.title': 'Dla Twojego doradcy podatkowego',
     'distChecks.intro': 'Sprawdzone, gdy prośbę o tę wypłatę złożono. Nie wstrzymują zatwierdzenia i nie są częścią tego, co podpisujesz: czyta je Twój doradca podatkowy.',
@@ -9955,6 +10283,8 @@ export default language({
       '(zatwierdzony)',
     'rules.request.state.pending':
       '(czeka)',
+    'rules.request.state.withdrawn':
+      '(zatwierdzenie wycofane; nadal wlicza się do limitu tej reguły)',
     'rules.request.state.cancelled':
       '(zaksięgowano, potem anulowano: pieniądze, które wyszły, liczą się przez dni reguły)',
     'rules.request.counted.total':
@@ -10581,6 +10911,74 @@ export default language({
     'close.equityOut': 'Kapitał liczony poza kapitałem własnym na koniec okresu: {count}',
     'close.equityOutLink': 'Zobacz w bilansie',
     'lateBills.title': 'Faktury, których część jest w kosztach niewłaściwego roku: {count}. Niczego tu nie blokuje, ale popraw to przed złożeniem zeznania za którykolwiek z tych lat.',
+    'close.withdrawn.titleOpen':
+      'Płatności z wycofanym zatwierdzeniem, których pieniądze nie są jeszcze wyjaśnione: {count}. Niczego tu nie blokuje.',
+    'close.withdrawn.title':
+      'Zatwierdzenia wycofane w tym okresie: {count}. Niczego tu nie blokuje.',
+    'close.withdrawn.others':
+      'Pokaż inne wycofania ({count})',
+    'close.withdrawn.show':
+      'Pokaż je ({count})',
+    'close.withdrawn.cut':
+      'I jeszcze {count}.',
+    'close.withdrawn.row':
+      '{name}, {date}: {who} – zatwierdzenie wycofane {at}.',
+    'close.withdrawn.rowCancel':
+      '{name}, {date}: {who} – zgoda na anulowanie wycofana {at}.',
+    'close.withdrawn.answer':
+      'Odpowiedzieć może {who} lub właściciel, na stronie {approval}.',
+    'close.withdrawn.answerOwner':
+      'Odpowiedzieć może właściciel, na stronie {approval}.',
+    'close.withdrawn.noAnswer':
+      'Od tego czasu przywrócono kopię zapasową, więc nie da się odpowiedzieć w Pacioli.',
+    'close.withdrawn.moved':
+      'Jeśli to należy do {period}, koszty, przychody lub podatek tego okresu nie są bez tego kompletne.',
+    'close.withdrawn.instead':
+      'Wprowadzone później i może to zastępować: {names}.',
+    'close.withdrawn.money.unknown':
+      'Nikt jeszcze nie wie, czy pieniądze wysłano. Najpierw porównaj to z wyciągiem bankowym i nie wysyłaj ich wcześniej ponownie.',
+    'close.withdrawn.money.unknownPosted':
+      'Nie wiadomo, czy wysłano to raz, czy dwa razy: porównaj z wyciągiem bankowym.',
+    'close.withdrawn.money.sentOther':
+      'Wysłano inną kwotę, innemu odbiorcy albo z innego konta. Podaj agentowi, co pokazuje wyciąg bankowy, żeby było to w księgach, a potem wskaż tę płatność.',
+    'close.withdrawn.money.sent':
+      'Pieniądze wysłano {on}, ale księgi nie mają jeszcze tej płatności. Nie wysyłaj jej ponownie.',
+    'close.withdrawn.money.sentOtherDay':
+      'Pieniądze wysłano {on}, a w księgach jest już taka sama kwota: {payments}. Podaj, czy to te pieniądze. Jeśli nie, księgi nadal potrzebują tej płatności. Nie wysyłaj jej ponownie.',
+    'close.withdrawn.money.wrongDay':
+      'Pieniądze wysłano {on}, ale w księgach są z innym dniem: {payments}. Niech agent anuluje tę płatność i wprowadzi ją ponownie z datą {on}. Nie wysyłaj jej ponownie.',
+    'close.withdrawn.state.waits':
+      'Poproszono ponownie jako {request}: czeka na decyzję.',
+    'close.withdrawn.state.blocked':
+      'Poproszono ponownie jako {request}, ale w tej postaci nie da się tego zatwierdzić ani zaksięgować.',
+    'close.withdrawn.state.approvedAgain':
+      'Zatwierdzone ponownie, {by} ({request}), jeszcze nie zaksięgowane.',
+    'close.withdrawn.state.posted':
+      'Od tego czasu zaksięgowane.',
+    'close.withdrawn.state.confirmed':
+      'Od tego czasu potwierdzone.',
+    'close.withdrawn.state.cancelled':
+      'Od tego czasu anulowane.',
+    'close.withdrawn.state.rejected':
+      'Odrzucone, {by} ({request}).',
+    'close.withdrawn.state.draft':
+      'Nadal szkic: nikt nie poprosił o to ponownie.',
+    'close.withdrawn.state.gone':
+      'Szkicu już nie ma.',
+    'close.withdrawn.state.otherDocument':
+      'Od tego czasu przywrócono kopię zapasową i ten numer ma teraz inny dokument.',
+    'close.withdrawn.state.stands':
+      'Nadal jest w księgach.',
+    'close.withdrawn.changed.date':
+      'Data była {was}, a teraz jest {is}.',
+    'close.withdrawn.changed.amount':
+      'Kwota była {was}, a teraz jest {is}.',
+    'close.withdrawn.changed.party':
+      'Klient lub dostawca: przedtem {was}, teraz {is}.',
+    'close.withdrawn.changed.account':
+      'Konto: przedtem {was}, teraz {is}.',
+    'close.withdrawn.changed.more':
+      'Zmieniono też coś innego: porównaj to z wycofaną prośbą.',
     'close.waiting.title':
       'Faktury korygujące, których towar w księgach jeszcze nie wrócił do dostawcy: {count}. Niczego tu nie blokuje.',
     'close.waiting.note':
@@ -17937,6 +18335,9 @@ export default language({
     'settings.log.action.workspace_bound': 'Połączono obszar roboczy: {id}',
     'settings.log.action.workspace_unbound': 'Odłączono obszar roboczy: {id}',
     'settings.log.action.decide_cancel': 'Zdecydowano o anulowaniu: {name}',
+    'settings.log.action.approval_withdrawn': 'Wycofano zatwierdzenie: {name}',
+    'settings.log.action.withdrawal_answered':
+      'Podano później, czy pieniądze wysłano: {name}',
     'settings.log.action.reject_clock_behind':
       'Odrzucono; zegar komputera wskazywał czas wcześniejszy niż przy zatwierdzeniu: {name}',
     'home.zone.fallback':

@@ -310,6 +310,8 @@ test('360: who writes the controls and the passkeys', (t) => {
       'agent-tools/passkeyChanges.ts',
       'agent-tools/passkeyDecisions.ts',
       'agent-tools/passkeySigning.ts',
+      // Issue 268: a statement of its own; it only takes an approval back.
+      'agent-tools/passkeyWithdrawals.ts',
       'server/routes/device.ts',
     ],
     'the ceremonies'

@@ -58,11 +58,17 @@ const PEOPLE =
 
 export const OWNER_PASSWORD_MAY: Record<string, May> = {
   'POST /api/approvals/:id/decide': may(DECIDES),
+  'POST /api/approvals/:id/withdraw': may(DECIDES),
+  'POST /api/approvals/:id/money': may(DECIDES),
   'POST /api/approvals/:id/post': may(DECIDES),
   'POST /api/approvals/request': may(DECIDES),
   'POST /api/approvals/changes/discard': may(LESS),
   'POST /api/device/approvals/:id/start': may(DECIDES),
   'POST /api/device/approvals/signed/:ceremony': may(DECIDES),
+  'POST /api/device/withdrawals/:id/start': may(DECIDES),
+  'POST /api/device/withdrawals/signed/:ceremony': may(DECIDES),
+  'POST /api/device/withdrawn-money/:id/start': may(DECIDES),
+  'POST /api/device/withdrawn-money/signed/:ceremony': may(DECIDES),
   'POST /api/device/changes/:id/start': may(RULES),
   'POST /api/device/changes/signed/:ceremony': may(RULES),
 

@@ -544,7 +544,9 @@ export async function discardCovers(
   }
   if (out.approvals.length || out.batches.length) {
     const of = { schemaName, name, action: 'submit' as const };
-    if ((await rejectionsOf(fyo, of)).length) out.rejectedBefore = true;
+    // Not a withdrawal: a batch of it alone is then no new one (`askAnew`).
+    const noes = (await rejectionsOf(fyo, of)).filter((r) => !r.withdrawal);
+    if (noes.length) out.rejectedBefore = true;
   }
   return out;
 }

@@ -12,6 +12,10 @@ import Notice from './ui/Notice.vue';
 const props = defineProps<{ batch: Batch }>();
 defineEmits<{ (e: 'jump', name: string): void }>();
 const left = computed(() => props.batch.leftOut!);
+/** Issue 268: how each goes on is said where the withdrawal is. */
+const onlyWithdrawn = computed(() =>
+  left.value.documents.every((d) => d.withdrawn || d.why === 'waitsFor')
+);
 const more = computed(() => left.value.count - left.value.documents.length);
 </script>
 
@@ -38,13 +42,18 @@ const more = computed(() => left.value.count - left.value.documents.length);
         >:
         <template v-if="d.why === 'overruled'"
           >{{
-            d.undoes
+            d.withdrawn
+              ? d.as
+                ? t('withdrawn.leftOutAs', { name: d.as })
+                : t('withdrawn.leftOut')
+              : d.undoes
               ? t('rejectedBefore.leftOutUndoes', { name: d.undoes.name })
               : d.as
               ? t('rejectedBefore.leftOutAs', { name: d.as })
               : t('rejectedBefore.leftOutBy')
           }}
           <router-link
+            v-if="!d.withdrawn"
             :to="{ name: 'detail', params: { id: d.by } }"
             class="link"
             >{{ d.by }}</router-link
@@ -72,7 +81,11 @@ const more = computed(() => left.value.count - left.value.documents.length);
     <p class="mt-1">
       {{
         t(
-          left.nothingPosts
+          onlyWithdrawn
+            ? left.nothingPosts
+              ? 'withdrawn.leftOutAll'
+              : 'withdrawn.leftOutRest'
+            : left.nothingPosts
             ? 'rejectedBefore.leftOutAll'
             : 'rejectedBefore.leftOutRest'
         )

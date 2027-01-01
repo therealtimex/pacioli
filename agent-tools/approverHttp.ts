@@ -8,6 +8,16 @@ import { correctPartyGstRegistrationNumber } from './partyGstCorrection';
  *   GET  /api/approvals/:id             one approval with its content snapshot
  *   POST /api/approvals/:id/decide      { decision: approve|reject, approverId,
  *                                         approverKind: human|delegate, reason }
+ *   POST /api/approvals/:id/withdraw    issue 268: a person takes back what
+ *                                       they approved, the owner anybody's, as
+ *                                       long as it didn't post: { approverId,
+ *                                         approverKind: human, reason, money?,
+ *                                         then?: wait|change, documents? }
+ *   POST /api/approvals/:id/money       and says later whether the money of a
+ *                                       withdrawn payment was sent:
+ *                                       { approverId, approverKind: human,
+ *                                         withdrawal, document, money, on?,
+ *                                         payments? }
  *
  * Batches (Spike 04) use the same routes with a batch id (APB-…):
  *   GET  /api/approvals?kind=batch      list batches (filters: status, limit)
@@ -386,6 +396,11 @@ import type {
   InboxRow,
   PointsSpent,
 } from './viewTypes';
+import { withdrawApproval } from './withdraw';
+import { answerWithdrawal } from './withdrawalAnswers';
+import { laterSpec, withdrawSpec } from './withdrawSaid';
+import { laterView, withdrawnViewNow } from './withdrawnViews';
+import { withdrawView } from './withdrawOffer';
 import { InferShape, s } from './spec';
 import {
   approverKey,
@@ -427,7 +442,14 @@ import { ACKNOWLEDGEABLE } from 'models/fixedAssets/matches';
 export interface ApprovalsRequest {
   method: string;
   id?: string;
-  action?: 'decide' | 'request' | 'post' | 'settings' | 'actions';
+  action?:
+    | 'decide'
+    | 'withdraw'
+    | 'money'
+    | 'request'
+    | 'post'
+    | 'settings'
+    | 'actions';
   query?: Record<string, string | undefined>;
   body: unknown;
   headers: IncomingMessage['headers'];
@@ -3437,7 +3459,12 @@ function parse<T>(spec: { parse: (v: unknown, p: string, i: FieldIssue[]) => unk
 /** #95: the route a request on /api/approvals is, for the allow-list and the record. */
 function approvalsRouteOf(request: ApprovalsRequest): string {
   if (request.id === PERIOD_LOCK_ID) return 'approvals/period-lock';
-  if (request.action === 'decide' || request.action === 'post')
+  if (
+    request.action === 'decide' ||
+    request.action === 'withdraw' ||
+    request.action === 'money' ||
+    request.action === 'post'
+  )
     return `approvals/:id/${request.action}`;
   if (request.action) return `approvals/${request.action}`;
   return request.id ? 'approvals/:id' : 'approvals';
@@ -3488,7 +3515,12 @@ function withOwnName(
     request.id === PURCHASE_PAYMENT_ANSWER_ID ||
     request.id === OLD_BOOKS_AGAIN_ID ||
     request.id === FIXED_ASSET_MATCH_ID;
-  if (request.action === 'decide' || ownerAnswer) {
+  if (
+    request.action === 'decide' ||
+    request.action === 'withdraw' ||
+    request.action === 'money' ||
+    ownerAnswer
+  ) {
     if (body.approverKind !== undefined && body.approverKind !== 'human') {
       throw new AgentToolError(
         'VALIDATION_ERROR',
@@ -3597,6 +3629,13 @@ export async function handleApprovalsRequest(
       request.action === 'actions'
     ) {
       return await handleDrafting(fyo, request);
+    }
+
+    if (request.id && request.action === 'withdraw') {
+      return await handleWithdraw(fyo, request, who);
+    }
+    if (request.id && request.action === 'money') {
+      return await handleMoneyLater(fyo, request, who);
     }
 
     if (request.id && BATCH_ID.test(request.id)) {
@@ -3825,6 +3864,7 @@ export async function handleApprovalsRequest(
           ...answer<ApprovalDetailAnswer>({
             approval: await serialized(async () => ({
               ...(await marked(record, approvalRead(fyo, record), approvalMark)),
+              ...(await offered(fyo, id, who)),
               // Issue 310: what people answered; never part of what is signed.
               ...(await withAnswersBeside(fyo, [record], who)),
             })),
@@ -4883,6 +4923,81 @@ async function handleDrafting(
   };
 }
 
+/** Issue 268: what this reader can withdraw of it; a viewer nothing. */
+async function offered(
+  fyo: Fyo,
+  id: string,
+  who: ReaderWho
+): ReturnType<typeof withdrawView> {
+  if (who.kind === 'viewer') return {};
+  return withdrawView(fyo, id, credentialOf(who));
+}
+
+/** Issue 268: the answer is the withdrawal; its page reads the approval anew. */
+async function handleWithdraw(
+  fyo: Fyo,
+  request: ApprovalsRequest,
+  who: ReaderWho
+): Promise<{ status: number; payload: unknown }> {
+  if (request.method !== 'POST')
+    throw new AgentToolError(
+      'METHOD_NOT_ALLOWED',
+      'Use POST to withdraw an approval'
+    );
+  const input = parse<InferShape<typeof withdrawSpec.shape>>(
+    withdrawSpec,
+    request.body
+  );
+  const { withdrawal, replayed } = await serialized(() =>
+    withdrawApproval(
+      fyo,
+      request.id!,
+      input,
+      credentialOf(who),
+      undefined,
+      deviceOf(who)
+    )
+  );
+  return {
+    status: 200,
+    payload: {
+      ...{ success: true, replayed },
+      withdrawn: await withdrawnViewNow(fyo, withdrawal),
+    },
+  };
+}
+
+/** Issue 268: what a person says later of a withdrawn payment's money. */
+async function handleMoneyLater(
+  fyo: Fyo,
+  request: ApprovalsRequest,
+  who: ReaderWho
+): Promise<{ status: number; payload: unknown }> {
+  if (request.method !== 'POST')
+    throw new AgentToolError(
+      'METHOD_NOT_ALLOWED',
+      'Use POST to say whether the money was sent'
+    );
+  const { withdrawal, ...input } = parse<InferShape<typeof laterSpec.shape>>(
+    laterSpec,
+    request.body
+  );
+  const { answer, replayed } = await serialized(() =>
+    answerWithdrawal(
+      fyo,
+      withdrawal,
+      { ...input, approval: request.id! },
+      credentialOf(who),
+      undefined,
+      deviceOf(who)
+    )
+  );
+  return {
+    status: 200,
+    payload: { success: true, replayed, later: laterView(answer) },
+  };
+}
+
 async function handleBatch(
   fyo: Fyo,
   request: ApprovalsRequest,
@@ -4975,6 +5090,7 @@ async function handleBatch(
           }),
           batchMark
         )),
+        ...(await offered(fyo, id, who)),
         // Issue 310: what people answered about its documents.
         ...(await withAnswersBeside(fyo, await getBatchItems(fyo, batch.id), who)),
       })),

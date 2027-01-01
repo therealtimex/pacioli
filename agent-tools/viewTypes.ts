@@ -927,7 +927,8 @@ export interface Together {
     action: ApprovalAction;
     amount: string | null;
     /** `cancelled`: money that went out, cancelled since (issue 392). */
-    state: 'posted' | 'approved' | 'pending' | 'cancelled';
+    /** `withdrawn`: by a person, and counted on (issue 268). */
+    state: 'posted' | 'approved' | 'pending' | 'cancelled' | 'withdrawn';
     /** Issue 378: why its amount isn't the one it was asked for with. */
     why?: Counted['why'];
   }[];
@@ -1036,7 +1037,8 @@ export interface ChangedSinceView {
  */
 export interface OverruledView {
   by: string;
-  why: 'REJECTED_LATER' | 'NEEDS_PERSON';
+  /** Issue 268: `WITHDRAWN` and `NEEDS_WITHDRAWER`: `by` withdrew a yes. */
+  why: 'REJECTED_LATER' | 'NEEDS_PERSON' | 'WITHDRAWN' | 'NEEDS_WITHDRAWER';
   /** `by` is a batch that held it. */
   batch?: true;
   /** `by` is of another draft of the same type, party and total: its name. */
@@ -1050,6 +1052,244 @@ export interface OverruledView {
   words?: string;
 }
 
+/** Issue 268: what a person said later of the money of a withdrawn payment. */
+export interface LaterMoneyView {
+  /** `sent`: to this payee and in this amount, as it had been approved. */
+  said: 'notSent' | 'sent' | 'sentOther';
+  by: string;
+  at: string | null;
+  /** Of `sent`: the day on the bank's document. */
+  on?: string;
+  /** Of `sentOther`: what was posted for it; empty: not in the books yet. */
+  payments?: { schemaName: string; name: string }[];
+}
+
+/** Issue 268: an approval that a person withdrew before it posted. */
+export interface WithdrawnView {
+  /** The recorded act; null: known from the note beside the file alone. */
+  number: string | null;
+  by: string;
+  at: string | null;
+  reason: string;
+  /** `owner`: the owner stopped somebody else's. */
+  scope: 'own' | 'owner';
+  documents: {
+    schemaName: string;
+    name: string;
+    /** Of a payment that goes out: what the person said of its money. */
+    money?: 'notSent' | 'sentOther' | 'unknown';
+    /** `wait`: the draft stays as it is; `change`: it has to change. */
+    then: 'wait' | 'change';
+    /** Said of its money since; it stands instead of `money`. */
+    later?: LaterMoneyView;
+  }[];
+  /** Made with it; null: nothing was asked for again. */
+  newRequest: { id: string; isBatch: boolean } | null;
+  /** Who may approve it now, beside the owner; null: the owner alone. */
+  mayDecide: string | null;
+  /** Of the file's first one: the oldest Pacioli that opens it since. */
+  opensFrom?: string;
+}
+
+/** Issue 268: a request that was made after somebody withdrew the last yes. */
+export interface SaidOfMoneyView {
+  said: 'unknown' | 'sentOther' | 'sent';
+  /** Of `sent`: the day it left. */
+  on?: string;
+  /** Of `sent`: the posted payments that are it: another would be one more. */
+  inBooks?: string[];
+  /** Of `sent`, not in the books: posted ones that may be it. */
+  otherDay?: { schemaName: string; name: string; date: string }[];
+  /** Of `sent`: this request is for something else than what was sent. */
+  changed?: true;
+  /** Of `sent`: the date of this request, when it isn't the day it left. */
+  dated?: string;
+}
+export interface AfterWithdrawalView {
+  /** The approval that was withdrawn, and when that one was asked for. */
+  approval: string;
+  askedAt: string | null;
+  by: string;
+  at: string | null;
+  reason: string;
+  scope: 'own' | 'owner';
+  mayDecide: string | null;
+  /** Another draft like this one was withdrawn, not this one. */
+  as?: string;
+  /** Its money left already, or may have: the last answer, by draft. */
+  money?: ({
+    name: string;
+    /** Said of an earlier withdrawal of the same draft: that approval. */
+    earlier?: string;
+  } & SaidOfMoneyView)[];
+  /** Asked again since, and it wasn't sent: said once more, with who said so. */
+  notSent?: { name: string; by: string; at: string | null }[];
+}
+
+/**
+ * Issue 268: something else for the same customer or supplier was withdrawn
+ * lately and hasn't posted. It only informs: whether this replaces it can't be
+ * told.
+ */
+export interface WithdrawnNearbyView {
+  approval: string;
+  schemaName: string;
+  name: string;
+  party: string;
+  by: string;
+  at: string | null;
+  reason: string;
+  /** As AfterWithdrawalView's. */
+  money?: 'unknown' | 'sentOther' | 'sent';
+  on?: string;
+  inBooks?: string[];
+  otherDay?: { schemaName: string; name: string; date: string }[];
+}
+
+/** Issue 268: a withdrawn payment of which this reader can say what was sent. */
+export interface MoneyLaterOfferView {
+  withdrawal: string;
+  schemaName: string;
+  name: string;
+  /** What stands now. */
+  said: 'notSent' | 'sentOther' | 'unknown' | 'sent';
+  /** Approved with a passkey, so only a passkey says it. */
+  passkey: boolean;
+  /** As it was withdrawn, not as the draft is now. */
+  pays?: NonNullable<WithdrawOfferView['documents'][number]['pays']>;
+  /** Of `sent`: the day it left, and whether the books have it. */
+  on?: string;
+  /** The posted payments that are it. */
+  inBooks?: { schemaName: string; name: string }[];
+  /**
+   * Not in the books on that day: as much is posted on another one, or was
+   * before the withdrawal. Nobody has said whether one of them is it.
+   */
+  otherDay?: { schemaName: string; name: string; date: string }[];
+  /** `inBooks` as a person named them, but their day isn't `on`. */
+  wrongDay?: { schemaName: string; name: string; date: string }[];
+  /** Not in the books: entered since for as much, and not posted yet. */
+  entered?: { schemaName: string; name: string }[];
+  /** The draft's date now, when it isn't `on`. */
+  dated?: string;
+  /** The request for it that waits now, made since. */
+  request?: string;
+  /** The draft beside what was withdrawn; another date alone is `same`. */
+  draft: 'same' | 'changed' | 'gone' | 'posted' | 'cancelled';
+  /** Posted, took money out, and could be what was sent; the newest first. */
+  payments: {
+    schemaName: string;
+    name: string;
+    date: string;
+    amount: string;
+    party: string | null;
+  }[];
+}
+
+/** Issue 268: an approval withdrawn, as Month end lists it. */
+export interface WithdrawnRow {
+  /** The withdrawn request; '' when the file doesn't have it any more. */
+  approval: string;
+  isBatch: boolean;
+  action: string;
+  schemaName: string;
+  name: string;
+  /** The document's date as it was approved. */
+  date: string;
+  /** `mayAnswer`: who, beside the owner, can say what became of the money. */
+  withdrawn: { by: string; at: string | null; mayAnswer?: string };
+  /**
+   * How the document stands now. `blocked`: asked for again, but it can't be
+   * approved or posted as it is. `stands`: a cancel was withdrawn, so it is
+   * still in the books. `otherDocument`: a backup was put back, and another
+   * document has the number.
+   */
+  state:
+    | 'waits'
+    | 'blocked'
+    | 'approvedAgain'
+    | 'posted'
+    | 'confirmed'
+    | 'cancelled'
+    | 'rejected'
+    | 'draft'
+    | 'gone'
+    | 'otherDocument'
+    | 'stands';
+  /** The request made since. */
+  request?: string;
+  /** Who decided that one. */
+  by?: string;
+  /** What differs now from what was withdrawn. */
+  changed?: {
+    date?: { from: string | null; to: string | null };
+    amount?: { from: string | null; to: string | null };
+    /** Of the amounts, when it isn't the company's. */
+    currency?: string;
+    party?: { from: string | null; to: string | null };
+    account?: { from: string | null; to: string | null };
+    /** Something else, such as a tax or a cost account. */
+    other?: true;
+  };
+  /** Of one that is gone: entered since, and may stand for it. */
+  instead?: { schemaName: string; name: string }[];
+  /** Of a payment that goes out. `isOpen`: somebody has to do something. */
+  money?: {
+    said: 'notSent' | 'sentOther' | 'unknown' | 'sent';
+    /** Of `sent`: the day it left. */
+    on?: string;
+    /**
+     * Open, but as much is posted on another day, or was before the withdrawal:
+     * a person says whether it is this money.
+     */
+    otherDay?: { schemaName: string; name: string; date: string }[];
+    /** Settled by these, as a person said, but their day isn't `on`. */
+    wrongDay?: { schemaName: string; name: string; date: string }[];
+    isOpen?: true;
+    /** Known from beside a file put back: no answer can be kept for it. */
+    noAnswer?: true;
+  };
+}
+export interface WithdrawnAtClose {
+  count: number;
+  /** Those with open money; they stand first. */
+  open: number;
+  rows: WithdrawnRow[];
+}
+
+/** Issue 268: how a document of a decided request stands now. */
+export interface WithdrawStateView {
+  schemaName: string;
+  name: string;
+  /** `done`: posted, cancelled or confirmed; `gone`: the draft is discarded. */
+  state: 'open' | 'done' | 'gone' | 'withdrawn';
+}
+
+/** Issue 268: what this reader can withdraw of it now. */
+export interface WithdrawOfferView {
+  scope: 'own' | 'owner';
+  approvedBy: string | null;
+  /** Approved with a passkey, so only a passkey withdraws it. */
+  passkey: boolean;
+  /** Its documents post together: all of them or none. */
+  together: boolean;
+  /** The file's first one: no older Pacioli opens it afterwards. */
+  opensFrom?: string;
+  documents: (WithdrawStateView & {
+    /** The company's money goes out by it: asked about before anything else. */
+    pays?: {
+      to: string | null;
+      /** As it leaves: in the account's own currency. Null: can't be read. */
+      amounts: { amount: string; currency: string }[] | null;
+      from: string[];
+    };
+    /** As much is posted for about the same day: it can be entered twice. */
+    asMuch?: { schemaName: string; name: string; date: string }[];
+    /** Money comes in by it. */
+    receives?: true;
+  })[];
+}
+
 /** Issue 383: a document of a batch that its approval doesn't post any more. */
 export interface NotPostedView {
   schemaName: string;
@@ -1060,6 +1300,14 @@ export interface NotPostedView {
   /** As OverruledView's. */
   as?: string;
   undoes?: { schemaName: string; name: string };
+  /** Issue 268: `by` withdrew its approval; `who` may approve it, as words. */
+  withdrawn?: {
+    then: 'wait' | 'change';
+    byOwner: boolean;
+    who: string;
+    /** Waits for a decision, made with the withdrawal. */
+    newRequest: string | null;
+  };
   on?: string;
 }
 
@@ -1226,6 +1474,18 @@ export interface ApprovalView extends RulesView {
   /** Issues 328, 383: a person rejected it before, so one decides it. */
   needsPerson?: true;
   overruled?: OverruledView;
+  /** Issue 268: withdrawn by a person, the newest first. */
+  withdrawn?: WithdrawnView[];
+  /** Issue 268: asked for after a withdrawal. */
+  afterWithdrawal?: AfterWithdrawalView[];
+  /** Issue 268: others for the same party, the newest five. */
+  withdrawnNearby?: WithdrawnNearbyView[];
+  /** Issue 268: only for a reader who can withdraw it now. */
+  withdraw?: WithdrawOfferView;
+  /** Issue 268: each document of it, also where nothing can be withdrawn. */
+  withdrawStates?: WithdrawStateView[];
+  /** Issue 268: only for a reader who can say it. */
+  moneyLater?: MoneyLaterOfferView[];
   selfApproved: boolean;
   decision: DecisionView | null;
   posted: PostedView | null;
@@ -3667,6 +3927,18 @@ export interface BatchView extends RulesView {
    * 20: its approval no longer counts for them. Read live, as those below.
    */
   overruled?: ({ schemaName: string; name: string } & OverruledView)[];
+  /** Issue 268: withdrawn by a person, the newest first. */
+  withdrawn?: WithdrawnView[];
+  /** Issue 268: asked for after a withdrawal. */
+  afterWithdrawal?: AfterWithdrawalView[];
+  /** Issue 268: others for the same party, the newest five. */
+  withdrawnNearby?: WithdrawnNearbyView[];
+  /** Issue 268: only for a reader who can withdraw it now. */
+  withdraw?: WithdrawOfferView;
+  /** Issue 268: each document of it, also where nothing can be withdrawn. */
+  withdrawStates?: WithdrawStateView[];
+  /** Issue 268: only for a reader who can say it. */
+  moneyLater?: MoneyLaterOfferView[];
   /** All it doesn't post for that: those, and what waits for one of them. */
   leftOut?: {
     count: number;

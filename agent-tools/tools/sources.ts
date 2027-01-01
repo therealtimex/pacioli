@@ -33,6 +33,7 @@ import {
 } from '../sources/store';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
+import { assertNotWaitingAfterWithdrawal } from '../withdrawnLock';
 
 type Who = { agentId: string; reason: string };
 
@@ -165,6 +166,8 @@ export const attachSourceTool: WriteTool = {
   input: attachInput,
   async run(ctx, input: InferShape<typeof attachInput.shape> & Who, call) {
     const { fyo } = ctx;
+    // Issue 268: withdrawn, and it waits as it is for a person.
+    await assertNotWaitingAfterWithdrawal(fyo, input.schemaName, input.name);
     const fileName = checkFileName(input.fileName);
     const reference = { schemaName: input.schemaName, name: input.name };
     const again = await resumed(fyo, call.key, call.reference, input);

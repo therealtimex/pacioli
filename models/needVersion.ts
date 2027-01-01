@@ -103,12 +103,26 @@ export async function alreadyNeeds(fyo: Fyo, release: string) {
   return !Version.gt(release, await neededNow(fyo));
 }
 
+/** Before the release is numbered, this very version has to open it again. */
+const asNumbered = (release: string) =>
+  Version.gt(release, RUNNING) ? RUNNING : release;
+
+/** What `needVersion` would raise it to; null: it needs that already. */
+export async function wouldNeed(fyo: Fyo, release: string) {
+  const needs = asNumbered(release);
+  return Version.gt(needs, await neededNow(fyo)) ? needs : null;
+}
+
+/** The version that `release` brought it to, while no other raised it since. */
+export async function needsJust(fyo: Fyo, release: string) {
+  const needs = asNumbered(release);
+  return (await neededNow(fyo)) === needs ? needs : null;
+}
+
 /** Never lowered: what was decided under the newer rules stays. */
 export async function needVersion(fyo: Fyo, release: string): Promise<void> {
-  const had = await neededNow(fyo);
-  // Before the release is numbered, this very version has to open it again.
-  const needs = Version.gt(release, RUNNING) ? RUNNING : release;
-  if (!Version.gt(needs, had)) return;
+  const needs = await wouldNeed(fyo, release);
+  if (!needs) return;
   await fyo.db.update(ModelNameEnum.SystemSettings, {
     [MIN_APP_VERSION]: needs,
   });

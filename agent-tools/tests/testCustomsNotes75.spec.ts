@@ -128,6 +128,8 @@ test('small75, 403: customs papers are approved on the entries’ state that was
   const read = await page(c, other.id);
   t.deepEqual(await approve(c, other.id, read), [200, null], 'as shown: taken');
   t.equal(await statusOf(c, other.id), 'approved');
+  // Issue 268: they stand once approved, so nothing is left to withdraw.
+  t.notOk((await page(c, other.id)).withdraw, 'and its page opens');
   await closeAll();
   t.end();
 });

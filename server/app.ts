@@ -44,6 +44,7 @@ import {
   noteCompanyPlaces,
 } from './companyCopyPlace';
 import { keepAskingNote } from './askingNote';
+import { keepWithdrawnNote } from './withdrawnNote';
 import { refuseInCopy } from './copyGuard';
 import { admitOwnersPassword } from './ownerPasswordMay';
 import {
@@ -162,6 +163,7 @@ export async function startServer(
   keepPlaceMemory();
   // Issue 310: and what the owner said last about asking people.
   keepAskingNote();
+  keepWithdrawnNote();
 
   // #25: with PACIOLI_COMPANY_SETUP=page and no company file, wait for the
   // setup page instead of creating one from the variables.

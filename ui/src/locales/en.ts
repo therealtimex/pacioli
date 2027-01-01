@@ -2475,6 +2475,335 @@ export default language({
     'after.cancelledOne': 'Cancelled',
     'after.next': 'Next: {what}',
     'after.caughtUp': 'You’re all caught up',
+    // Issue 268: an approval withdrawn until it has posted.
+    'status.withdrawn':
+      'Approval withdrawn',
+    'status.stopped':
+      'Posting stopped by owner',
+    'block.withdrawn':
+      'its approval was withdrawn, and only who withdrew it, or the owner, can approve it now',
+    'withdraw.mine':
+      'Withdraw my approval',
+    'withdraw.stop':
+      'Stop this from posting',
+    'withdraw.stopCancel':
+      'Stop this cancellation',
+    'withdraw.stopConfirm':
+      'Stop this from being confirmed',
+    'withdraw.limits':
+      'Pacioli then doesn’t post it with this approval. Nothing outside Pacioli is stopped by it: no bank transfer, no e-invoice, no delivery.',
+    'withdraw.limitsCancel':
+      'The document then stays as it is: nothing is cancelled with this approval.',
+    'withdraw.limitsConfirm':
+      'It is then not confirmed with this approval. What was already sent to the supplier isn’t called back.',
+    'withdraw.staysOnRecord':
+      '{who} approved it; that decision stays on record.',
+    'withdraw.needsPasskey':
+      'This was approved with a passkey, so it takes a passkey to withdraw it. Open this page on the device where you use yours.',
+    'withdraw.done':
+      'Posted already, and stays posted: {names}.',
+    'withdraw.which':
+      'Will be stopped',
+    'withdraw.together':
+      'These documents post together, so all of them are stopped.',
+    'withdraw.needDocuments':
+      'Choose at least one document.',
+    'withdraw.askPayee':
+      'Has this money already been sent, to this payee and in this amount?',
+    'withdraw.askAccount':
+      'Has this money already left {account}, in this amount?',
+    'withdraw.askEach':
+      'Has the money already been sent, to this payee and in this amount?',
+    'withdraw.answerAll':
+      'The same answer for all',
+    'withdraw.choose':
+      'Choose an answer',
+    'withdraw.needMoney':
+      'Answer this first, for each payment.',
+    'withdraw.paysTo':
+      '{name}: {amount} to {to}',
+    'withdraw.paysFrom':
+      '{name}: {amount} from {account}',
+    'withdraw.money.sent':
+      'Yes',
+    'withdraw.money.sentOther':
+      'Yes, but another amount or another payee',
+    'withdraw.money.sentOtherAccount':
+      'Yes, but another amount, or from another account',
+    'withdraw.money.notSent':
+      'No',
+    'withdraw.money.unknown':
+      'I don’t know',
+    'withdraw.sent':
+      'This approval can’t be withdrawn because you said the money left as shown. It stays approved and still posts, so that the books show the money. If another detail is wrong, check with your accountant before reversing anything. Do not pay again.',
+    'withdraw.sentAll':
+      'This approval can’t be withdrawn: its documents post together, and you said the money of one of them left as shown. That doesn’t show that the others are right. If another detail is wrong, check with your accountant before reversing anything. Do not pay again.',
+    'withdraw.sentAsMuch':
+      'But the books already have a payment of the same amount: {payments}. If that is the money that was sent, this one wasn’t: answer “{no}”.',
+    'withdraw.sentStays':
+      'Sent, so it stays approved and still posts: {names}.',
+    'withdraw.then.sentOther':
+      'Will be stopped, and has to change to what was really sent: {names}.',
+    'withdraw.then.notSent':
+      'Will be stopped. Take care that it isn’t sent or paid out either: {names}.',
+    'withdraw.then.unknown':
+      'Will be stopped. Then find out whether the money was sent or paid out: {names}.',
+    'withdraw.receives':
+      'If this money has come in, the books don’t show it until this is posted.',
+    'withdraw.till':
+      'The session’s sales are missing from the books until it is posted.',
+    'withdraw.sale':
+      'If this sale is missing from the books, its tax return may also be incomplete. Check any invoice already issued and any return already filed.',
+    'withdraw.bill':
+      'If the supplier did send this, what you owe and its tax aren’t right in the books until it is posted.',
+    'withdraw.goods':
+      'If these goods have already moved, your stock doesn’t show it until this is posted.',
+    'withdraw.opensFrom':
+      'After this step, use Pacioli {version} or later for this company file.',
+    'withdraw.reason':
+      'Why?',
+    'withdraw.next':
+      'What happens to the draft?',
+    'withdraw.next.wait':
+      'Let it wait as it is',
+    'withdraw.next.waitHelp':
+      'It is asked for again as it is. Only {who} can approve it.',
+    'withdraw.next.waitHelpTill':
+      'It is asked for again from the session’s page. Only {who} can approve it.',
+    'withdraw.next.change':
+      'It has to change',
+    'withdraw.next.changeHelp':
+      'It is corrected or made again first, and then asked for again. Only {who} can approve it.',
+    'withdraw.late':
+      'Too late to stop: {names} posted before this. Nothing was withdrawn.',
+    'withdraw.lateCancel':
+      'Too late to stop: {names} was cancelled before this. Nothing was withdrawn.',
+    'withdraw.lateConfirm':
+      'Too late to stop: {names} was confirmed before this. Nothing was withdrawn.',
+    'withdraw.lateNext':
+      'What is wrong can be put right on its own page.',
+    'withdraw.lateRest':
+      'The rest still counts as approved. You can stop it below; what you wrote is kept.',
+    'withdraw.kept':
+      'What you wrote: “{reason}”',
+    'withdraw.failed':
+      'Not stopped. The approval still counts, and this can still be posted. Try again.',
+    'withdraw.notKept':
+      'Your answer about the money isn’t kept',
+    'withdraw.notKeptEach':
+      'The approval for {name} was already withdrawn on another screen. The answer kept from there on whether the money had been sent: “{kept}”. Your answer: “{mine}”.',
+    'withdraw.notKeptThen':
+      'Find out which is right, for instance on the bank statement, before this is approved again or any money is sent. Tell the person who decides on it now. Otherwise the money can be sent twice, or not at all.',
+    'withdraw.unknown':
+      'No answer from Pacioli, so it isn’t known whether this was stopped. Load the page again before you rely on it.',
+    'withdraw.changed':
+      'Nothing was stopped now: it was decided on another screen meanwhile. The page shows how it stands.',
+    'withdraw.needThen':
+      'Choose what happens to the draft.',
+    'withdraw.lateGone':
+      '{names}: the draft was discarded before this.',
+    'withdraw.lateHeld':
+      'Nothing was withdrawn: this approval changed meanwhile, and you can’t withdraw it any more.',
+    'withdraw.held':
+      'Not posted yet: {names}. The top of this page shows whether this approval still counts.',
+    'withdraw.lateNothing':
+      'Nothing was withdrawn.',
+    'withdraw.lateGoneMoney':
+      'Was the money sent? Check the bank statement and existing payments first. If the transfer is missing from the books, record it once. Do not send money again.',
+    'withdraw.heldCancel':
+      'Not cancelled yet: {names}. The top of this page shows whether this approval still counts.',
+    'withdraw.heldConfirm':
+      'Not confirmed yet: {names}. The top of this page shows whether this approval still counts.',
+    'withdraw.heldTogether':
+      'Not stopped, and can still be posted: {names}. These documents belong together: once one of them has posted, the rest can’t be withdrawn here.',
+    'withdraw.partly':
+      'Not stopped: {names}. This can still be posted. Already withdrawn on another screen: {others}. Look at what is left, then try again.',
+    'withdrawn.limitsBatch':
+      'These don’t post with this approval. Nothing outside Pacioli is stopped by it: no bank transfer, no e-invoice, no delivery.',
+    'moneyLater.title':
+      'Was the money sent?',
+    'moneyLater.limits':
+      'Pacioli doesn’t see your bank. Compare this with the bank statement before you answer, and before you send anything again.',
+    'moneyLater.answer':
+      'Say whether it was sent',
+    'moneyLater.change':
+      'Change the answer',
+    'moneyLater.itIs':
+      '{name} is this money',
+    'moneyLater.notSent':
+      'No. It isn’t on the bank statement up to today, and isn’t waiting at the bank either.',
+    'moneyLater.sent':
+      'Yes, to this payee and in this amount',
+    'moneyLater.sentAccount':
+      'Yes, from this account and in this amount',
+    'moneyLater.on':
+      'On which day did it leave, by the bank statement?',
+    'moneyLater.which':
+      'Which of these is that money? Choose all that belong to it.',
+    'moneyLater.noneThere':
+      'The books have no payment yet that could be it.',
+    'moneyLater.payment':
+      '{name}, {day}: {amount} to {to}',
+    'moneyLater.paymentNoParty':
+      '{name}, {day}: {amount}',
+    'moneyLater.notInBooks':
+      'If it isn’t in the books yet, choose none and save. Then tell your agent what the bank statement shows: amount, payee and day.',
+    'moneyLater.sentBack':
+      'Did the bank send the money back? Then the books need both: the money out, and the money back.',
+    'moneyLater.needMoney':
+      'Choose an answer.',
+    'moneyLater.needDay':
+      'Enter the day on the bank statement.',
+    'moneyLater.needDayRange':
+      'This day can’t be right: it is after today, or more than a year before the payment’s own date.',
+    'moneyLater.save':
+      'Save the answer',
+    'moneyLater.toMonthEnd':
+      'Back to Month end',
+    'moneyLater.failed':
+      'Not saved. Try again.',
+    'moneyLater.unknown':
+      'No answer from Pacioli, so it isn’t known whether this was saved. Load the page again to see it.',
+    'moneyLater.needsPasskey':
+      'This was approved with a passkey, so it takes a passkey to answer. Open this page on the device where you use yours.',
+    'moneyLater.next.waits':
+      '{request} waits for this payment already, with the day it left: approve it, the books need it. Don’t send the money again.',
+    'moneyLater.next.waitsDated':
+      '{request} waits for this payment, but it is dated {dated}, and the money left on {on}. Reject it, and have your agent discard the draft and enter it again with {on}. Don’t send the money again.',
+    'moneyLater.next.waitsChanged':
+      '{request} asks for something else than what was sent. Reject it, and have your agent discard the draft and enter the payment again as it was sent, with {on}. Don’t send the money again.',
+    'moneyLater.next.reject':
+      '{request} still asks for the payment as it was withdrawn. Reject it, unless that money is to be sent as well.',
+    'moneyLater.next.rejectOld':
+      'Reject {request}: it isn’t for the payment as it was sent.',
+    'moneyLater.next.same':
+      'Ask your agent to request the approval again: the books need this payment. Don’t send it again.',
+    'moneyLater.next.sameDated':
+      'The draft is dated {dated}, but the money left on {on}. Have your agent discard it, enter it again with {on}, and request the approval: the books need this payment. Don’t send it again.',
+    'moneyLater.next.changed':
+      'The draft has changed since. Have your agent discard it and enter the payment again as it was sent, with {on}. Don’t send it again.',
+    'moneyLater.next.gone':
+      'The draft was discarded. Have your agent enter the payment again as it was sent, with {on}. Don’t send it again.',
+    'moneyLater.next.enter':
+      'Have your agent enter this payment as it was sent, with {on}. Don’t send the money again.',
+    'moneyLater.next.entered':
+      'Entered since for the same amount, and not posted yet: {entered}. If that is this payment, don’t have it entered once more: it has to be dated {on} and approved. If it isn’t, have your agent enter this payment as it was sent, with {on}. Don’t send the money again.',
+    'moneyLater.next.inBooks':
+      'The books have this payment: {payments}.',
+    'moneyLater.next.wrongDay':
+      'The money left on {on}, but the books have it on another day: {payments}. Have your agent cancel that payment and enter it again with {on}. Don’t send the money again.',
+    'moneyLater.next.already':
+      'The books have this payment already: {payments}. {request} would enter it once more: reject it.',
+    'moneyLater.next.spare':
+      'The draft {name} would enter it once more: have your agent discard it.',
+    'moneyLater.next.otherDay':
+      'It left on {on}, and the books have a payment of the same amount already: {payments}. Compare that with the bank statement.',
+    'moneyLater.next.otherDayYes':
+      'If that is this money, say so with its button below. If its day in the books is wrong, have your agent cancel it and enter it again with {on}.',
+    'moneyLater.next.otherDayYesSame':
+      'If that is this money, say so with its button below.',
+    'moneyLater.next.otherDayNo':
+      'If it is another payment, leave the button alone. The books then need this one as well:',
+    'moneyLater.next.posted':
+      '{name} was posted with something else than what was sent. Have your agent compare it with the bank statement and correct it. Don’t send the money again.',
+    'moneyLater.next.twice':
+      'It is posted. Whether it was sent once or twice isn’t known: compare it with the bank statement.',
+    'withdrawn.title':
+      'Approval withdrawn',
+    'withdrawn.titleOwner':
+      'Posting stopped by owner',
+    'withdrawn.titleOwnerCancel':
+      'Cancellation stopped by owner',
+    'withdrawn.titleOwnerConfirm':
+      'Confirmation stopped by owner',
+    'withdrawn.by':
+      '{who}, {at}: “{reason}”',
+    'withdrawn.byNoDate':
+      '{who}: “{reason}”',
+    'withdrawn.documents':
+      'Not posted by this approval any more: {names}.',
+    'withdrawn.andMore':
+      '{names} and {count} more',
+    'withdrawn.limits':
+      'Nothing of it posts with this approval. Nothing outside Pacioli is stopped by it: no bank transfer, no e-invoice, no delivery.',
+    'withdrawn.limitsCancel':
+      'Nothing is cancelled with this approval: the document stays as it is.',
+    'withdrawn.limitsConfirm':
+      'Nothing is confirmed with this approval.',
+    'withdrawn.checkMoney':
+      'Find out whether the money was sent or paid out: {names}.',
+    'withdrawn.moneyUnknown':
+      'When the approval was withdrawn, nobody knew whether this money had been sent. Find that out before you approve it or send anything.',
+    'withdrawn.moneySentOther':
+      'Money had already been sent, in another amount or to another payee. Compare this with the bank statement before you approve it, and don’t send it again.',
+    'withdrawn.moneySent':
+      'It was sent on {on}, to this payee and in this amount. Approve it for the books, and don’t send it again.',
+    'withdrawn.moneySentDated':
+      'It was sent on {on}, to this payee and in this amount, but this request is dated {dated}. Reject it, and have your agent enter it with the day it left. Don’t send it again.',
+    'withdrawn.moneySentAs':
+      'The money of the withdrawn one was sent on {on}. Find out whether this is the same payment before you approve it, and don’t send it again.',
+    'withdrawn.moneySentInBooks':
+      'The money of the withdrawn one was sent on {on}, and the books have it already: {payments}. Approve this only if it is another payment.',
+    'withdrawn.moneySentMaybe':
+      'The money of the withdrawn one was sent on {on}, and the books have a payment of the same amount already: {payments}. Find out whether that is this money before you approve this, or it may be entered twice. Don’t send it again.',
+    'withdrawn.moneySentMaybeDated':
+      'It was sent on {on}, but this request is dated {dated}, and the books have a payment of the same amount already: {payments}. Reject this request. If that isn’t this money, have your agent enter this payment again with the day it left. Don’t send it again.',
+    'withdrawn.moneyNotSent':
+      '{who} said on {at} that the money wasn’t sent.',
+    'withdrawn.above.title':
+      'Sent already: read this before you decide',
+    'withdrawn.above.inBooks':
+      'The books have that money already: {payments}. Approve this only if it is another payment.',
+    'withdrawn.above.maybe':
+      'It left on {on}, and the books have a payment of the same amount already: {payments}. Find out whether that is this money before you approve this.',
+    'withdrawn.above.dated':
+      'It left on {on}, but this request says {dated}. Reject it, and have your agent ask for one with the day the bank shows.',
+    'withdrawn.otherMoney':
+      'Another amount was sent, or to another payee: {names}. Tell your agent what the bank statement shows: amount, payee and day. The books need that payment. Did it go to the wrong one? Ask your bank at once.',
+    'withdrawn.laterNotSent':
+      '{who}, {at}: the money of {name} wasn’t sent.',
+    'withdrawn.laterSent':
+      '{who}, {at}: the money of {name} was sent on {on}, to this payee and in this amount.',
+    'withdrawn.laterSentOther':
+      '{who}, {at}: instead of {name}, another amount was sent, or to another payee. In the books: {payments}.',
+    'withdrawn.opensFrom':
+      'Use Pacioli {version} or later for this company file.',
+    'withdrawn.askedAgain':
+      'Asked again as',
+    'withdrawn.onlyThey':
+      'Only {who} can approve it.',
+    'withdrawn.who':
+      '{name} or the owner',
+    'withdrawn.whoOwner':
+      'the owner',
+    'withdrawn.notAsked':
+      'It wasn’t asked for again by itself. Your agent has to ask again, and only {who} can approve it.',
+    'withdrawn.hasToChange':
+      'The draft has to change first. Then your agent asks again, and only {who} can approve it.',
+    'withdrawn.afterTitle':
+      'Asked again after its approval was withdrawn',
+    'withdrawn.afterTitleAs':
+      'The approval of {name}, a document like this one, was withdrawn',
+    'withdrawn.nearbyTitle':
+      'Withdrawn lately for the same customer or supplier',
+    'withdrawn.nearbyNext':
+      'If this one replaces it, check that what was wrong has been put right.',
+    'withdrawn.times':
+      'First asked {first}; asked again {again}.',
+    'withdrawn.personOnly':
+      'Its approval was withdrawn before, so a person has to approve it, not a Delegate.',
+    'withdrawn.overruled':
+      'This approval doesn’t count: an earlier one of the same document was withdrawn, so only the person who withdrew it, or the owner, can approve it.',
+    'withdrawn.overruledAs':
+      'This approval doesn’t count: that of {name}, a document like it, was withdrawn, so only the person who withdrew it, or the owner, can approve this one.',
+    'withdrawn.leftOut':
+      'Its approval was withdrawn.',
+    'withdrawn.leftOutAs':
+      'The approval of {name}, a document like it, was withdrawn.',
+    'withdrawn.leftOutRest':
+      'The others can still be posted.',
+    'withdrawn.leftOutAll':
+      'Nothing more of this batch will be posted.',
     'settles.title': 'What this payment settles',
     'distChecks.title': 'For your tax preparer',
     'distChecks.intro': 'Checked when this distribution was asked for. They don’t stop the approval and aren’t part of what you sign: your tax preparer reads them.',
@@ -9505,6 +9834,8 @@ export default language({
     'rules.request.state.pending':
       '(waiting)',
     // Issue 392: money that went out still counts for its days.
+    'rules.request.state.withdrawn':
+      '(approval withdrawn; still counts towards this rule’s limit)',
     'rules.request.state.cancelled':
       '(posted, cancelled since: money that went out still counts for the rule’s days)',
     'rules.request.counted.total':
@@ -10062,6 +10393,74 @@ export default language({
     'close.equityOut': "Capital counted outside equity at the period's end: {count}",
     'close.equityOutLink': 'See it on the Balance Sheet',
     'lateBills.title': 'Bills with a part in the wrong year’s costs: {count}. It stops nothing here, but correct it before a return for either year is filed.',
+    'close.withdrawn.titleOpen':
+      'Withdrawn payments whose money isn’t settled yet: {count}. It stops nothing here.',
+    'close.withdrawn.title':
+      'Approvals withdrawn for this period: {count}. It stops nothing here.',
+    'close.withdrawn.others':
+      'Show other withdrawals ({count})',
+    'close.withdrawn.show':
+      'Show them ({count})',
+    'close.withdrawn.cut':
+      'And {count} more.',
+    'close.withdrawn.row':
+      '{name}, {date}: {who} withdrew the approval on {at}.',
+    'close.withdrawn.rowCancel':
+      '{name}, {date}: {who} withdrew the approval to cancel it on {at}.',
+    'close.withdrawn.answer':
+      '{who} or the owner can answer on {approval}.',
+    'close.withdrawn.answerOwner':
+      'The owner can answer on {approval}.',
+    'close.withdrawn.noAnswer':
+      'A backup was put back since, so it can’t be answered in Pacioli.',
+    'close.withdrawn.moved':
+      'If it belongs to {period}, that period’s costs, income or tax aren’t complete without it.',
+    'close.withdrawn.instead':
+      'Entered since, and may stand for it: {names}.',
+    'close.withdrawn.money.unknown':
+      'Nobody knows yet whether the money was sent. Compare it with the bank statement first, and don’t send it again before that.',
+    'close.withdrawn.money.unknownPosted':
+      'Whether it was sent once or twice isn’t known: compare it with the bank statement.',
+    'close.withdrawn.money.sentOther':
+      'Another amount was sent, or it went to another payee or from another account. Tell your agent what the bank statement shows, so that the books have it, and then name that payment.',
+    'close.withdrawn.money.sent':
+      'The money was sent on {on}, but the books don’t have this payment yet. Don’t send it again.',
+    'close.withdrawn.money.sentOtherDay':
+      'The money was sent on {on}, and the books have a payment of the same amount already: {payments}. Say whether that is this money. If it isn’t, the books still need this one. Don’t send it again.',
+    'close.withdrawn.money.wrongDay':
+      'The money was sent on {on}, but the books have it on another day: {payments}. Have your agent cancel that payment and enter it again with {on}. Don’t send it again.',
+    'close.withdrawn.state.waits':
+      'Asked for again as {request}: it waits for a decision.',
+    'close.withdrawn.state.blocked':
+      'Asked for again as {request}, but that can’t be approved or posted as it is.',
+    'close.withdrawn.state.approvedAgain':
+      'Approved again by {by} ({request}), not posted yet.',
+    'close.withdrawn.state.posted':
+      'Posted since.',
+    'close.withdrawn.state.confirmed':
+      'Confirmed since.',
+    'close.withdrawn.state.cancelled':
+      'Cancelled since.',
+    'close.withdrawn.state.rejected':
+      'Rejected by {by} ({request}).',
+    'close.withdrawn.state.draft':
+      'Still a draft: nobody has asked for it again.',
+    'close.withdrawn.state.gone':
+      'The draft isn’t there any more.',
+    'close.withdrawn.state.otherDocument':
+      'A backup was put back since, and another document has this number now.',
+    'close.withdrawn.state.stands':
+      'It is still in the books.',
+    'close.withdrawn.changed.date':
+      'Its date was {was} and is now {is}.',
+    'close.withdrawn.changed.amount':
+      'Its amount was {was} and is now {is}.',
+    'close.withdrawn.changed.party':
+      'Customer or supplier: before {was}, now {is}.',
+    'close.withdrawn.changed.account':
+      'Account: before {was}, now {is}.',
+    'close.withdrawn.changed.more':
+      'It was changed in other ways, too: compare it with the withdrawn request.',
     'close.waiting.title':
       'Debit notes whose goods haven’t gone back to the supplier in the books: {count}. It stops nothing here.',
     'close.waiting.note':
@@ -17178,6 +17577,9 @@ export default language({
     'settings.log.action.workspace_bound': 'Workspace linked: {id}',
     'settings.log.action.workspace_unbound': 'Workspace unlinked: {id}',
     'settings.log.action.decide_cancel': 'Cancellation decided: {name}',
+    'settings.log.action.approval_withdrawn': 'Approval withdrawn: {name}',
+    'settings.log.action.withdrawal_answered':
+      'Said later whether the money was sent: {name}',
     'settings.log.action.reject_clock_behind':
       'Rejected; the computer’s clock was earlier than at the approval: {name}',
     'home.zone.fallback':

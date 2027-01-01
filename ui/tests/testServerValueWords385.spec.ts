@@ -90,6 +90,7 @@ const SETS: Record<string, string[]> = {
     approved: true,
     pending: true,
     cancelled: true,
+    withdrawn: true,
   }),
   'rules.signIn.': every<SignInState>({
     same: true,

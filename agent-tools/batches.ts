@@ -160,7 +160,10 @@ import {
   takenBackError,
   takenBackIn,
   timeOfNo,
+  withdrawnError,
 } from './lastDecision';
+import { isOvertaken, WITHDRAWN } from './withdrawals';
+import { withWithdrawals } from './withdrawnViews';
 import type { Overruled } from './lastDecision';
 import { blockedBatch } from './batchRest';
 import { returnsMovedSentence, returnsMovedSince } from './returnsMoved';
@@ -1027,7 +1030,7 @@ export async function listBatches(
   return filters.limit ? out.slice(0, filters.limit) : out;
 }
 
-async function nextBatchId(fyo: Fyo): Promise<string> {
+export async function nextBatchId(fyo: Fyo): Promise<string> {
   const rows = (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH, {
     fields: ['name'],
   })) as { name: string }[];
@@ -1961,7 +1964,9 @@ export async function requestBatchApproval(
   // Issue 383: nor one that a later rejection took back for a document of it.
   let overruled: OverruledBatchRequest | null = null;
   const takenBack = async (b: BatchRecord) => {
-    if (b.status !== 'approved') return false;
+    // Issue 268: one from before a withdrawal can't be approved any more.
+    if (b.status !== 'approved')
+      return await isOvertaken(fyo, { ...b, isBatch: true }, documents);
     const taken = await takenBackIn(fyo, b, await getBatchItems(fyo, b.id));
     if (taken.length)
       overruled ??= {
@@ -1977,12 +1982,15 @@ export async function requestBatchApproval(
   };
   // Nor an agent's with only a draft that was ever rejected: in an older file
   // the times can be the wrong way round (the clock went back), so it is
-  // decided anew. A till session's has a drafter too.
+  // decided anew. A till session's has a drafter too. Not for a withdrawal: a
+  // later request goes by its number (withdrawals.ts), never by a time.
   const askAnew = async (b: BatchRecord) =>
     b.status === 'approved' &&
     !draftedBy &&
     documents.length === 1 &&
-    (await rejectionsOf(fyo, { ...documents[0], action: 'submit' })).length > 0;
+    (await rejectionsOf(fyo, { ...documents[0], action: 'submit' })).some(
+      (r) => !r.withdrawal
+    );
   // Issue 407: nor one asked for with another exemption of a customer, or that
   // a Delegate approved and a person has to.
   const remarked = new Set<string>();
@@ -2957,6 +2965,7 @@ export async function describeBatch(
   return {
     ...byRules,
     ...rejected,
+    ...(await withWithdrawals(fyo, batch)),
     id: batch.id,
     kind: 'batch',
     action: batch.action,
@@ -4907,12 +4916,14 @@ async function decideBatchNow(
     const now = {
       ...batch,
       approverKind: input.approverKind,
+      approverCredential: credential,
       decidedAt: new Date().toISOString(),
     };
     const rejections = await rejectionsIn(
       fyo,
       items,
-      input.approverKind === 'human' ? undefined : now
+      now,
+      input.approverKind === 'human'
     );
     await assertDraftApprovable(
       fyo,
@@ -5589,6 +5600,17 @@ export async function findBatchItemFor(
       if (lapse.code === APPROVER_SIGN_IN_UNVERIFIED)
         unverified.push({ id: batch.id, words: lapse.message });
       if (lapse.code === 'APPROVER_KEY_REPLACED') keyReplaced.push(batch.id);
+      // Issue 268: withdrawn by a person; it says who may decide now.
+      if (lapse.code === WITHDRAWN)
+        overruled ??= await withdrawnError(
+          fyo,
+          {
+            ...{ schemaName: args.schemaName, name: args.name },
+            action: 'submit',
+          },
+          batch.id,
+          { field: 'name', batchId: batch.id }
+        );
       continue;
     }
     if (!contentMatches(item, args.currentContent)) {

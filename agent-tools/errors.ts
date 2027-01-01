@@ -140,6 +140,8 @@ export type AgentToolErrorCode =
   | 'APPROVAL_REQUIRED'
   | 'APPROVAL_PENDING'
   | 'APPROVAL_REJECTED'
+  /** Issue 268: a person withdrew it before it posted. */
+  | 'APPROVAL_WITHDRAWN'
   | 'APPROVAL_STALE'
   | 'APPROVAL_INVALID'
   | 'APPROVAL_RULES_UNVERIFIED'
@@ -220,6 +222,7 @@ const APPROVAL_CODES = [
   'APPROVAL_REQUIRED',
   'APPROVAL_PENDING',
   'APPROVAL_REJECTED',
+  'APPROVAL_WITHDRAWN',
   'APPROVAL_STALE',
   'APPROVAL_INVALID',
   'APPROVAL_RULES_UNVERIFIED',
@@ -287,6 +290,7 @@ export function httpStatusFor(code: AgentToolErrorCode): number {
     case 'APPROVAL_PENDING':
     case 'APPROVAL_WAITS_FOR_OWNER':
     case 'APPROVAL_REJECTED':
+    case 'APPROVAL_WITHDRAWN':
     case 'APPROVAL_STALE':
     case 'APPROVAL_RULES_NOT_MET':
     case 'POSTING_REFUSED':

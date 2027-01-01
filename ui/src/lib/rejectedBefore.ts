@@ -323,6 +323,11 @@ export function overruledWords(
   newer: string | null,
   draft = false
 ): string {
+  // Issue 268: of its own withdrawal the page says more (WithdrawnNotice).
+  if (o.why === 'WITHDRAWN' || o.why === 'NEEDS_WITHDRAWER')
+    return o.as
+      ? t('withdrawn.overruledAs', { name: o.as })
+      : t('withdrawn.overruled');
   const person = o.why === 'NEEDS_PERSON';
   const of = draft ? 'rejectedBefore.draft' : 'rejectedBefore';
   const says = o.undoes

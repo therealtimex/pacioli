@@ -13,6 +13,7 @@
  */
 import type { PurchaseAnswerBody } from './purchaseAnswers';
 import type { NotesShown } from './notesShown';
+import type { LaterSaid, WithdrawnView, WithdrawSaid } from './withdraw';
 import type { Approval, ApproverKind, Batch } from './view';
 import { ADDRESS_GATE, ApiError } from './apiError';
 import type {
@@ -1522,6 +1523,82 @@ export function createApi(
         'POST',
         'api/approvals/changes/discard',
         body
+      ),
+    /** Issue 268: until it has posted; of a batch, the documents named. */
+    withdraw: (
+      token: string,
+      id: string,
+      input: WithdrawSaid & { approverId: string }
+    ) =>
+      changing(
+        call<{ replayed: boolean; withdrawn: WithdrawnView }>(
+          token,
+          'POST',
+          `api/approvals/${encodeURIComponent(id)}/withdraw`,
+          { approverKind: 'human', ...input }
+        )
+      ),
+    startWithdrawalOnDevice: (
+      token: string,
+      id: string,
+      input: WithdrawSaid & { by: string }
+    ) =>
+      call<{ ceremony: string; options: SignOptions }>(
+        token,
+        'POST',
+        `api/device/withdrawals/${encodeURIComponent(id)}/start`,
+        input
+      ),
+    withdrawOnDevice: (
+      token: string,
+      ceremony: string,
+      signature: DeviceSignature
+    ) =>
+      changing(
+        call<{ withdrawn: WithdrawnView }>(
+          token,
+          'POST',
+          `api/device/withdrawals/signed/${encodeURIComponent(ceremony)}`,
+          signature
+        )
+      ),
+    /** Issue 268: whether the money of a withdrawn payment was sent. */
+    sayMoneyLater: (
+      token: string,
+      id: string,
+      input: LaterSaid & { approverId: string }
+    ) =>
+      changing(
+        call<{ replayed: boolean }>(
+          token,
+          'POST',
+          `api/approvals/${encodeURIComponent(id)}/money`,
+          { approverKind: 'human', ...input }
+        )
+      ),
+    startMoneyLaterOnDevice: (
+      token: string,
+      id: string,
+      input: LaterSaid & { by: string }
+    ) =>
+      call<{ ceremony: string; options: SignOptions }>(
+        token,
+        'POST',
+        `api/device/withdrawn-money/${encodeURIComponent(id)}/start`,
+        input
+      ),
+    sayMoneyLaterOnDevice: (
+      token: string,
+      ceremony: string,
+      signature: DeviceSignature
+    ) =>
+      changing(
+        call<{ later: unknown }>(
+          token,
+          'POST',
+          `api/device/withdrawn-money/signed/${encodeURIComponent(ceremony)}`,
+          signature
+        )
       ),
     startOnDevice: (
       token: string,

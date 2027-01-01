@@ -68,6 +68,7 @@ const LISTED: [why: string, names: string[]][] = [
       'agent-tools/signInsBeside.ts memory slotsMemory',
       'agent-tools/sources/store.ts links',
       'agent-tools/whatif/session.ts opener',
+      'agent-tools/withdrawnNote.ts memory',
       'agent-tools/writeQueue.ts actBegins actEnds',
       'backend/patches/repairReturnPostings.ts planner',
       'server/companyFolders.ts root',

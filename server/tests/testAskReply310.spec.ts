@@ -674,6 +674,69 @@ test('310 answers: the document changed too, so nobody is asked to post as appro
   t.end();
 });
 
+test('268 answers: a withdrawn approval has no part in it any more', async (t) => {
+  const withdraw = async (id: string, more: Any = {}) => {
+    const r = await send('POST', `/api/approvals/${id}/withdraw`, OWNER, {
+      ...{ approverKind: 'human', ...act, ...more },
+    });
+    if (r.status !== 200) throw new Error(JSON.stringify(r.json));
+  };
+  const numbersOf = (r: Any) => r.json.details?.toldReplies as number[];
+
+  const name = await linked(await draft());
+  const first = await requested(name);
+  t.equal((await decide(first)).status, 200);
+  const stop = await post(name);
+  const told = numbersOf(stop);
+  t.ok(told?.length, 'approved, and one answer wasn’t shown');
+  await withdraw(first);
+  for (const [toldReplies, label] of [
+    [undefined, 'not that the approval stays valid'],
+    [told, 'the owner’s yes to that answer was for the approval withdrawn'],
+  ] as const) {
+    const r = await post(name, toldReplies as number[]);
+    // It is asked for again at once, and waits for the owner.
+    t.deepEqual([r.status, r.json.code], [409, 'APPROVAL_PENDING'], label);
+  }
+  const second = await requested(name);
+  t.notEqual(second, first);
+  t.deepEqual(
+    (await decide(second, [])).json.details,
+    { reason: 'ANSWERS_NOT_SHOWN', answers: told },
+    'the new request has to show it'
+  );
+  t.equal((await decide(second, told)).status, 200);
+  const later = await fromHoa('2026-06-20');
+  const since = await post(name);
+  t.deepEqual(
+    [since.json.code, numbersOf(since)],
+    ['ANSWER_SINCE_APPROVAL', [later]],
+    'only what came after the new approval'
+  );
+  t.equal((await post(name, [later])).status, 200);
+  t.ok(await isPosted(name));
+
+  // One of a batch: asked for again alone, with the answers on its page.
+  const [stays, goes] = [await draft(), await linked(await draft())];
+  const { batch } = await made('request_batch_approval', {
+    documents: [stays, goes].map((n) => ({
+      ...{ schemaName: 'SalesInvoice', name: n },
+    })),
+  });
+  t.equal((await decide(batch.id)).status, 200);
+  await withdraw(batch.id, {
+    documents: [{ schemaName: 'SalesInvoice', name: goes }],
+  });
+  const rest = await tool('submit_batch', { batchId: batch.id });
+  t.equal(rest.status, 200, JSON.stringify(rest.json).slice(0, 300));
+  t.deepEqual([await isPosted(stays), await isPosted(goes)], [true, false]);
+  const alone = await requested(goes);
+  t.equal((await decide(alone, [...told, later])).status, 200);
+  const done = await post(goes);
+  t.equal(done.status, 200, JSON.stringify(done.json).slice(0, 300));
+  t.end();
+});
+
 test('310 answers: what the owner keeps for themselves', async (t) => {
   const fyo = companyFyo()!;
   const name = await linked(await draft());
