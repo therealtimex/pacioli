@@ -44,6 +44,8 @@ export interface BilledLine {
    * by the bill, and keep `rate`.
    */
   own?: { rate: Money; near: number };
+  /** Posted to another account, as a service: no goods that are to come. */
+  isElsewhere?: true;
 }
 
 export interface PriceDifference {

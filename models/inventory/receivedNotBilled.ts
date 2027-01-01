@@ -1185,9 +1185,10 @@ export async function linesFor(
     (l) => cameLine(fyo, l)
   );
   const billLines = await read(PurchaseInvoiceItem, 'parent', invoices, [
-    ...['name', 'parent', 'item', 'rate', 'quantity', 'tax'],
+    ...['name', 'parent', 'item', 'rate', 'quantity', 'tax', 'account'],
     ...['itemDiscountAmount', 'itemDiscountPercent'],
   ]);
+  const account = fyo.singles.InventorySettings?.stockReceivedButNotBilled;
   const hasAny = (r: Row, fields: string[]) =>
     fields.some((f) => Math.abs(Number(r[f] ?? 0)) > 0);
   /**
@@ -1232,6 +1233,7 @@ export async function linesFor(
     const line: BilledLine = {
       ...billedLine(fyo, l, Number(head?.exchangeRate ?? 1) || 1),
       ...(net ? { own: { rate: net, near: half } } : {}),
+      ...(l.account === account ? {} : { isElsewhere: true }),
     };
     const part = vat.get(String(l.tax ?? ''));
     return part && head?.vatPostedTo === 'Cost'
@@ -1347,11 +1349,9 @@ function differences(
   // What is left is by the date: goods of a later day are still to come.
   const inBy = goodsOf({ ...its, receipts: its.inBy });
   const apart = withoutWaiting(inBy.billed, its.waiting);
-  const { notBilled, notCome, ...now } = comparePrices(
-    inBy.came,
-    apart.billed,
-    true
-  );
+  const { notBilled, ...now } = comparePrices(inBy.came, apart.billed, true);
+  // Freight and other services on the bill aren't on the account.
+  const notCome = now.notCome.filter((l) => !l.isElsewhere);
   // All of it or nothing: what one item leaves can't be told from the rest.
   const { orders, receipts } = its;
   if (
