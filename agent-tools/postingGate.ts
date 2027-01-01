@@ -66,8 +66,7 @@ import {
   findCurrentApproval,
   listApprovalRecords,
   markConsumed,
-  livePaymentsError,
-  livePaymentsOf,
+  paymentsInTheWay,
   tillSessionDocumentError,
   uncheckableWords,
   directionCorrectedSentence,
@@ -307,13 +306,8 @@ export const approvalsPostingGate: PostingGate = {
         );
       }
     } else {
-      const payments = await livePaymentsOf(fyo, request.doc);
-      if (payments.length) {
-        return deny(
-          request,
-          livePaymentsError(request.schemaName, request.name, payments)
-        );
-      }
+      const payments = await paymentsInTheWay(fyo, request.doc);
+      if (payments) return deny(request, payments);
     }
 
     const currentContent = approvalContentOf(request.content, action);
