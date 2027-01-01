@@ -3047,7 +3047,10 @@ export interface OrderVatView {
   next: string;
 }
 
-/** Month end's `otherPrices`, `orderVatLeft` and `orderDiscountLeft`. */
+/**
+ * Month end's `otherPrices`, `typedBillsLeft`, `orderVatLeft` and
+ * `orderDiscountLeft`.
+ */
 export interface OtherPricesLeft {
   count: number;
   account: string;
@@ -3071,6 +3074,14 @@ export interface OtherPricesLeft {
     documents: { schemaName: string; name: string }[];
     words: { en: string; vi: string; pl: string };
   }[];
+}
+
+/** Issue 434: Month end's `smallPricesLeft`, with the sum of each side. */
+export interface SmallPricesLeft extends OtherPricesLeft {
+  debit: string;
+  credit: string;
+  /** credit − debit. */
+  net: string;
 }
 
 /** Issue 422: Month end's `freeGoods`. */

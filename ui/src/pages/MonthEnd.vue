@@ -934,6 +934,18 @@ const owner = computed(hasOwnerMenu);
                 v-if="check.data.value.otherPrices"
                 :left="check.data.value.otherPrices"
               />
+              <!-- Issue 434: typed bills that may belong to such goods. -->
+              <OtherPriceNotice
+                v-if="check.data.value.typedBillsLeft"
+                :left="check.data.value.typedBillsLeft"
+                test="typed-bills-left"
+              />
+              <!-- Issue 434: prices rounded to tens, in one row. -->
+              <OtherPriceNotice
+                v-if="check.data.value.smallPricesLeft"
+                :left="check.data.value.smallPricesLeft"
+                test="small-prices-left"
+              />
               <!-- Issue 474: VAT that bills made from an order left. -->
               <OtherPriceNotice
                 v-if="check.data.value.orderVatLeft"

@@ -232,8 +232,11 @@ export interface AllLeftAtOtherPrice {
 
 type Read = typeof receivedNotBilled;
 type Kind = 'price' | 'vat' | 'discount';
+/** Issue 434: `typed`, of any kind, where its bill only may belong. */
+const isOn = (x: ReceiptNotBilled, list: Kind | 'typed') =>
+  x.isTyped ? list === 'typed' && !!leftBy(x) : leftBy(x)?.kind === list;
 /** What it left, and by how many lines, as each is rounded. */
-const leftBy = (
+export const leftBy = (
   x: ReceiptNotBilled
 ): { kind: Kind; amount: Money; lines: number } | null =>
   x.byPrice
@@ -262,19 +265,28 @@ export const discountLeftByOrders = (fyo: Fyo, toDate: string, read?: Read) =>
   leftOver(fyo, toDate, 'discount', read);
 
 /**
+ * Issue 434: the same for bills typed by themselves that may belong to goods
+ * without a bill, by any of the three. `read` has them paired.
+ */
+export const leftByTyped = (
+  fyo: Fyo,
+  toDate: string,
+  read: Read = (of, day) => receivedNotBilled(of, day, true)
+) => leftOver(fyo, toDate, 'typed', read);
+
+/**
  * One of the lists. Entries and stock movements are read over all, as one can
  * be for a bill on any.
  */
 async function leftOver(
   fyo: Fyo,
   toDate: string,
-  kind: Kind,
+  kind: Kind | 'typed',
   /** Month end shares its reading of the account. */
   read: Read = receivedNotBilled
 ): Promise<AllLeftAtOtherPrice | null> {
   const then = await read(fyo, toDate);
-  if (!then.account || !then.receipts.some((x) => leftBy(x)?.kind === kind))
-    return null;
+  if (!then.account || !then.receipts.some((x) => isOn(x, kind))) return null;
   // An entry of a later day puts it right all the same: not entered twice.
   // From that day's start: the next day's can be stored as this one's, in UTC.
   const [later] = await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
@@ -284,7 +296,7 @@ async function leftOver(
   });
   const now = later ? await read(fyo, '9999-12-31') : then;
   const { named, unnamed } = await stillNamed(fyo, then, now);
-  const isOwn = (x: LeftAtOtherPrice) => leftBy(x.receipt)!.kind === kind;
+  const isOwn = (x: LeftAtOtherPrice) => isOn(x.receipt, kind);
   if (!named.some(isOwn)) return null;
   const { open, off } = await afterMoves(fyo, now, named);
   const its = open.filter(isOwn);

@@ -147,6 +147,57 @@ const orderVatLeft: OtherPricesLeft = {
     },
   ],
 };
+/** Issue 434, as agent-tools/pricesLeft.ts words them. */
+const typedLeft: OtherPricesLeft = {
+  ...left(false, 1),
+  amount: '80000',
+  summary: {
+    en: '1 separately entered bill may match goods receipts.',
+    vi: '1 hóa đơn nhập riêng có thể khớp với phiếu nhập kho.',
+    pl: 'pl',
+  },
+  todo: {
+    en: 'Check each suggested match against the supplier’s invoice. Pacioli hasn’t linked the documents. If they concern different purchases, make no entry for this suggestion. If they match or you’re unsure, show your accountant the documents and any earlier corrections before making an entry, entering another bill or cancelling anything. The “Goods received, not yet invoiced” report still shows the documents separately. If a correction is needed, include the receipt or bill number in the entry’s description to help Month end identify it.',
+    vi: 'Hãy đối chiếu từng trường hợp được gợi ý với hóa đơn của nhà cung cấp. Pacioli chưa liên kết các chứng từ này. Nếu chúng thuộc các lần mua khác nhau, đừng lập bút toán theo gợi ý này. Nếu chúng khớp hoặc bạn chưa chắc, hãy cho kế toán xem các chứng từ và mọi điều chỉnh trước đó trước khi lập bút toán, nhập thêm hóa đơn hoặc hủy chứng từ. Báo cáo “Hàng đã nhận, chưa có hóa đơn” vẫn hiển thị riêng các chứng từ. Nếu cần điều chỉnh, hãy ghi số phiếu nhập kho hoặc số hóa đơn trong phần diễn giải để giúp Pacioli nhận diện bút toán khi khóa sổ cuối tháng.',
+    pl: 'pl',
+  },
+  receipts: [
+    {
+      ...row(1),
+      amount: '-80000',
+      words: {
+        en: 'PREC-1001 (Green Hill Tea): may relate to the same purchase as PINV-1001. Tea box: 8 came in at 80,000 đồng, and PINV-1001 has 90,000 đồng. If they match, the difference for these documents on “Goods received, not yet invoiced” is 80,000 đồng debit.',
+        vi: 'PREC-1001 (Green Hill Tea): có thể thuộc cùng lần mua với PINV-1001. Hộp trà: 8 nhập với giá 80.000 đồng, trên PINV-1001 là 90.000 đồng. Nếu các chứng từ khớp nhau, chênh lệch của các chứng từ này trên tài khoản “Hàng đã nhận, chưa có hóa đơn” là Nợ 80.000 đồng.',
+        pl: 'pl',
+      },
+    },
+  ],
+};
+const smallLeft: OtherPricesLeft = {
+  ...typedLeft,
+  amount: '14',
+  summary: {
+    en: 'Small differences on “Goods received, not yet invoiced” · 1 receipt · 14 đồng credit.',
+    vi: 'Chênh lệch nhỏ trên tài khoản “Hàng đã nhận, chưa có hóa đơn” · 1 phiếu nhập kho · Có 14 đồng.',
+    pl: 'pl',
+  },
+  todo: {
+    en: 'Check the receipts, bills and any earlier corrections before making an entry. Confirm that the documents belong together. Rounding unit prices to the nearest ten may explain the differences. Don’t correct the same difference twice.',
+    vi: 'Trước khi lập bút toán, hãy kiểm tra các phiếu nhập kho, hóa đơn và mọi điều chỉnh trước đó. Hãy xác nhận các chứng từ thuộc cùng lần mua. Chênh lệch có thể do làm tròn đơn giá đến hàng chục. Đừng điều chỉnh cùng một khoản chênh lệch hai lần.',
+    pl: 'pl',
+  },
+  receipts: [
+    {
+      ...row(1),
+      amount: '14',
+      words: {
+        en: 'PREC-1001 (Green Hill Tea): Tea box: 10 came in at 222,740 đồng and were billed at 222,739 đồng (PINV-1001). The difference for these documents on “Goods received, not yet invoiced” is 14 đồng credit.',
+        vi: 'PREC-1001 (Green Hill Tea): Hộp trà: 10 nhập với giá 222.740 đồng, trên hóa đơn là 222.739 đồng (PINV-1001). Chênh lệch của các chứng từ này trên tài khoản “Hàng đã nhận, chưa có hóa đơn” là Có 14 đồng.',
+        pl: 'pl',
+      },
+    },
+  ],
+};
 type Props = {
   notes?: OtherPrice[];
   orderVats?: OrderVat[];
@@ -234,6 +285,24 @@ export default defineEntry({
       kind: 'other',
       label: 'The year’s last month in Vietnamese',
       render: () => show({ left: left(true) }, 'vi'),
+    },
+    {
+      id: 'typed-left',
+      kind: 'other',
+      label: 'At Month end: typed bills that may belong to goods',
+      render: () => show({ left: typedLeft }),
+    },
+    {
+      id: 'typed-left-vi',
+      kind: 'other',
+      label: 'The same in Vietnamese',
+      render: () => show({ left: typedLeft }, 'vi'),
+    },
+    {
+      id: 'small-left',
+      kind: 'other',
+      label: 'At Month end: prices rounded to tens, in one row',
+      render: () => show({ left: smallLeft }),
     },
     {
       id: 'order-vat',

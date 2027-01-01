@@ -28,6 +28,8 @@ const props = defineProps<{
   isOrderVat?: boolean;
   /** Issue 379: the same, for a discount. */
   isOrderDiscount?: boolean;
+  /** Issue 434: the name of another such list, for the specs. */
+  test?: string;
 }>();
 const inLang = (w: { en: string; vi: string; pl: string }) =>
   w[session.lang] ?? w.en;
@@ -83,7 +85,7 @@ const documents = (n: OtherPrice | OrderVat) => [
         ? 'order-vat-left'
         : isOrderDiscount
         ? 'order-discount-left'
-        : 'other-prices-left'
+        : test ?? 'other-prices-left'
     "
   >
     <p class="break-words">{{ inLang(left.todo) }}</p>

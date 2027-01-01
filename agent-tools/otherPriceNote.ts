@@ -121,7 +121,7 @@ export const SUM: Record<'one' | 'more', HouseholdWords> = {
     pl: ', razem {amount}',
   },
 };
-const LEFT: HouseholdWords = {
+export const LEFT: HouseholdWords = {
   en: '{item}: {units} came in at {came} and were billed at {billed} ({bill}).',
   vi: '{item}: {units} nhập với giá {came}, trên hóa đơn là {billed} ({bill}).',
   pl: '{item}: {units} przyjęto po {came}, a zafakturowano po {billed} ({bill}).',
@@ -295,9 +295,12 @@ export async function otherPricesLeft(
      */
     isSaid: (receipt: string, hasAmount: boolean) => boolean;
     read?: typeof receivedNotBilled;
+    /** Issue 434: read already, less what another list has (pricesLeft.ts). */
+    found?: Awaited<ReturnType<typeof leftAtOtherPrice>>;
   }
 ): Promise<OtherPricesLeft | null> {
-  const found = await leftAtOtherPrice(fyo, toDate, options.read);
+  const found =
+    options.found ?? (await leftAtOtherPrice(fyo, toDate, options.read));
   const its =
     found?.receipts.filter(
       (x) =>

@@ -179,6 +179,8 @@ test('issue 474: the same for a goods receipt whose bill is from the order', asy
     ['DocumentPage', ':order-vats="[orderVat]"'],
     ['MonthEnd', ':left="check.data.value.orderVatLeft"'],
     ['MonthEnd', ':left="check.data.value.orderDiscountLeft"'],
+    ['MonthEnd', ':left="check.data.value.typedBillsLeft"'],
+    ['MonthEnd', ':left="check.data.value.smallPricesLeft"'],
   ]) {
     const source = fs.readFileSync(
       path.join(SRC, `pages/${page}.vue`),
