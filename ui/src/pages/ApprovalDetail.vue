@@ -28,6 +28,7 @@ import {
 } from '../lib/view';
 import AverageRestNote from '../components/AverageRestNote.vue';
 import RestStaysNotice from '../components/RestStaysNotice.vue';
+import ReturnPriceNote from '../components/ReturnPriceNote.vue';
 import RelatedRecords from '../components/RelatedRecords.vue';
 import {
   drafterOf,
@@ -1391,6 +1392,12 @@ const ratesAbove = computed(
               :rests="approval.closedOrder"
               :title="t(`closedOrder.${approval.closedOrder.kind}`)"
               data-test="closed-order"
+            />
+            <!-- Issue 489: a return that posts another amount than its prices. -->
+            <ReturnPriceNote
+              v-if="approval.returnPrice"
+              :rows="approval.returnPrice"
+              :currency="companyCurrency"
             />
             <!-- Issue 404: goods sent back at average cost. -->
             <AverageRestNote

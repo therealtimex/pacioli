@@ -90,6 +90,7 @@ import {
 } from '../lib/tillPrices';
 import AverageRestNote from '../components/AverageRestNote.vue';
 import RestStaysNotice from '../components/RestStaysNotice.vue';
+import ReturnPriceNote from '../components/ReturnPriceNote.vue';
 import TillPricesNotice from '../components/TillPricesNotice.vue';
 import RulesOnRequest from '../components/RulesOnRequest.vue';
 import { rulesBlockers, rulesReason } from '../lib/approvalRules';
@@ -1984,6 +1985,13 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
                   :rests="item.closedOrder"
                   :title="t(`closedOrder.${item.closedOrder.kind}`)"
                   data-test="closed-order"
+                  class="mt-2 ml-0 sm:ml-11"
+                />
+                <!-- Issue 489: a return that posts another amount than its prices. -->
+                <ReturnPriceNote
+                  v-if="item.returnPrice"
+                  :rows="item.returnPrice"
+                  :currency="companyCurrency"
                   class="mt-2 ml-0 sm:ml-11"
                 />
                 <!-- Issue 404: goods sent back at average cost. -->

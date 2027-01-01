@@ -89,6 +89,18 @@ export interface AverageRestView {
 }
 
 /**
+ * Issue 489: a goods return to a supplier that posts another amount to goods
+ * received, not yet invoiced, than its units at the prices it states. `posts`
+ * below 0 is on the other side.
+ */
+export interface ReturnPriceView {
+  item: string;
+  account: string;
+  posts: string;
+  atPrice: string;
+}
+
+/**
  * Issues 440, 443 and 467: what can be off in the stock (restStays.ts).
  * `lines`: one for each item; `words`: what it means, and what to do.
  */
@@ -1444,6 +1456,8 @@ export interface ApprovalView extends RulesView {
   receiptDiscount?: ReceiptDiscount;
   /** Issue 404: display only, too (the signed posting holds the rows). */
   averageRest?: AverageRestView[];
+  /** Issue 489: it posts another amount than its prices say; display only. */
+  returnPrice?: ReturnPriceView[];
   /** Issue 440: what can stay on the cost of goods sold; display only. */
   restStays?: RestStaysView;
   /** The same after goods were used, or made into others. */
@@ -3095,6 +3109,8 @@ export interface BatchItemView extends DocumentFacts {
   receiptDiscount?: ReceiptDiscount;
   /** Issue 404: display only, too (the signed posting holds the rows). */
   averageRest?: AverageRestView[];
+  /** Issue 489: it posts another amount than its prices say; display only. */
+  returnPrice?: ReturnPriceView[];
   /** Issue 440: what can stay on the cost of goods sold; display only. */
   restStays?: RestStaysView;
   /** The same after goods were used, or made into others. */

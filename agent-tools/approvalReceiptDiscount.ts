@@ -30,6 +30,7 @@ import {
 } from 'models/inventory/receiptDiscountCorrection';
 import { noteSwaps, storedSwaps } from 'models/inventory/noteSwaps';
 import { noteBackParts } from 'models/inventory/receiptBilling';
+import { returnOffPrice } from 'models/inventory/returnOffPrice';
 import type { StockTransfer } from 'models/inventory/StockTransfer';
 import {
   decimalsOf,
@@ -41,11 +42,16 @@ import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { moneyToString } from './money';
 import { postedSplits } from './postedSplit';
-import type { AverageRestView, ReceiptDiscount } from './viewTypes';
+import type {
+  AverageRestView,
+  ReceiptDiscount,
+  ReturnPriceView,
+} from './viewTypes';
 
 interface Shown {
   receiptDiscount?: ReceiptDiscount;
   averageRest?: AverageRestView[];
+  returnPrice?: ReturnPriceView[];
 }
 
 /** `{ receiptDiscount }` for a purchase invoice with one; else nothing. */
@@ -75,7 +81,10 @@ async function discountOf(
   if (schemaName === ModelNameEnum.JournalEntry)
     return withCorrection(fyo, name);
   if (schemaName === ModelNameEnum.PurchaseReceipt)
-    return withReceiptReturn(fyo, name);
+    return {
+      ...(await withReceiptReturn(fyo, name)),
+      ...(await withReturnPrice(fyo, name)),
+    };
   if (
     schemaName !== ModelNameEnum.PurchaseInvoice ||
     !(await fyo.db.exists(schemaName, name))
@@ -408,6 +417,32 @@ async function withReceiptReturn(fyo: Fyo, name: string): Promise<Shown> {
     },
     ...average,
   };
+}
+
+/**
+ * Issue 489: a goods return that posts another amount to goods received, not
+ * yet invoiced, than its units at the prices it states. A draft's only.
+ */
+async function withReturnPrice(fyo: Fyo, name: string): Promise<Shown> {
+  if (!(await fyo.db.exists(ModelNameEnum.PurchaseReceipt, name))) return {};
+  const doc = (await fyo.doc.getDoc(ModelNameEnum.PurchaseReceipt, name, {
+    skipDocumentCache: true,
+  })) as StockTransfer;
+  try {
+    const off = await returnOffPrice(doc);
+    if (!off.length) return {};
+    return {
+      returnPrice: off.map(({ item, account, posts, atPrice }) => ({
+        item,
+        account,
+        posts: moneyToString(posts),
+        atPrice: moneyToString(atPrice),
+      })),
+    };
+  } catch {
+    // Can't post as it stands: the can't-post stop says why.
+    return {};
+  }
 }
 
 /** Issue 379: the last units of a place that take what is left of its value. */

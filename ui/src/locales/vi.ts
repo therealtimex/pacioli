@@ -11669,6 +11669,16 @@ export default language({
     'averageRest.left': 'Còn lại {units} đơn vị trong kho, giá {price} mỗi đơn vị.',
     'averageRest.ask':
       'Một phần số hàng này đã được sử dụng, chứ không phải đem bán. Hãy hỏi kế toán xem phần chênh lệch có thuộc {account} không.',
+    'returnPrice.title':
+      'Số tiền sẽ ghi sổ không khớp với số lượng và đơn giá trên phiếu trả hàng',
+    'returnPrice.debits':
+      'Theo đơn giá trên phiếu trả hàng, số tiền dự kiến ghi Nợ tài khoản {account} cho mặt hàng {item} là {atPrice}. Pacioli sẽ ghi Nợ {posts}.',
+    'returnPrice.credits':
+      'Theo đơn giá trên phiếu trả hàng, số tiền dự kiến ghi Nợ tài khoản {account} cho mặt hàng {item} là {atPrice}. Pacioli sẽ ghi Có {posts}.',
+    'returnPrice.nothing':
+      'Theo đơn giá trên phiếu trả hàng, số tiền dự kiến ghi Nợ tài khoản {account} cho mặt hàng {item} là {atPrice}. Pacioli sẽ không ghi số tiền nào vào tài khoản này cho mặt hàng đó.',
+    'returnPrice.approve':
+      'Trước khi duyệt, hãy kiểm tra hàng thực tế đã trả, phiếu nhập kho, số lượng và đơn giá. Hãy cho kế toán xem cả hai số tiền, kể cả khi đã trả hàng cho nhà cung cấp. Giá trị hàng tồn kho, giá vốn hàng bán hoặc chi phí của hàng đã sử dụng cũng có thể bị sai.',
     'controlFindings.title': 'Có thể bị trùng',
     'controlFindings.billExact': 'Có vẻ là cùng một hóa đơn với {others}: {what}.',
     'controlFindings.billLikely': 'Có thể là cùng một hóa đơn với {others}: cùng nhà cung cấp và tổng tiền, ngày cách nhau không quá một tuần.',

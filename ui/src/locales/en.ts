@@ -11904,6 +11904,16 @@ export default language({
     'averageRest.left': 'Units that stay in stock: {units}, at {price} each.',
     'averageRest.ask':
       'Some of these goods were used, not sold. Ask your accountant whether the difference belongs in {account}.',
+    'returnPrice.title':
+      'This return will record an amount that doesn’t match its units and prices',
+    'returnPrice.debits':
+      'At the prices on this return, the expected debit to {account} for {item} is {atPrice}. Pacioli would debit {posts}.',
+    'returnPrice.credits':
+      'At the prices on this return, the expected debit to {account} for {item} is {atPrice}. Pacioli would credit {posts} instead.',
+    'returnPrice.nothing':
+      'At the prices on this return, the expected debit to {account} for {item} is {atPrice}. Pacioli would post nothing to this account for it.',
+    'returnPrice.approve':
+      'Before approving, check what went back, the receipt, quantities and prices. Show your accountant both amounts, even if the goods have already gone back. Stock value and the cost of goods sold or used may also be wrong.',
     'controlFindings.title': 'This may be a duplicate',
     'controlFindings.billExact': 'It looks like the same bill as {others}: {what}.',
     'controlFindings.billLikely': 'It may be the same bill as {others}: the same supplier and total, dated no more than a week apart.',
