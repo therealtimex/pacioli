@@ -12504,9 +12504,9 @@ export default language({
     'beforeReturn.title':
       'Koszt towarów na tym dokumencie może być błędny',
     'beforeReturn.line':
-      '{item}: ten dokument ma datę {date}. Towar wrócił do dostawcy {returnDate} ({return}), a ten zwrot wprowadzono wcześniej.',
+      '{item}: ten dokument ma datę {date}. Pacioli najpierw uwzględnia zwrot do dostawcy {return}, choć ma on późniejszą datę ({returnDate}).',
     'beforeReturn.approve':
-      'Pacioli może przyjąć cenę sztuk, które wróciły do dostawcy. Przed zatwierdzeniem sprawdź, którego dnia towar sprzedano, zużyto lub przesunięto. Jeśli był to późniejszy dzień, poproś o poprawienie daty w szkicu na ten dzień. Jeśli data jest prawidłowa, najpierw pokaż ten dokument i zwrot księgowej lub księgowemu.',
+      'Pacioli może przyjąć koszt zwróconych sztuk. Przed zatwierdzeniem sprawdź, kiedy towar faktycznie sprzedano, zużyto lub przesunięto. Tylko jeśli data w szkicu jest błędna, poproś o jej poprawienie na rzeczywistą datę tej operacji. Jeśli data jest prawidłowa lub masz wątpliwości, przed zatwierdzeniem pokaż szkic i dokument zwrotu księgowej lub księgowemu.',
     'controlFindings.title': 'Możliwy duplikat',
     'controlFindings.billExact': 'Wygląda na tę samą fakturę co {others}: {what}.',
     'controlFindings.billLikely': 'Może to być ta sama faktura co {others}: ten sam dostawca i ta sama kwota, daty najwyżej tydzień od siebie.',

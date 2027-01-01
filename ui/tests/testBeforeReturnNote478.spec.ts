@@ -35,7 +35,9 @@ const row: BeforeReturnView = {
 test('issue 478: the return, both days, and what to do', async (t) => {
   const one = await said([row]);
   t.match(one, /Synthetic tea: .*PREC-1002/, 'the item and the return');
-  t.match(one, /Before approving, check the day/, 'what to do');
+  t.match(one, /Before approving, check when/, 'what to do');
+  t.match(one, /Only if the draft date is wrong/, 'a right date stays');
+  t.notOk(/later day/.test(one), 'and no other date is advised');
   t.notOk(/[₫$]|VND/.test(one), 'no amount');
   const rows = Array.from({ length: 7 }, (_, i) => ({
     ...row,

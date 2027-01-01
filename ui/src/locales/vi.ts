@@ -11682,9 +11682,9 @@ export default language({
     'beforeReturn.title':
       'Giá vốn của hàng trên chứng từ này có thể bị sai',
     'beforeReturn.line':
-      '{item}: chứng từ này ghi ngày {date}. Ngày {returnDate}, hàng đã được trả lại nhà cung cấp ({return}), và phiếu trả hàng đó đã được nhập trước.',
+      '{item}: chứng từ này ghi ngày {date}. Pacioli xử lý phiếu trả hàng cho nhà cung cấp {return} trước, dù phiếu đó ghi ngày {returnDate}, muộn hơn ngày trên chứng từ này.',
     'beforeReturn.approve':
-      'Pacioli có thể lấy đơn giá của số hàng đã trả lại. Trước khi duyệt, hãy kiểm tra ngày thực tế bán, sử dụng hoặc chuyển hàng. Nếu thực tế là một ngày sau đó, hãy yêu cầu sửa bản nháp theo ngày ấy. Nếu ngày đã đúng, hãy cho kế toán xem chứng từ này và phiếu trả hàng trước khi duyệt.',
+      'Pacioli có thể dùng giá vốn của số hàng đã trả lại. Trước khi duyệt, hãy kiểm tra ngày thực tế bán, sử dụng hoặc chuyển hàng. Chỉ khi bản nháp ghi sai ngày mới yêu cầu sửa lại theo ngày thực tế. Nếu ngày đã đúng hoặc bạn chưa chắc, hãy cho kế toán xem bản nháp và phiếu trả hàng trước khi duyệt.',
     'controlFindings.title': 'Có thể bị trùng',
     'controlFindings.billExact': 'Có vẻ là cùng một hóa đơn với {others}: {what}.',
     'controlFindings.billLikely': 'Có thể là cùng một hóa đơn với {others}: cùng nhà cung cấp và tổng tiền, ngày cách nhau không quá một tuần.',

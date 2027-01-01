@@ -11917,9 +11917,9 @@ export default language({
     'beforeReturn.title':
       'The cost of goods may be wrong on this document',
     'beforeReturn.line':
-      '{item}: this document is dated {date}. Goods went back to the supplier on {returnDate} ({return}), and that return was entered first.',
+      '{item}: this document is dated {date}. Pacioli processes supplier return {return} first, even though it is dated {returnDate}.',
     'beforeReturn.approve':
-      'Pacioli may use the price of units that went back. Before approving, check the day the goods were sold, used or moved. If it was a later day, have the draft corrected to that day. If the date is right, show this document and the return to your accountant first.',
+      'Pacioli may use the cost of units sent back. Before approving, check when the goods were actually sold, used or moved. Only if the draft date is wrong, have it corrected to the actual date. If the date is right or you’re unsure, show the draft and the return to your accountant before approving.',
     'controlFindings.title': 'This may be a duplicate',
     'controlFindings.billExact': 'It looks like the same bill as {others}: {what}.',
     'controlFindings.billLikely': 'It may be the same bill as {others}: the same supplier and total, dated no more than a week apart.',
