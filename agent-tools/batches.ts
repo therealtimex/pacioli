@@ -350,6 +350,7 @@ import { billedTwiceNote } from './billedTwice';
 import { leavesOut } from './leavesOut';
 import { creditedBeforeSentNote } from './creditedBeforeSent';
 import { moreThanLeft } from './moreThanLeft';
+import { invoicedAgainNotes } from './invoicedAgain';
 import { alsoInvoicedNote } from './looseInvoices';
 import { maybeReceivedNote } from './maybeReceived';
 import { maybeTwiceNote } from './maybeTwice';
@@ -2484,6 +2485,8 @@ export async function describeBatch(
     schemaName: string;
     name: string;
   } & BilledAgainView)[] = [];
+  // Issue 466: the books are read once for all of them.
+  const invoicedAgainOf = invoicedAgainNotes(fyo, items);
   // Issue 405: as the single approval's maybeTwice.
   const maybeTwices: ({
     schemaName: string;
@@ -2652,6 +2655,7 @@ export async function describeBatch(
           doc,
           items.filter((x) => x.schemaName === schemaName).map((x) => x.name)
         )) ??
+        (await invoicedAgainOf(doc)) ??
         (await maybeReceivedNote(
           doc,
           items

@@ -1,0 +1,3 @@
+### Added
+
+- **Pacioli now asks whether the same goods have been invoiced twice** (Refs #466). If your agent enters a sales invoice or supplier’s bill without linking it to an order, shipment or goods receipt, the approval page can now name one or more invoices or bills that may cover the same goods. This works in a batch too. The warning doesn’t block approval. A repeat sale or purchase can be genuine. The check looks for customers or suppliers whose goods consistently came before their invoices over the past year. Even if there’s no warning, compare the draft with the deliveries and invoices before you approve it.

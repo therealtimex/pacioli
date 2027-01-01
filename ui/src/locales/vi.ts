@@ -13292,7 +13292,7 @@ export default language({
     'maybeTwice.batch':
       'Hãy so sánh từng bản nháp dưới đây với các chứng từ nêu dưới bản nháp đó. Nếu có chứng từ nào là cho số hàng của bản nháp đó, hãy từ chối cả lô và cho agent biết đó là bản nháp nào; agent có thể xin duyệt lại các bản nháp còn lại. Khách hàng có thể mua lại đúng mặt hàng đó: nếu không có chứng từ nào là cho số hàng của các bản nháp này thì lưu ý này không phải là lý do để từ chối lô.',
     'maybeTwice.againBill':
-      'Bạn có thể mua lại đúng mặt hàng đó. Nếu không có chứng từ nào nêu ở đây là cho số hàng của chứng từ này thì lưu ý này không phải là lý do để từ chối.',
+      'Nếu đây là giao dịch khác, cùng một mặt hàng có thể xuất hiện lần nữa. Chỉ riêng cảnh báo này không phải là lý do để từ chối bản nháp.',
     'maybeTwice.batchBill':
       'Hãy so sánh từng bản nháp dưới đây với các chứng từ nêu dưới bản nháp đó. Nếu có chứng từ nào là cho số hàng của bản nháp đó, hãy từ chối cả lô và cho agent biết đó là bản nháp nào; agent có thể xin duyệt lại các bản nháp còn lại. Cùng một mặt hàng có thể được bán hoặc mua lại: nếu không có chứng từ nào là cho số hàng của các bản nháp này thì lưu ý này không phải là lý do để từ chối lô.',
     'datedAsInvoice.single':

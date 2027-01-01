@@ -1,4 +1,5 @@
 import { h } from 'vue';
+import { INVOICED_AGAIN } from '../../../agent-tools/invoicedAgainWords';
 import MaybeTwiceNotice from '../../src/components/MaybeTwiceNotice.vue';
 import type { MaybeTwice } from '../../src/lib/view';
 import { as, SIGNED_IN } from '../as';
@@ -72,6 +73,52 @@ const billed: MaybeTwice = {
     },
   ],
 };
+/** Issue 466: as agent-tools/invoicedAgain.ts fills its words. */
+const typed = (side: 'sale' | 'purchase', name: string) => {
+  const { fact, todo } = INVOICED_AGAIN[side];
+  const fill = (words: string, date: string) =>
+    words
+      .replace('{name}', name)
+      .replace('{date}', date)
+      .replace('{items}', 'Ghế gỗ (4)');
+  const said = {
+    en: fill(fact.en, '8 Dec 2026'),
+    vi: fill(fact.vi, '08/12/2026'),
+    pl: fill(fact.pl, '08.12.2026'),
+  };
+  return {
+    fact: said,
+    words: {
+      en: `${said.en} ${todo.en}`,
+      vi: `${said.vi} ${todo.vi}`,
+      pl: `${said.pl} ${todo.pl}`,
+    },
+  };
+};
+const typedAgain: MaybeTwice = {
+  of: 'SalesInvoice',
+  count: 1,
+  documents: [
+    {
+      name: 'SINV-1004',
+      date: '2026-12-08',
+      items: ['Ghế gỗ'],
+      ...typed('sale', 'SINV-1004'),
+    },
+  ],
+};
+const billTypedAgain: MaybeTwice = {
+  of: 'PurchaseInvoice',
+  count: 1,
+  documents: [
+    {
+      name: 'PINV-1006',
+      date: '2026-12-08',
+      items: ['Ghế gỗ'],
+      ...typed('purchase', 'PINV-1006'),
+    },
+  ],
+};
 const receivedWords = {
   en: 'Ghế gỗ: 4 came in with PREC-1004 on 2 Dec 2026, and Pacioli has no bill for them. With this goods receipt, Pacioli would have 4 more than you were billed for.',
   vi: 'Ghế gỗ: 4 đã nhập theo PREC-1004 ngày 02/12/2026, và Pacioli chưa có hóa đơn cho số hàng đó. Thêm phiếu nhập này, Pacioli sẽ có nhiều hơn 4 so với số lượng trên hóa đơn mua.',
@@ -133,6 +180,24 @@ export default defineEntry({
           [{ ...billed, schemaName: 'PurchaseInvoice', name: 'PINV-1009' }],
           'vi'
         ),
+    },
+    {
+      id: 'typed-again',
+      kind: 'other',
+      label: 'An invoice typed by itself, after one of an order',
+      render: () => note([typedAgain]),
+    },
+    {
+      id: 'bill-typed-again',
+      kind: 'other',
+      label: 'The same for a bill, in Vietnamese',
+      render: () => note([billTypedAgain], 'vi'),
+    },
+    {
+      id: 'typed-again-pl',
+      kind: 'other',
+      label: 'The same for an invoice, in Polish',
+      render: () => note([typedAgain], 'pl'),
     },
     {
       id: 'bought',
