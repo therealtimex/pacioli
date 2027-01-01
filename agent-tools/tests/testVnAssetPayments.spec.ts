@@ -21,7 +21,7 @@ const zero = m(0);
 
 /** The same numbers on each run: a failing history can be run again. */
 const random = (seed: number) => () => {
-  seed = (seed * 1103515245 + 12345) % 2147483648;
+  seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
   return seed / 2147483648;
 };
 const day = (n: number) =>

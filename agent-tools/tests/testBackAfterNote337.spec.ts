@@ -429,7 +429,7 @@ test('random histories, the debit notes before the goods or after them', async (
 async function history(t: test.Test, seed: number) {
   let s = seed * 6007 + 41;
   const random = (n: number) => {
-    s = (s * 1103515245 + 12345) % 2147483648;
+    s = (Math.imul(s, 1103515245) + 12345) & 0x7fffffff;
     return Math.floor((s / 2147483648) * n);
   };
   const vats = [

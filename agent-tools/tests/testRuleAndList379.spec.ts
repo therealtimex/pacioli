@@ -108,10 +108,12 @@ const SETS: [Country, typeof METHODS[number], number][] = [
 for (const [country, method, seed] of SETS)
   test(`379: the account and the list, ${country}, ${method}`, async (t) => {
     let x = seed * 7919 + 17;
-    const rnd = () => (x = (x * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    const rnd = () =>
+      (x = (Math.imul(x, 1103515245) + 12345) & 0x7fffffff) / 0x7fffffff;
     const int = (a: number, b: number) => a + Math.floor(rnd() * (b - a + 1));
     let checked = 0;
     let held = 0;
+    let refused = 0;
     for (let run = 0; run < RUNS; run++) {
       const c: Any = await company(country, method);
       const came = [int(2, 6), int(2, 6)];
@@ -122,6 +124,7 @@ for (const [country, method, seed] of SETS)
       const billed = [0, 0];
       const story = [`in ${came.join(', ')}`];
       let here = came[0] + came[1];
+      let noted = 0;
       for (let i = 0; i < 9; i++) {
         const [what, p] = [rnd(), int(0, 1)];
         if (what < 0.3) {
@@ -130,6 +133,19 @@ for (const [country, method, seed] of SETS)
           const gone = [...papers.free, ...papers.back].reduce((a, b) => a + b);
           // The last bill leaves out what went back: another rule.
           if (!n || rest === gone) continue;
+          // Vietnam, beside a debit note: no more than is here without a bill,
+          // whatever its price (billedAgain.ts). The rest is refused.
+          const open = rest + n + noted - sent[0] - sent[1];
+          if (country === 'Vietnam' && noted && n > open) {
+            const said = await c.bill([[n, PRICES[p]]]).then(
+              () => 'posted',
+              (e: Error) => e.message
+            );
+            refused++;
+            if (!said.includes(`has ${Math.max(0, open)} left`))
+              t.fail(`${said}: ${story.join('; ')}; bill ${n} at ${PRICES[p]}`);
+            continue;
+          }
           const bill = await c.bill([[n, PRICES[p]]]);
           bills.push({ bill, p, left: n });
           billed[p] += n;
@@ -141,6 +157,7 @@ for (const [country, method, seed] of SETS)
           const n = int(1, its.left);
           await c.credit(its.bill, [n]);
           its.left -= n;
+          noted += n;
           papers.note(its.p, n);
           story.push(`note ${n} at ${PRICES[its.p]}`);
         } else if (what < 0.85) {
@@ -185,5 +202,6 @@ for (const [country, method, seed] of SETS)
       await c.close();
     }
     t.ok(checked > 25, `${checked} documents checked`);
+    t.comment(`${refused} bills for more than is here refused`);
     t.ok(held > 0, `${held} times a note waited beside others gone back`);
   });

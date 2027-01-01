@@ -40,7 +40,8 @@ interface Note {
 /** Numbers from 0 up to 1, the same for a seed on every computer. */
 function randomOf(seed: number) {
   let x = seed * 104729 + 13;
-  const next = () => (x = (x * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const next = () =>
+    (x = (Math.imul(x, 1103515245) + 12345) & 0x7fffffff) / 2147483648;
   for (let i = 0; i < 5; i++) next();
   const int = (a: number, b: number) => a + Math.floor(next() * (b - a + 1));
   return {

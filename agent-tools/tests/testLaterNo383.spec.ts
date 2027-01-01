@@ -1755,7 +1755,7 @@ on('the times: equal, missing, and a clock that was early', async (t, c, x) => {
 on('random histories', async (t, c, x) => {
   let seed = 383;
   const next = (n: number) => {
-    seed = (seed * 1103515245 + 12345) % 2147483648;
+    seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
     return Math.floor((seed / 2147483648) * n);
   };
   const wrong: string[] = [];
@@ -1804,14 +1804,14 @@ on('random histories', async (t, c, x) => {
 test('383: random histories of two askers, with a clock that jumps', async (t) => {
   let seed = 99;
   const next = (n: number) => {
-    seed = (seed * 1103515245 + 12345) % 2147483648;
+    seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
     return Math.floor((seed / 2147483648) * n);
   };
   const wrong: string[] = [];
   const seen = { posted: 0, not: 0, refused: 0 };
   let real = Date.now();
   await clockBack(0, async (c) => {
-    for (let round = 0; round < 60; round++) {
+    for (let round = 0; round < 150; round++) {
       const name = await c.sale(1000 + round);
       const history: string[] = [];
       let last: boolean | null = null;

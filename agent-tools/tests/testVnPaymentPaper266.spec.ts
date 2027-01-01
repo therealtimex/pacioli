@@ -97,7 +97,11 @@ function readBack(words: string): bigint {
 test('the amount in words reads back as the same number', (t) => {
   let seed = 266;
   const next = (n: number) =>
-    (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+    Math.floor(
+      ((seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff) /
+        2147483648) *
+        n
+    );
   const wrong: string[] = [];
   const groups = [
     0, 0, 1, 4, 5, 10, 11, 14, 15, 21, 24, 25, 100, 101, 104, 555,

@@ -30,7 +30,7 @@ const millionths = (text: string) => {
 };
 let seed = 276;
 const random = () =>
-  (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  (seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff) / 2147483648;
 
 test("the bank's rate comes back from the number stored", (t) => {
   t.deepEqual(

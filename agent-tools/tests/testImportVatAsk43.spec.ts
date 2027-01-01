@@ -421,7 +421,7 @@ test('403: [22] is 0, as the tax was paid as shown', async (t) => {
 function random(seed: number) {
   let x = seed;
   return (n: number) => {
-    x = (x * 1103515245 + 12345) % 2147483648;
+    x = (Math.imul(x, 1103515245) + 12345) & 0x7fffffff;
     return Math.floor((x / 2147483648) * n);
   };
 }

@@ -22,7 +22,7 @@ import { day as goodsDay, goods, METHODS } from './vatGoods287';
 const random = (from: number) => {
   let seed = from * 7919;
   return () => {
-    seed = (seed * 1103515245 + 12345) % 2147483648;
+    seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
     return seed / 2147483648;
   };
 };
