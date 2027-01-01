@@ -14675,6 +14675,7 @@ export default language({
     'backBefore.left':
       'Goods that went back to a supplier before their bill: {count}. It stops nothing here.',
     'otherPrice.title': 'The bill has another price than the goods receipt',
+    'otherPrice.titleTyped': 'Is this bill for goods that came at another price?',
     'otherPrice.above':
       'Compare the price with the supplier’s invoice before you approve: {bills}.',
     'otherPrice.each': 'For each of these bills:',

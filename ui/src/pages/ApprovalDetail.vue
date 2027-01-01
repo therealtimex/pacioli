@@ -183,7 +183,7 @@ import FreeGoodsNotice from '../components/FreeGoodsNotice.vue';
 import FuelNotice from '../components/FuelNotice.vue';
 import { fuelAbove } from '../lib/fuelVat';
 import OtherPriceNotice from '../components/OtherPriceNotice.vue';
-import { pricesAbove } from '../lib/otherPrice';
+import { pricesAbove, pricesTitle } from '../lib/otherPrice';
 import KeptVatNotice from '../components/KeptVatNotice.vue';
 import PaidInAdvanceNotice from '../components/PaidInAdvanceNotice.vue';
 import { stillSpreadAbove } from '../lib/stillSpread';
@@ -1094,10 +1094,16 @@ const ratesAbove = computed(
               :data-why="approval.waitsForOwner.why"
             >
               {{
-                t(`approval.waitsForOwner.${waitsWordsKey(approval.waitsForOwner)}`, {
-                  approver:
-                    approval.waitsForOwner.approver ?? t('approval.anApprover'),
-                })
+                t(
+                  `approval.waitsForOwner.${waitsWordsKey(
+                    approval.waitsForOwner
+                  )}`,
+                  {
+                    approver:
+                      approval.waitsForOwner.approver ??
+                      t('approval.anApprover'),
+                  }
+                )
               }}
             </p>
             <!-- core2 r183 (Product/UX words-core2-r183, words-vatws): an
@@ -1509,8 +1515,7 @@ const ratesAbove = computed(
                  until it is posted. -->
             <ItemTaxNowNotice
               v-if="
-                approval.itemTaxNow &&
-                approval.decision?.decision !== 'reject'
+                approval.itemTaxNow && approval.decision?.decision !== 'reject'
               "
               :notes="[approval.itemTaxNow]"
             />
@@ -2002,7 +2007,9 @@ const ratesAbove = computed(
             />
             <!-- Issue 472: as issue 258's. -->
             <NoticeAbove
-              v-if="!approval.decision && !reader && approval.creditedBeforeSent"
+              v-if="
+                !approval.decision && !reader && approval.creditedBeforeSent
+              "
               :title="t('creditedUnits.title')"
               :text="t('creditedUnits.above')"
               target="credited-units-heading"
@@ -2017,7 +2024,7 @@ const ratesAbove = computed(
             <!-- Issue 460: at another price than its goods receipt. -->
             <NoticeAbove
               v-if="!approval.decision && !reader && approval.otherPrice"
-              :title="t('otherPrice.title')"
+              :title="pricesTitle([approval.otherPrice], t)"
               :text="pricesAbove([approval.name], t)"
               target="other-price-heading"
             />
@@ -2159,9 +2166,7 @@ const ratesAbove = computed(
               :opens-only-in="approval.opensOnlyIn"
             />
             <ForeignPaidBeforeNotice
-              v-if="
-                !approval.decision && !reader && approval.foreignPaidBefore
-              "
+              v-if="!approval.decision && !reader && approval.foreignPaidBefore"
               :entries="[{ foreignPaidBefore: approval.foreignPaidBefore }]"
             />
             <HeldTaxNotesNotice
@@ -2184,11 +2189,7 @@ const ratesAbove = computed(
             />
             <!-- Issue 268: it was sent already, and what that asks for here. -->
             <NoticeAbove
-              v-if="
-                !approval.decision &&
-                !reader &&
-                sentAbove
-              "
+              v-if="!approval.decision && !reader && sentAbove"
               :title="t('withdrawn.above.title')"
               :text="sentAbove"
               target="after-withdrawal-heading"

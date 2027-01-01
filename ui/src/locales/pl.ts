@@ -15307,6 +15307,7 @@ export default language({
     'backBefore.left':
       'Faktury, przed którymi towar wrócił do dostawcy: {count}. Niczego tu nie blokuje.',
     'otherPrice.title': 'Cena na fakturze jest inna niż na przyjęciu',
+    'otherPrice.titleTyped': 'Czy ta faktura dotyczy towarów przyjętych po innej cenie?',
     'otherPrice.above':
       'Porównaj cenę z fakturą dostawcy, zanim zatwierdzisz: {bills}.',
     'otherPrice.each': 'Dla każdej z tych faktur:',

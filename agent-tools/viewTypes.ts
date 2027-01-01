@@ -2998,6 +2998,11 @@ export interface BackBeforeLeft {
 export interface OtherPriceView {
   /** Goods received, not yet invoiced. */
   account: string;
+  /**
+   * Issue 434: the bill was typed by itself, and may be for these goods
+   * (agent-tools/typedBillPrice.ts): a question, not a fact.
+   */
+  isTyped?: true;
   /** What would stay there: above 0 on its credit side. */
   amount: string;
   goods: {

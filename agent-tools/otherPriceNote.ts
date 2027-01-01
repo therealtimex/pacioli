@@ -25,6 +25,7 @@ import { companyCurrency } from './helpers';
 import { amountIn, joinWords } from './lateBills';
 import { moneyToString } from './money';
 import { AGAIN, RATE_ALONE, vatInCostNote } from './vatInCost';
+import { typedBillPrice } from './typedBillPrice';
 import type { OtherPricesLeft, OtherPriceView } from './viewTypes';
 
 const { PurchaseInvoice, PurchaseReceipt } = ModelNameEnum;
@@ -207,7 +208,9 @@ export async function otherPriceNote(
 ): Promise<OtherPriceView | null> {
   const { fyo } = doc;
   const found = await billAtOtherPrice(doc, batch);
-  if (!found || (await vatInCostNote(doc))) return null;
+  const typed = found ? null : await typedBillPrice(doc, batch);
+  if (!(found || typed) || (await vatInCostNote(doc))) return null;
+  if (!found) return typed;
   // Free goods that the bill leaves out are asked about by themselves.
   const free = new Set(
     (await freeGoodsNote(doc))?.goods.map((x) => x.item) ?? []

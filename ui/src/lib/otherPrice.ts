@@ -15,6 +15,14 @@ export function pricesAbove(names: string[], t: T): string {
   });
 }
 
+/** Issue 434: a question, where all of them were typed by themselves. */
+export const pricesTitle = (notes: { isTyped?: true }[], t: T): string =>
+  t(
+    notes.length && notes.every((x) => x.isTyped)
+      ? 'otherPrice.titleTyped'
+      : 'otherPrice.title'
+  );
+
 /**
  * A batch's bills, each its paragraphs: what they all say after the first one
  * is told once, below them.

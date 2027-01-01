@@ -11,7 +11,7 @@
  * the order too (agent-tools/orderVatNote.ts).
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { sharedLines } from '../lib/otherPrice';
+import { pricesTitle, sharedLines } from '../lib/otherPrice';
 import { session, t } from '../lib/session';
 import type { OrderVat, OtherPrice, OtherPricesLeft } from '../lib/view';
 import LinkedText from './LinkedText.vue';
@@ -111,7 +111,7 @@ const documents = (n: OtherPrice | OrderVat) => [
   <Notice v-else-if="said.length" level="attention" :data-test="own">
     <template #title
       ><span tabindex="-1" :data-test="`${own}-heading`">{{
-        t(orderVats ? 'orderVat.title' : 'otherPrice.title')
+        orderVats ? t('orderVat.title') : pricesTitle(notes ?? [], t)
       }}</span></template
     >
     <div

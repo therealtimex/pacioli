@@ -14422,6 +14422,7 @@ export default language({
     'backBefore.left':
       'Số hóa đơn có hàng đã trả lại cho nhà cung cấp trước đó: {count}. Bạn vẫn làm tiếp được.',
     'otherPrice.title': 'Giá trên hóa đơn khác giá trên phiếu nhập kho',
+    'otherPrice.titleTyped': 'Hóa đơn này có phải cho hàng đã nhập với giá khác không?',
     'otherPrice.above':
       'Hãy so sánh giá với hóa đơn của nhà cung cấp trước khi duyệt: {bills}.',
     'otherPrice.each': 'Với từng hóa đơn trên:',
