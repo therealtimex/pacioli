@@ -16,6 +16,7 @@ import { spawnSync } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { setPeriodLock } from 'models/closing/periodLock';
 import { postedLoyaltyValueOnOpen } from 'server/postedLoyaltyValueOnOpen';
 import { closeCore, getFyo, initCore } from 'server/core';
 import { outstandingProblems } from 'scripts/books/invoiceOutstanding';
@@ -1218,6 +1219,20 @@ test('issue 201: an agent drafts it, a person approves it, and the cancel', asyn
     ),
     'nor asked for again'
   );
+  // Issue 491: with its period closed, that sale would be cancelled for
+  // nothing.
+  const close = (lockDate: string | null) =>
+    setPeriodLock(b.fyo, {
+      ...{ lockDate, reopen: !lockDate, reason: 'made up here' },
+      ...{ approverId: 'Owner', approverKind: 'human' },
+    });
+  await close('2026-03-22');
+  for (const act of [() => decide(cancelId), () => ask(note.name, 'cancel')]) {
+    const words = await why(act);
+    t.ok(words.includes('closed up to 2026-03-22'), 'the period first');
+    t.notOk(words.includes(later.name), 'and no sale to cancel');
+  }
+  await close(null);
   await later.cancel();
   t.equal(
     await why(() => decide(cancelId)),

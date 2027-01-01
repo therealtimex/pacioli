@@ -3048,6 +3048,9 @@ export async function requestApproval(
       )
     )
       await assertRejectionNamed(fyo, again, all);
+    // Issue 491: a closed period before all that names documents to cancel
+    // first: they would be cancelled for nothing.
+    await assertPeriodOpenFor(fyo, approvalContent(doc, action));
     const payments = await livePaymentsOf(fyo, doc);
     if (payments.length)
       throw livePaymentsError(args.schemaName, args.name, payments);
@@ -3741,12 +3744,15 @@ async function decideApprovalNow(
   // currency, asked for before its request was refused.
   if (input.decision === 'approve' && approval.action === 'submit')
     await assertPaymentExactApprovable(doc, `Approval ${id}`, false);
-  // Issue 201: nor the cancel of one whose points have been used since.
-  if (input.decision === 'approve' && approval.action === 'cancel')
+  if (input.decision === 'approve' && approval.action === 'cancel') {
+    // Issue 491: a closed period before all that names documents to cancel
+    // first, as at the request.
+    await assertPeriodOpenFor(fyo, approvalContent(doc, 'cancel'), 'id');
+    // Issue 201: nor the cancel of one whose points have been used since.
     await assertReturnedPointsUnspent(doc, 'id', `Approval ${id}`);
-  // Issue 208: nor one that would leave goods worth less than nothing.
-  if (input.decision === 'approve' && approval.action === 'cancel')
+    // Issue 208: nor one that would leave goods worth less than nothing.
     await assertCancelKeepsStockWorth(doc, 'id', `Approval ${id}`);
+  }
   // Issue 192: nor a return that gives back more than was paid.
   if (input.decision === 'approve' && approval.action === 'submit')
     await assertOverReturnNotApproved(doc, `Approval ${id}`, false);

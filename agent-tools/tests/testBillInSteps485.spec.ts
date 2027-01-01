@@ -124,6 +124,29 @@ test('485: a later bill among the steps of a debit note', async (t) => {
   t.end();
 });
 
+test('485: a later bill alone, named by an older refusal', async (t) => {
+  for (const method of METHODS)
+    for (const percent of [10, 0]) {
+      const s = await shop(method, [
+        ...[['I', 'bill', 4, percent] as Step, NOTE, J(percent)],
+      ]);
+      const { words, first } = await s.ask('N');
+      const label = `${method}, ${percent}% off`;
+      t.equal(first, 'J', `${label}: the bill goes first`);
+      const before = words.slice(0, words.indexOf(`Cancel ${s.nameOf('J')}`));
+      t.ok(before, words);
+      // As it was, where the bill can be entered again.
+      for (const said of [
+        FILED,
+        `${s.nameOf('J')} has a discount before tax`,
+        'If no workable method has been agreed, cancel nothing.',
+      ])
+        t.equal(before.includes(said), !!percent, `${label}: ${said}`);
+      await closeAll();
+    }
+  t.end();
+});
+
 test('485: where a return took the goods of another receipt', async (t) => {
   for (const isBilled of [true, false]) {
     const g = (await goods('MovingAverage', 'tt133')) as Any;

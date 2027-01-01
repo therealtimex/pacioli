@@ -7,6 +7,7 @@
  * named with what it would have cost, and doesn't stop the cancel.
  */
 import test from 'tape';
+import { setPeriodLock } from 'models/closing/periodLock';
 import { withReturnReason } from 'tests/helpers';
 import { decideApproval } from '../approvals';
 import { invokeAgentTool } from '../invoke';
@@ -110,6 +111,23 @@ async function shop(method: Any, kind: Any, lines: number[][], steps: Step[]) {
           ? { setItemDiscountAmount: false, itemDiscountPercent: percent }
           : {},
       }),
+    pay: async (n, of: string) => {
+      const payment = await docs[of].getPayment();
+      await payment.set('date', on(n));
+      await payment.set('account', g.acc('1111'));
+      await payment.set('paymentAccount', g.acc('331'));
+      await payment.sync();
+      await payment.submit();
+      return payment;
+    },
+    /** The books are closed up to that day. */
+    close: async (n) => {
+      await setPeriodLock(fyo, {
+        ...{ lockDate: `2026-11-${String(n).padStart(2, '0')}` },
+        ...{ reason: 'done', approverId: 'chu', approverKind: 'human' },
+      });
+      return { name: 'closed' };
+    },
     customer: async (n, of: string) => {
       const back = withReturnReason(await docs[of].getReturnDoc()) as Any;
       await back.set('date', on(n));
@@ -532,6 +550,51 @@ test('491: and where the bill alone is in the way', async (t) => {
       t.equal((await c.cancel(id)).words, '', `${id} goes`);
     await closeAll();
   }
+  t.end();
+});
+
+test('491: in a closed period nothing is to be cancelled first', async (t) => {
+  const close: Step = ['X', 'close', 8];
+  const cases: [string, string, Step[], Step][] = [
+    ['a goods return', 'B', [...START, B], ['O', 'sale', 9, 'a', 1]],
+    ['a goods receipt', 'R', [START[0]], ['O', 'sale', 9, 'm', 1]],
+  ];
+  for (const method of METHODS)
+    for (const [what, of, steps, sale] of cases)
+      for (const when of ['before', 'asked', 'approved']) {
+        const isBefore = when === 'before';
+        const c = await shop(method, 'tt133', TWO, [
+          ...steps,
+          ...(isBefore ? [close, sale] : []),
+        ]);
+        const since = async () => {
+          await c.enter(close);
+          await c.enter(sale);
+        };
+        const { words, first } = await c.cancel(
+          of,
+          isBefore ? {} : { [when]: since }
+        );
+        const label = `${method}, ${what}, closed ${when}`;
+        t.match(words, /books are closed up to 2026-11-08/, label);
+        t.deepEqual(first, [], `${label}: no steps`);
+        t.notOk(/first cancel/i.test(words), `${label}: nor in words`);
+        await closeAll();
+      }
+  t.end();
+});
+
+test('491: nor a payment of a bill in a closed period', async (t) => {
+  const c = await shop('FIFO', 'tt133', ONE, [
+    ['R', 'came', 1],
+    ['I', 'bill', 6, 0],
+    ['Y', 'pay', 10, 'I'],
+    ['X', 'close', 8],
+  ]);
+  const { words } = await c.cancel('I');
+  t.match(words, /books are closed up to 2026-11-08/, 'the period');
+  t.notOk(words.includes(String(c.docs.Y.name)), 'not the payment');
+  await closeAll();
   t.end();
 });
 
