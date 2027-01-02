@@ -1143,7 +1143,11 @@ scenario(
     await c.postClose('2027-12-31');
     let seed = 329;
     const next = (n: number) =>
-      (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+      Math.floor(
+        ((seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff) /
+          2147483648) *
+          n
+      );
     const wrong: string[] = [];
     for (let i = 0; i < 12; i++) {
       const k = next(3);
@@ -1430,7 +1434,11 @@ scenario(
     await c.hand('2027-01-01', -300000, 'WHOLE');
     let seed = 3290;
     const next = (n: number) =>
-      (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+      Math.floor(
+        ((seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff) /
+          2147483648) *
+          n
+      );
     const wrong: string[] = [];
     for (let i = 0; i < 14; i++) {
       const k = next(3);

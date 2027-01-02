@@ -16,7 +16,7 @@ const seed0 = Number(process.env.SEED ?? 1);
 const books = Number(process.env.BOOKS ?? 3);
 
 const random = (seed: number) => () => {
-  seed = (seed * 1103515245 + 12345) % 2147483648;
+  seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
   return seed / 2147483648;
 };
 const line = (r: Any, id: string) =>

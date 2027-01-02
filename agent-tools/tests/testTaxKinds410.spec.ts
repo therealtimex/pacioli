@@ -1615,7 +1615,7 @@ test('410: random companies: never less than is owed, and the balance', async (t
   for (const seed of SEEDS) {
     let s = seed * 7919 + 1;
     const roll = (k: number) => {
-      s = (s * 1103515245 + 12345) % 2147483648;
+      s = (Math.imul(s, 1103515245) + 12345) & 0x7fffffff;
       return Math.floor((s / 2147483648) * k);
     };
     const c = await company(roll(2) ? MONTHLY : QUARTERLY);

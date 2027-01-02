@@ -385,7 +385,7 @@ test('a second bill of the receipt is for the units after the first’s', async 
 
 /** The same order each time for the same `seed`. */
 const random = (seed: number) => () => {
-  seed = (seed * 1103515245 + 12345) % 2147483648;
+  seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
   return seed / 2147483648;
 };
 test('in any order within the period, every unit is at its whole price', async (t) => {

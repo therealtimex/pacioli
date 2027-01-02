@@ -17,7 +17,7 @@ pinClock('2027-07-15T03:00:00Z');
 const dice = (seed: number) => {
   let x = seed;
   return (n: number) => {
-    x = (x * 1103515245 + 12345) % 2147483648;
+    x = (Math.imul(x, 1103515245) + 12345) & 0x7fffffff;
     return Math.floor((x / 2147483648) * n);
   };
 };

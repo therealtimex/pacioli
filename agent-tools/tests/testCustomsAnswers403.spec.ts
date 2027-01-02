@@ -196,7 +196,7 @@ test('403: the record knows its slips: those and no others', (t) => {
 test('403: answers on random returns: just what was said, and no more', (t) => {
   let seed = 403;
   const roll = (n: number) => {
-    seed = (seed * 1103515245 + 12345) % 2147483648;
+    seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
     return Math.floor((seed / 2147483648) * n);
   };
   const months = ['2026-08', '2026-09', '2026-10', '2026-11'];

@@ -1034,7 +1034,7 @@ test('an entry paying out in two sections, part set off: the asset takes the set
 function lcg(seed: number) {
   let x = seed;
   return (n: number) => {
-    x = (x * 1103515245 + 12345) % 2147483648;
+    x = (Math.imul(x, 1103515245) + 12345) & 0x7fffffff;
     // The high bits: an LCG's low bits cycle.
     return Math.floor(x / 65536) % n;
   };

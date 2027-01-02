@@ -561,7 +561,7 @@ for (const method of METHODS)
       for (let seed = from; seed <= to; seed++) {
         let s = seed * 5381 + 3;
         const random = (n: number) => {
-          s = (s * 1103515245 + 12345) % 2147483648;
+          s = (Math.imul(s, 1103515245) + 12345) & 0x7fffffff;
           return Math.floor((s / 2147483648) * n);
         };
         const n = 2 + random(2);
@@ -633,7 +633,7 @@ test('FIFO: what Month end names is what a new return posts otherwise', async (t
   const post = async (seed: number, isBefore: boolean) => {
     let s = seed * 7919 + 11;
     const random = (n: number) => {
-      s = (s * 1103515245 + 12345) % 2147483648;
+      s = (Math.imul(s, 1103515245) + 12345) & 0x7fffffff;
       return Math.floor((s / 2147483648) * n);
     };
     const prices = Array.from(

@@ -59,7 +59,7 @@ async function oldSum(
 function random(seed: number) {
   let x = seed;
   return () => {
-    x = (x * 1103515245 + 12345) % 2147483648;
+    x = (Math.imul(x, 1103515245) + 12345) & 0x7fffffff;
     return x / 2147483648;
   };
 }
@@ -134,6 +134,14 @@ withCompany('378: the integer sum is the Money sum', async (t, c: Any) => {
           foreignCredit: value(),
         }))
       );
+    // The account stays in debit: the entry posted below only adds to it, and
+    // settles no exchange difference.
+    await trx('AccountingLedgerEntry').insert({
+      ...row,
+      name: '801000',
+      debit: 1e12,
+      foreignDebit: 1e11,
+    });
   });
   const except = { schemaName: 'JournalEntry', name: first };
   for (const date of ['2026-02-28', DAY, `${DAY}T12:00:00`, '2026-12-31'])

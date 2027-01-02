@@ -1421,7 +1421,7 @@ test('the lead: random vouchers mixing invoices, on account, a fee and exchange 
   // A seeded generator: the same vouchers every run.
   let seed = 204;
   const rnd = (n: number) => {
-    seed = (seed * 1103515245 + 12345) % 2147483648;
+    seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
     return Math.floor((seed / 2147483648) * n);
   };
   const customers = ['Sierra Test Co', 'Tango Test Co'];
@@ -1471,6 +1471,8 @@ test('the lead: random vouchers mixing invoices, on account, a fee and exchange 
   for (const day of [1, 2, 3, 4])
     await invoice(supplier, 'PurchaseInvoice', day);
 
+  // Đồng on account with each party: a receipt gives back no more than that.
+  const held = new Map<string, number>();
   const made: {
     je: string;
     party: string;
@@ -1518,15 +1520,19 @@ test('the lead: random vouchers mixing invoices, on account, a fee and exchange 
         against: { schemaName: o.type, name },
       });
     }
-    const extra = 10 * rnd(6); // USD left on account
+    // USD left on account; some on the third receipt, which gives some back.
+    const extra = n === 3 ? 10 * (1 + rnd(5)) : 10 * rnd(6);
     const fee = rnd(2) ? rate : 0; // one dollar's đồng, as a bank fee
-    // A receipt that also gives 10 USD back on account: the other side.
-    // (Always on the third receipt, so the mix holds one.)
-    const refund =
-      sales && usd + extra > 10 && (n === 3 || rnd(3) === 0) ? 10 : 0;
     // On account: the extra USD's đồng; on a receipt also the fee, which
     // the customer's money bore. Every voucher balances at `rate`.
     const onAccount = extra * rate + (sales ? fee : 0);
+    const has = (held.get(party) ?? 0) + onAccount;
+    // A receipt that also gives 10 USD back on account: the other side.
+    // (Always on the third receipt, so the mix holds one.)
+    const refund =
+      sales && usd + extra > 10 && (n === 3 || rnd(3) === 0) && has >= 10 * rate
+        ? 10
+        : 0;
     if (onAccount) lines.push({ account, party, [side]: String(onAccount) });
     if (refund)
       lines.push({
@@ -1537,6 +1543,7 @@ test('the lead: random vouchers mixing invoices, on account, a fee and exchange 
     if (fee) lines.push({ account: k.acc('6422'), debit: String(fee) });
     const bankUsd = usd + extra - refund + (sales || !fee ? 0 : 1);
     if (!bankUsd) continue;
+    held.set(party, has - refund * rate);
     lines.unshift({
       account: k.acc('1122-03'),
       [sales ? 'foreignDebit' : 'foreignCredit']: String(bankUsd),

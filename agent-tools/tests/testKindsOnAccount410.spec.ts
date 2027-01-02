@@ -391,7 +391,7 @@ test('410: insurance, and a benefit for the staff', (t) => {
 const dice = (seed: number) => {
   let s = seed;
   return (n: number) => {
-    s = (s * 1103515245 + 12345) % 2147483648;
+    s = (Math.imul(s, 1103515245) + 12345) & 0x7fffffff;
     return Math.floor((s / 2147483648) * n);
   };
 };

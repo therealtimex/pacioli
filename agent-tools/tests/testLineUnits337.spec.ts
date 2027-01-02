@@ -287,7 +287,7 @@ test('random histories before the bill, unit by unit', async (t) => {
   for (let seed = from; seed <= to; seed++) {
     let s = seed * 7919 + 11;
     const random = (n: number) => {
-      s = (s * 1103515245 + 12345) % 2147483648;
+      s = (Math.imul(s, 1103515245) + 12345) & 0x7fffffff;
       return Math.floor((s / 2147483648) * n);
     };
     const lines: Line[] = Array.from({ length: 2 + random(2) }, () => {

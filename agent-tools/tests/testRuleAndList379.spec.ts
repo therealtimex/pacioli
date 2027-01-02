@@ -91,13 +91,21 @@ class Papers {
   }
 }
 
-/** Where as many went back at the note's price, the list can't tell. */
-const named = (list: WaitingNote[]) =>
-  list.reduce((a, x) => {
+/**
+ * What waits for certain, and what the list asks about: as many went back at
+ * the note's price, and may be its goods.
+ */
+const named = (list: WaitingNote[]) => {
+  const out = { sure: 0, asked: 0 };
+  for (const x of list) {
     const all = x.goods.reduce((s, g) => s + g.units, 0);
     const same = x.others.reduce((s, o) => s + (o.isSame ? o.units : 0), 0);
-    return a + x.amount.float * (1 - same / all);
-  }, 0);
+    const asked = (x.amount.float * same) / all;
+    out.sure += x.amount.float - asked;
+    out.asked += asked;
+  }
+  return out;
+};
 
 const SETS: [Country, typeof METHODS[number], number][] = [
   ['Vietnam', 'FIFO', 1],
@@ -108,10 +116,13 @@ const SETS: [Country, typeof METHODS[number], number][] = [
 for (const [country, method, seed] of SETS)
   test(`379: the account and the list, ${country}, ${method}`, async (t) => {
     let x = seed * 7919 + 17;
-    const rnd = () => (x = (x * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    const rnd = () =>
+      (x = (Math.imul(x, 1103515245) + 12345) & 0x7fffffff) / 0x7fffffff;
     const int = (a: number, b: number) => a + Math.floor(rnd() * (b - a + 1));
     let checked = 0;
     let held = 0;
+    let refused = 0;
+    let ranged = 0;
     for (let run = 0; run < RUNS; run++) {
       const c: Any = await company(country, method);
       const came = [int(2, 6), int(2, 6)];
@@ -122,6 +133,8 @@ for (const [country, method, seed] of SETS)
       const billed = [0, 0];
       const story = [`in ${came.join(', ')}`];
       let here = came[0] + came[1];
+      let noted = 0;
+      let isAgain = false;
       for (let i = 0; i < 9; i++) {
         const [what, p] = [rnd(), int(0, 1)];
         if (what < 0.3) {
@@ -130,8 +143,23 @@ for (const [country, method, seed] of SETS)
           const gone = [...papers.free, ...papers.back].reduce((a, b) => a + b);
           // The last bill leaves out what went back: another rule.
           if (!n || rest === gone) continue;
+          // Vietnam, beside a debit note: no more than is here without a bill,
+          // whatever its price (billedAgain.ts). The rest is refused.
+          const open = rest + n + noted - sent[0] - sent[1];
+          if (country === 'Vietnam' && noted && n > open) {
+            const said = await c.bill([[n, PRICES[p]]]).then(
+              () => 'posted',
+              (e: Error) => e.message
+            );
+            refused++;
+            if (!said.includes(`has ${Math.max(0, open)} left`))
+              t.fail(`${said}: ${story.join('; ')}; bill ${n} at ${PRICES[p]}`);
+            continue;
+          }
           const bill = await c.bill([[n, PRICES[p]]]);
           bills.push({ bill, p, left: n });
+          // For the credited goods again, or for others? The papers can't say.
+          isAgain ||= noted > 0;
           billed[p] += n;
           papers.bill(p, n);
           story.push(`bill ${n} at ${PRICES[p]}`);
@@ -141,6 +169,7 @@ for (const [country, method, seed] of SETS)
           const n = int(1, its.left);
           await c.credit(its.bill, [n]);
           its.left -= n;
+          noted += n;
           papers.note(its.p, n);
           story.push(`note ${n} at ${PRICES[its.p]}`);
         } else if (what < 0.85) {
@@ -161,10 +190,16 @@ for (const [country, method, seed] of SETS)
         if (papers.units.some((n) => n < 0)) break;
         const [stock, cost, account] = await c.now();
         const list = await waitingNotes(c.fyo, '2026-12-31');
+        const { sure, asked } = named(list.notes);
         const said =
           papers.open +
-          named(list.notes) -
+          sure -
           list.backs.reduce((a, b) => a + b.amount.float, 0);
+        // Then it can be any of those asked about too; else none of them.
+        const isNamed =
+          near(-account, said) ||
+          (isAgain && -account > said && -account < said + asked + 0.09);
+        if (isNamed && !near(-account, said)) ranged++;
         const worth =
           came.reduce((a, n, k) => a + (n - sent[k]) * PRICES[k], 0) +
           papers.moved;
@@ -172,18 +207,23 @@ for (const [country, method, seed] of SETS)
         if (papers.waits.some(Boolean) && papers.free.some(Boolean)) held++;
         if (
           near(-account, papers.account) &&
-          near(-account, said) &&
+          isNamed &&
           near(stock + cost, worth)
         )
           continue;
         const of = `account ${-account}, papers ${
           papers.account
-        }, list ${said}, goods ${stock + cost}, papers ${worth}`;
+        }, list ${said} and ${asked} asked, goods ${
+          stock + cost
+        }, papers ${worth}`;
         t.fail(`${of}: ${story.join('; ')}`);
         break;
       }
       await c.close();
     }
     t.ok(checked > 25, `${checked} documents checked`);
+    t.comment(
+      `${refused} bills for more than is here refused; ${ranged} times some of what the list asks about waits`
+    );
     t.ok(held > 0, `${held} times a note waited beside others gone back`);
   });

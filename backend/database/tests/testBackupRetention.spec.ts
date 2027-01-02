@@ -362,7 +362,7 @@ test('issue 362: the two last updates, kinds and files on their own', (t) => {
 test('issue 362: 3,000 random folders, against the rule written out simply', (t) => {
   let seed = 362;
   const rnd = (n: number) => {
-    seed = (seed * 1103515245 + 12345) % 2147483648;
+    seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
     return Math.floor((seed / 2147483648) * n);
   };
   const spans = [

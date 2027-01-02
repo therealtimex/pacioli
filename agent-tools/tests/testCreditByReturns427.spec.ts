@@ -248,7 +248,7 @@ const above = (n: number) => Math.max(n, 0);
 function random(seed: number) {
   let x = seed;
   return () => {
-    x = (x * 1103515245 + 12345) % 2147483648;
+    x = (Math.imul(x, 1103515245) + 12345) & 0x7fffffff;
     return x / 2147483648;
   };
 }

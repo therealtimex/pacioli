@@ -136,7 +136,7 @@ test('units never billed go back: what they carry goes to the units that stay', 
 test('random histories: once all is billed, each place has its units, none ever more', (t) => {
   let seed = 346;
   const r = () => {
-    seed = (seed * 1103515245 + 12345) % 2147483648;
+    seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
     return seed / 2147483648;
   };
   const upTo = (n: number) => 1 + Math.floor(r() * n);

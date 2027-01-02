@@ -284,7 +284,7 @@ test('390: own VAT set off by VAT no return deducts, and paid as well', (t) => {
 test('390: random books, [22] is never too high by it', (t) => {
   let seed = 390;
   const random = (n: number) => {
-    seed = (seed * 1103515245 + 12345) % 2147483648;
+    seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
     return Math.floor((seed / 2147483648) * n);
   };
   const seen = {

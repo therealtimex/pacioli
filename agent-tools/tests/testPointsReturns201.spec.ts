@@ -429,7 +429,7 @@ test('issue 201: a rounding after a cancel never charges a cent', async (t) => {
 test('issue 201: returns at random give back exactly the sale', async (t) => {
   let seed = 201;
   const below = (n: number) => {
-    seed = (seed * 1103515245 + 12345) % 2147483648;
+    seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
     return Math.floor((seed / 2147483648) * n);
   };
   const pick = <T>(of: T[]) => of[below(of.length)];

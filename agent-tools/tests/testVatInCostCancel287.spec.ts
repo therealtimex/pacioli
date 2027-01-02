@@ -270,10 +270,11 @@ for (const { method, kind } of CASES) {
 
   test(`${method}, ${kind}: at random, the cancelled bill leaves nothing behind`, async (t) => {
     let compared = 0;
-    for (let seed = 1; seed <= 12; seed++) {
+    let keeps = 0;
+    for (let seed = 1; seed <= 15; seed++) {
       let x = seed * 7919 + (method === 'FIFO' ? 0 : 104729);
       const rnd = () => {
-        x = (x * 1103515245 + 12345) % 2147483648;
+        x = (Math.imul(x, 1103515245) + 12345) & 0x7fffffff;
         return x / 2147483648;
       };
       const g = await goods(method, taxGroup);
@@ -344,8 +345,13 @@ for (const { method, kind } of CASES) {
       steps.push('BILL');
       for (let i = 0; i < 5; i++) await step();
 
-      const gone = new Set<string>();
+      // In the order of their cancel.
+      const gone: string[] = [];
+      let named = false;
       for (let i = 0; i < 20; i++) {
+        // Sales whose goods came back stay, with the bill's part in their cost:
+        // the approver is told.
+        named = (await costsOfCancel(await fresh(g, bill))).keeps.length > 0;
         const said = await tried(g, bill);
         if (said === 'cancelled') break;
         if (typeof said === 'string') {
@@ -357,10 +363,9 @@ for (const { method, kind } of CASES) {
           const its = await tried(g, pairs.find((y) => y.a.name === name)!.a);
           if (its !== 'cancelled')
             t.fail(`seed ${seed}: ${name} first: ${String(its)}`);
-          gone.add(name);
+          gone.push(name);
         }
       }
-      // Sales whose returns stand stay; the twin can't leave those out.
       const kept = steps.some((s) => s.startsWith('REFUSED'));
       if (kept || !(await fresh(g, bill)).cancelled) {
         t.comment(`seed ${seed}: ${steps.join(', ')}`);
@@ -368,7 +373,6 @@ for (const { method, kind } of CASES) {
       }
       let made = true;
       for (const [i, s] of plan.entries()) {
-        if (gone.has(s.name)) continue;
         try {
           pairs[i].b = await s.f(twin, (p) => p.b!);
         } catch (e) {
@@ -377,15 +381,38 @@ for (const { method, kind } of CASES) {
           break;
         }
       }
+      // The same cancels there, without the bill: what was sold after one of
+      // them keeps the cost it had beside it, in both.
+      for (const name of made ? gone : []) {
+        const its = await tried(twin, pairs.find((y) => y.a.name === name)!.b!);
+        if (its === 'cancelled') continue;
+        made = false;
+        t.comment(`seed ${seed}: the twin can't cancel: ${String(its)}`);
+        break;
+      }
       if (!made) continue;
+      if (named) {
+        // What a sale that stays has of the bill is in the cost of sales: none
+        // of it is on goods received, not yet invoiced, or owed.
+        keeps++;
+        t.deepEqual(
+          await g.balances('3389', '331'),
+          await twin.balances('3389', '331'),
+          `seed ${seed}: ${steps.join(', ')}; a sale keeps its cost`
+        );
+        continue;
+      }
       compared++;
       t.equal(
         await books(g, a),
         await books(twin, a),
-        `seed ${seed}: ${steps.join(', ')}; cancelled ${gone.size}`
+        `seed ${seed}: ${steps.join(', ')}; cancelled ${gone.length}`
       );
     }
-    t.ok(compared >= 10, `${compared} compared`);
+    t.ok(
+      compared >= 10,
+      `${compared} compared, ${keeps} more on 3389 and 331 only`
+    );
   });
 }
 

@@ -346,7 +346,7 @@ test('the traps: what must not go silent, and what a part is', (t) => {
 function randomOf(seed: number) {
   let x = seed * 7919 + 13;
   return (n: number) => {
-    x = (x * 1103515245 + 12345) % 2147483648;
+    x = (Math.imul(x, 1103515245) + 12345) & 0x7fffffff;
     return Math.floor((x / 2147483648) * n);
   };
 }
