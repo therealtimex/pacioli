@@ -18,16 +18,25 @@ name: Named specs
 #   It counts only if the slow version's whole interval is above 1.
 #   - Slower: the whole interval above 1. Not slower: its upper end below
 #     1.15, and not the above. Anything else is open.
+# - `same` and `compare` ended open. `pairs` is one new experiment, judged only
+#   by its own five runs, together and once, when all five have ended. Fixed
+#   before the first: as it is a second look, a 97.5% interval instead of 95%,
+#   on how many times as long v0.4.101 takes for the same 60 documents in a
+#   server that was just started (RESULT, `ms`), over all blocks.
+#   - Slower: the whole interval above 1, also if its upper end is below 1.15
+#     (then by less than 15%). Not slower: its upper end below 1.15, and not
+#     the above. Anything else is open.
+#   - A run that GitHub drops is started again, never one that has ended.
 # To read only: no secrets, and nothing is kept or published.
 # One Mac for each run: a job that waits long for a Mac is dropped, and then
-# only that one has to be started again. Three runs at most at a time.
+# only that one has to be started again. Five runs at most at a time.
 on:
   workflow_dispatch:
     inputs:
       what:
-        description: 'compare: v0.4.100 and v0.4.101; control: v0.4.101 and a slow one; same: all three, the same work'
+        description: 'compare: v0.4.100 and v0.4.101; control: v0.4.101 and a slow one; same: all three, the same work; pairs: v0.4.100 and v0.4.101, the same work'
         type: choice
-        options: [compare, control, same]
+        options: [compare, control, same, pairs]
         default: compare
 
 permissions:
@@ -54,11 +63,20 @@ jobs:
           persist-credentials: false
 
       - name: Checkout v0.4.101 for the slow version
-        if: inputs.what != 'compare'
+        if: inputs.what == 'control' || inputs.what == 'same'
         uses: actions/checkout@v4
         with:
           ref: 11b78f82becb3a9d57a5683196e9b85a994cc746
           path: slow
+          persist-credentials: false
+
+      # So that they don't share a folder with one of the two versions.
+      - name: Checkout v0.4.101 for the tests beside it
+        if: inputs.what == 'pairs'
+        uses: actions/checkout@v4
+        with:
+          ref: 11b78f82becb3a9d57a5683196e9b85a994cc746
+          path: beside
           persist-credentials: false
 
       - name: Setup node
@@ -74,9 +92,13 @@ jobs:
         working-directory: v0.4.101
         run: yarn install --frozen-lockfile
 
+      - name: Link what is installed
+        if: inputs.what == 'pairs'
+        run: ln -s ../v0.4.101/node_modules beside/node_modules
+
       # As the full run does, for the tests beside it.
       - name: Build the UI once
-        working-directory: v0.4.101
+        working-directory: ${{ inputs.what == 'pairs' && 'beside' || 'v0.4.101' }}
         continue-on-error: true
         run: ./scripts/runner.sh ui/tests/prebuilt.ts warm
 
@@ -214,8 +236,12 @@ jobs:
           }
 
           const running = new Set();
-          function run(dir, args) {
-            const child = spawn('./scripts/test.sh', args, { cwd: dir, env, detached: true });
+          function run(dir, args, more = {}) {
+            const child = spawn('./scripts/test.sh', args, {
+              cwd: dir,
+              env: { ...env, ...more },
+              detached: true,
+            });
             running.add(child);
             let out = '';
             for (const s of [child.stdout, child.stderr])
@@ -268,6 +294,124 @@ jobs:
             );
           }
 
+          /**
+           * `pairs`: one company with a batch of 60 documents, made once by each
+           * version. Then both servers are started at the same time, each on a copy of
+           * its own, and approve the batch one after the other, at once when both are
+           * there: the whole call. Two such pairs, v0.4.100 first and then v0.4.101
+           * first, make one block; a block is the unit that is counted.
+           */
+          const KEYS = {
+            PACIOLI_APPROVER_TOKEN: 'owner-token-for-a-stop-0123456789012345',
+            PACIOLI_AGENT_TOOL_TOKEN: 'agent-token-for-a-stop-0123456789012345',
+          };
+          const MAKE = `test.only('303: one company', async (t) => {
+            Object.assign(process.env, KEYS);
+            const dir = fs.mkdtempSync(path.join(base, 'made-'));
+            const running = await start(dir);
+            const id = await batchOf(caller(running.url), 60);
+            await running.close();
+            fs.cpSync(dir, process.env.MADE!, { recursive: true });
+            fs.writeFileSync(path.join(process.env.MADE!, 'batch.txt'), id);
+            t.pass('made');
+          });
+
+          `;
+          const madeBy = (which) => path.resolve(`made-${which}`);
+          async function makeCompany(which) {
+            const file = path.join(which, SPEC);
+            const text = fs.readFileSync(file, 'utf8');
+            const at = "test('303: SIGTERM lets a small act";
+            if (text.split(at).length !== 2) throw new Error(`not once: ${at}`);
+            fs.writeFileSync(file, text.replace(at, () => MAKE + at));
+            const { out } = await run(which, ['--shards=1', SPEC], { MADE: madeBy(which) });
+            if (!fs.existsSync(path.join(madeBy(which), 'batch.txt')))
+              throw new Error(`no company: ${which}\n${out.slice(-3000)}`);
+          }
+          let copies = 0;
+          async function startServer(which) {
+            const dir = path.join(os.tmpdir(), `pairs-${process.pid}-${++copies}`);
+            fs.cpSync(madeBy(which), dir, { recursive: true });
+            const from = performance.now();
+            const child = spawn(process.execPath, ['server/start.js'], {
+              cwd: which,
+              env: {
+                ...env,
+                ...KEYS,
+                PACIOLI_DB: path.join(dir, 'pacioli.books.db'),
+                PACIOLI_PORT: '0',
+              },
+            });
+            let out = '';
+            const url = await new Promise((done, fail) => {
+              const see = (x) => {
+                out += x;
+                const at = /http:\/\/127\.0\.0\.1:\d+/.exec(out);
+                if (at) done(at[0]);
+              };
+              child.stdout.on('data', see);
+              child.stderr.on('data', see);
+              child.on('exit', (code) => fail(new Error(`${which} ended ${code}: ${out.slice(-2000)}`)));
+            });
+            return { which, dir, child, url, start: performance.now() - from };
+          }
+          const cpuOf = (pid) =>
+            String(execFileSync('ps', ['-o', 'time=', '-p', String(pid)]))
+              .trim()
+              .split(':')
+              .reduce((s, x) => s * 60 + Number(x), 0) * 1000;
+          async function approve(server) {
+            const id = fs.readFileSync(path.join(madeBy(server.which), 'batch.txt'), 'utf8');
+            const before = cpuOf(server.child.pid);
+            const from = performance.now();
+            const res = await fetch(`${server.url}/api/approvals/${id}/decide`, {
+              method: 'POST',
+              headers: {
+                authorization: `Bearer ${KEYS.PACIOLI_APPROVER_TOKEN}`,
+                'content-type': 'application/json',
+              },
+              body: JSON.stringify({
+                decision: 'approve',
+                approverId: 'owner',
+                approverKind: 'human',
+                reason: 'a test',
+              }),
+            });
+            const text = await res.text();
+            const ms = performance.now() - from;
+            if (!res.ok || !text.includes('"approved"'))
+              throw new Error(`${server.which} ${res.status} ${text.slice(0, 300)}`);
+            return { ms, cpu: cpuOf(server.child.pid) - before };
+          }
+          async function onePair(block, first, second) {
+            const from = Date.now();
+            const memoryBefore = memory();
+            const servers = await Promise.all([first, second].map(startServer));
+            const rows = [];
+            for (const server of servers) rows.push(await approve(server));
+            for (const { child, dir } of servers) {
+              const ended = new Promise((done) => child.on('exit', done));
+              child.kill('SIGTERM');
+              await ended;
+              fs.rmSync(dir, { recursive: true, force: true });
+            }
+            const [x, y] = first === a ? rows : [rows[1], rows[0]];
+            const row = {
+              pair: block,
+              first,
+              ms100: Math.round(x.ms),
+              ms101: Math.round(y.ms),
+              cpu100: Math.round(x.cpu),
+              cpu101: Math.round(y.cpu),
+              start: Math.round(Math.max(...servers.map((s) => s.start))),
+              load: +os.loadavg()[0].toFixed(1),
+              ...memorySince(memoryBefore),
+              seconds: Math.round((Date.now() - from) / 1000),
+            };
+            console.log(`SAMPLE ${JSON.stringify(row)}`);
+            return row;
+          }
+
           async function sample(which, pair) {
             const from = Date.now();
             const memoryBefore = memory();
@@ -310,12 +454,11 @@ jobs:
           }
 
           /** b against a, pair by pair: the geometric mean and its 95% interval. */
-          export function summary(pairs, of = (x) => x.ratio) {
+          export function summary(pairs, of = (x) => x.ratio, z = 1.96) {
             const d = pairs.map(([x, y]) => Math.log(of(y) / of(x)));
             const n = d.length;
             const mean = d.reduce((s, x) => s + x, 0) / n;
             const sd = Math.sqrt(d.reduce((s, x) => s + (x - mean) ** 2, 0) / (n - 1));
-            const z = 1.96;
             const f = n - 1;
             // Student's t, from the normal quantile (Cornish and Fisher).
             const t =
@@ -339,7 +482,10 @@ jobs:
           const { cpus, totalmem } = os;
           console.log(`${os.platform()} ${os.arch()}, ${cpus().length} processors, ${(totalmem() / 2 ** 30).toFixed(1)} GB`);
           const [one, two] = neighbours(beside);
-          for (const dir of new Set([a, b, slow])) if (dir) (slow ? sameWork : onlyTheSmallAct)(dir);
+          const inPairs = process.env.WHAT === 'pairs';
+          if (inPairs) for (const dir of [a, b]) await makeCompany(dir);
+          else
+            for (const dir of new Set([a, b, slow])) if (dir) (slow ? sameWork : onlyTheSmallAct)(dir);
           const both = [keepRunning(beside, one, 'one'), keepRunning(beside, two, 'two')];
           await sleep(60000);
           const pairs = [];
@@ -353,9 +499,15 @@ jobs:
             [1, 0, 2],
           ];
           const threes = [];
+          const blocks = [];
           let longest = 0;
           for (let n = 1; left() > longest * 1.3 + 30; n++) {
             const from = Date.now();
+            if (inPairs) {
+              blocks.push([await onePair(n, a, b), await onePair(n, b, a)]);
+              longest = Math.max(longest, (Date.now() - from) / 1000);
+              continue;
+            }
             if (slow) {
               const three = [];
               for (const i of ORDERS[(n - 1) % 6]) three[i] = await sample([a, b, slow][i], n);
@@ -390,11 +542,23 @@ jobs:
                 );
                 console.log(`RESULT ${name}, ${k}: ${JSON.stringify({ pairs, times, from, to, slower })}`);
               }
-          process.exit(pairs.length > 1 || threes.length > 1 ? 0 : 1);
+          if (blocks.length > 1)
+            for (const k of ['ms', 'cpu']) {
+              // The geometric mean of a block's two pairs; 97.5% instead of 95%.
+              const { pairs, times, from, to, slower } = summary(
+                blocks.map((two) =>
+                  ['100', '101'].map((v) => Math.sqrt(two[0][k + v] * two[1][k + v]))
+                ),
+                (x) => x,
+                2.2414
+              );
+              console.log(`RESULT ${b} against ${a}, ${k}, 97.5%: ${JSON.stringify({ blocks: pairs, times, from, to, slower })}`);
+            }
+          process.exit(pairs.length > 1 || threes.length > 1 || blocks.length > 1 ? 0 : 1);
           END_OF_FILE
 
       - name: Make the slow version
-        if: inputs.what != 'compare'
+        if: inputs.what == 'control' || inputs.what == 'same'
         run: |
           cat > slower.cjs <<'END_OF_FILE'
           // The control: a server that needs half as much time again for the same work,
@@ -429,7 +593,9 @@ jobs:
       - name: Compare
         env:
           MINUTES: '60'
+          WHAT: ${{ inputs.what }}
           FIRST: ${{ inputs.what == 'control' && 'v0.4.101' || 'v0.4.100' }}
           SECOND: ${{ inputs.what == 'control' && 'slow' || 'v0.4.101' }}
           THIRD: ${{ inputs.what == 'same' && 'slow' || '' }}
-        run: node compare.mjs "$FIRST" "$SECOND" v0.4.101 $THIRD
+          BESIDE: ${{ inputs.what == 'pairs' && 'beside' || 'v0.4.101' }}
+        run: node compare.mjs "$FIRST" "$SECOND" "$BESIDE" $THIRD
