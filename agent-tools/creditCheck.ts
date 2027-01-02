@@ -21,6 +21,7 @@ import { LaterGoodsError } from 'models/inventory/noteSwaps';
 import { inOneRead } from 'models/inventory/readOnce';
 import { undoWords } from 'models/inventory/returnsSince';
 import {
+  BilledAgainError,
   BillStaysError,
   LaterAverageError,
   NoStepsError,
@@ -92,13 +93,16 @@ export async function sayCreditFirst(
   if (!first.length) return;
   const isLater =
     error instanceof LaterGoodsError || error instanceof LaterAverageError;
-  // Any other names only what was made from `item`, as it always did.
+  // Any other names only what was made from `item`, as it always did: but for a
+  // bill of the units that a debit note took off, whatever its discount.
   const { asked, lost } = await askedOfBills(fyo, first, false);
   const credit = await creditFirst(fyo, first);
   const { message } = error as Error;
   // One about a production says it itself, before its steps.
   const words = [
-    ...(isLater || (lost.length && !(error instanceof NoStepsError))
+    ...(isLater ||
+    error instanceof BilledAgainError ||
+    (lost.length && !(error instanceof NoStepsError))
       ? asked
       : []),
     ...(isLater ? await ownCheck(fyo, item) : []),
