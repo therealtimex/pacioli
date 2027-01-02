@@ -90,7 +90,7 @@ jobs:
           // against what was expected: (stop + 200) / (each * few).
           // With a fourth name, a slower version: all three do the same work instead,
           // and each time is printed by itself (SAME, below).
-          import { spawn } from 'node:child_process';
+          import { execFileSync, spawn } from 'node:child_process';
           import fs from 'node:fs';
           import { createRequire } from 'node:module';
           import os from 'node:os';
@@ -242,8 +242,35 @@ jobs:
             }
           }
 
+          /** How short of memory this Mac is: in MB, and pages since it was started. */
+          function memory() {
+            if (os.platform() !== 'darwin') return null;
+            const swap = String(execFileSync('sysctl', ['-n', 'vm.swapusage']));
+            const pages = String(execFileSync('vm_stat'));
+            const size = Number(/page size of (\d+)/.exec(pages)[1]) / 2 ** 20;
+            const of = (name) => Number(new RegExp(`${name}"?: +(\\d+)`).exec(pages)[1]);
+            return {
+              swapMb: Math.round(Number(/used = ([\d.]+)M/.exec(swap)[1])),
+              packedMb: Math.round(of('Pages occupied by compressor') * size),
+              unpacked: of('Decompressions'),
+              swapins: of('Swapins'),
+            };
+          }
+          /** The same after a sample; `unpacked` and `swapins` are the sample's own. */
+          function memorySince(before) {
+            const now = memory();
+            return (
+              now && {
+                ...now,
+                unpacked: now.unpacked - before.unpacked,
+                swapins: now.swapins - before.swapins,
+              }
+            );
+          }
+
           async function sample(which, pair) {
             const from = Date.now();
+            const memoryBefore = memory();
             const { out } = await run(which, ['--shards=1', SPEC]);
             if (slow) {
               const same = /SAME (\{[^}]*\})/.exec(out);
@@ -252,6 +279,7 @@ jobs:
                 version: which,
                 ...(same && JSON.parse(same[1])),
                 load: +os.loadavg()[0].toFixed(1),
+                ...memorySince(memoryBefore),
                 seconds: Math.round((Date.now() - from) / 1000),
               };
               if (same) console.log(`SAMPLE ${JSON.stringify(row)}`);
@@ -274,6 +302,7 @@ jobs:
               ratio: +((Number(stop[1]) + 200) / (Number(each[1]) * Number(each[2]))).toFixed(3),
               cut: said[1] !== '✔',
               load: +os.loadavg()[0].toFixed(1),
+              ...memorySince(memoryBefore),
               seconds: Math.round((Date.now() - from) / 1000),
             };
             console.log(`SAMPLE ${JSON.stringify(row)}`);
