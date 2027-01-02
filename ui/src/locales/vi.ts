@@ -1455,6 +1455,10 @@ export default language({
       '{item}: hóa đơn này có đơn giá khác với phiếu nhập kho {receipts} và có nhiều đơn vị hơn. Một khoản chênh lệch sẽ nằm lại ở hàng đã nhận chưa có hóa đơn (3389). Hãy đối chiếu cả hai với hóa đơn của nhà cung cấp. Đơn giá trên phiếu nhập kho bị sai, hoặc nhà cung cấp đã đổi giá? Nếu đúng, hãy bảo trợ lý sửa phiếu nhập kho trước, rồi lập hóa đơn từ phiếu mới. Nếu đã bán một phần hàng, hãy hỏi kế toán trước.',
     'vatInCost.priceLess':
       '{item}: hóa đơn này, gồm cả thuế GTGT, thấp hơn phiếu nhập kho {receipts} là {amount}. Số này sẽ nằm lại ở hàng đã nhận chưa có hóa đơn (3389). Hãy đối chiếu cả hai với hóa đơn của nhà cung cấp và bảo trợ lý sửa chứng từ sai. Nếu đã bán một phần hàng, hãy hỏi kế toán trước.',
+    'vatInCost.rate':
+      '{item}: khi quy về đồng tiền ghi sổ, đơn giá trên phiếu nhập kho {receipts} khác với đơn giá trên hóa đơn. Chênh lệch giá, hoặc một phần chênh lệch, có thể do tỷ giá. Tính cả thuế GTGT không được khấu trừ, số tiền còn lại trên tài khoản 3389 sẽ là {amount}. Hãy đối chiếu đơn giá bằng {currency} với hóa đơn của nhà cung cấp và thỏa thuận mua hàng. Hãy kiểm tra tỷ giá và cách xử lý chênh lệch theo hướng dẫn của kế toán áp dụng cho lần mua này. Nếu hướng dẫn chưa bao quát trường hợp này hoặc bạn chưa chắc, hãy cho kế toán xem hóa đơn, phiếu nhập kho và thông tin về khoản trả trước, nếu có, trước khi duyệt. Nếu bản nháp có sai sót, hãy yêu cầu trợ lý sửa. Đừng hủy phiếu nhập kho chỉ vì tỷ giá thay đổi.',
+    'vatInCost.rateUnits':
+      '{item}: khi quy về đồng tiền ghi sổ, đơn giá trên phiếu nhập kho {receipts} khác với đơn giá trên hóa đơn. Chênh lệch giá, hoặc một phần chênh lệch, có thể do tỷ giá. Một khoản chênh lệch, gồm cả thuế GTGT không được khấu trừ, sẽ còn lại trên tài khoản 3389, và hóa đơn này có nhiều đơn vị hơn. Hãy đối chiếu đơn giá bằng {currency} với hóa đơn của nhà cung cấp và thỏa thuận mua hàng. Hãy kiểm tra tỷ giá và cách xử lý chênh lệch theo hướng dẫn của kế toán áp dụng cho lần mua này. Nếu hướng dẫn chưa bao quát trường hợp này hoặc bạn chưa chắc, hãy cho kế toán xem hóa đơn, phiếu nhập kho và thông tin về khoản trả trước, nếu có, trước khi duyệt. Nếu bản nháp có sai sót, hãy yêu cầu trợ lý sửa. Đừng hủy phiếu nhập kho chỉ vì tỷ giá thay đổi.',
     'vatInCost.otherReceipt':
       '{item} đã nhập kho theo {receipts}, nhưng hóa đơn này không lập từ phiếu đó. {amount} sẽ nằm lại ở hàng đã nhận chưa có hóa đơn (3389). Hãy bảo trợ lý bỏ hóa đơn nháp này và lập lại từ phiếu nhập kho.',
     'vatInCost.otherReceiptPrice':
@@ -14424,6 +14428,7 @@ export default language({
     'backBefore.left':
       'Số hóa đơn có hàng đã trả lại cho nhà cung cấp trước đó: {count}. Bạn vẫn làm tiếp được.',
     'otherPrice.title': 'Giá trên hóa đơn khác giá trên phiếu nhập kho',
+    'otherPrice.titleTyped': 'Hóa đơn này có phải cho hàng đã nhập với giá khác không?',
     'otherPrice.above':
       'Hãy so sánh giá với hóa đơn của nhà cung cấp trước khi duyệt: {bills}.',
     'otherPrice.each': 'Với từng hóa đơn trên:',

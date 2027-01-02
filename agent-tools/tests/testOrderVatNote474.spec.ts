@@ -400,7 +400,7 @@ test('two bills with other VAT, and units that no bill has', async (t) => {
   t.end();
 });
 
-test('a bill in dollars: no amount, and not in Month end’s list', async (t) => {
+test('a bill in dollars: no amount on the draft, but in Month end’s list', async (t) => {
   const h = await company();
   await h.fyo.doc
     .getNewDoc('Party', {
@@ -418,7 +418,11 @@ test('a bill in dollars: no amount, and not in Month end’s list', async (t) =>
   isWhole(t, made.orderVat);
   await h.post(PR, made.draft.name);
   const p = await h.monthEnd();
-  t.equal(p.orderVatLeft, undefined, 'a known limit');
+  // Issue 434. By hand: 10% of 6 at 4 dollars, at 25,000.
+  t.deepEqual(
+    p.orderVatLeft?.receipts.map((r: Any) => Number(r.amount)),
+    [-60000]
+  );
   t.equal(p.orderDiscountLeft, undefined, 'and no discount');
   await closeAll();
   t.end();

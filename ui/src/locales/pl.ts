@@ -1699,6 +1699,10 @@ export default language({
       '{item}: ta faktura ma inne ceny niż przyjęcie {receipts} i więcej sztuk. Różnica zostałaby na towarach otrzymanych, a niezafakturowanych (3389). Porównaj oba dokumenty z fakturą dostawcy. Cena na przyjęciu jest błędna albo dostawca ją zmienił? Wtedy poproś agenta, aby najpierw poprawił przyjęcie, a potem utworzył fakturę z nowego. Jeśli część towaru jest już sprzedana, najpierw zapytaj księgowego.',
     'vatInCost.priceLess':
       '{item}: ta faktura z VAT jest o {amount} niższa niż przyjęcie {receipts}. Ta kwota zostałaby na towarach otrzymanych, a niezafakturowanych (3389). Porównaj oba dokumenty z fakturą dostawcy i poproś agenta o poprawienie błędnego. Jeśli część towarów już sprzedano, najpierw zapytaj księgowego.',
+    'vatInCost.rate':
+      '{item}: cena na przyjęciu {receipts} różni się od ceny na fakturze w walucie ksiąg. Sam kurs może wyjaśniać różnicę w cenie albo jej część. Razem z VAT, którego nie można odliczyć, na koncie 3389 zostałoby {amount}. Porównaj cenę w {currency} z fakturą dostawcy i z tym, co uzgodniono. Sprawdź kurs i sposób ujęcia różnicy według wskazówek księgowego dla tego zakupu. Jeśli wskazówki tego nie obejmują albo nie masz pewności, przed zatwierdzeniem pokaż księgowemu fakturę, przyjęcie i dane ewentualnej zaliczki. Błędy w szkicu niech poprawi agent. Nie anuluj przyjęcia tylko dlatego, że zmienił się kurs.',
+    'vatInCost.rateUnits':
+      '{item}: cena na przyjęciu {receipts} różni się od ceny na fakturze w walucie ksiąg. Sam kurs może wyjaśniać różnicę w cenie albo jej część. Razem z VAT, którego nie można odliczyć, na koncie 3389 zostałaby różnica, a ta faktura ma więcej sztuk. Porównaj cenę w {currency} z fakturą dostawcy i z tym, co uzgodniono. Sprawdź kurs i sposób ujęcia różnicy według wskazówek księgowego dla tego zakupu. Jeśli wskazówki tego nie obejmują albo nie masz pewności, przed zatwierdzeniem pokaż księgowemu fakturę, przyjęcie i dane ewentualnej zaliczki. Błędy w szkicu niech poprawi agent. Nie anuluj przyjęcia tylko dlatego, że zmienił się kurs.',
     'vatInCost.otherReceipt':
       '{item}: towar przyjęto dokumentem {receipts}, ale tej faktury nie utworzono z tego przyjęcia. Kwota {amount} zostałaby na towarach otrzymanych, a niezafakturowanych (3389). Poproś agenta, aby usunął tę fakturę i utworzył ją z przyjęcia.',
     'vatInCost.otherReceiptPrice':
@@ -15309,6 +15313,7 @@ export default language({
     'backBefore.left':
       'Faktury, przed którymi towar wrócił do dostawcy: {count}. Niczego tu nie blokuje.',
     'otherPrice.title': 'Cena na fakturze jest inna niż na przyjęciu',
+    'otherPrice.titleTyped': 'Czy ta faktura dotyczy towarów przyjętych po innej cenie?',
     'otherPrice.above':
       'Porównaj cenę z fakturą dostawcy, zanim zatwierdzisz: {bills}.',
     'otherPrice.each': 'Dla każdej z tych faktur:',

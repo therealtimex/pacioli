@@ -44,6 +44,8 @@ export interface BilledLine {
    * by the bill, and keep `rate`.
    */
   own?: { rate: Money; near: number };
+  /** Posted to another account, as a service: no goods that are to come. */
+  isElsewhere?: true;
 }
 
 export interface PriceDifference {
@@ -200,6 +202,17 @@ export function afterReturns(
 export const isRounding = (x: PriceDifference, decimals: number): boolean =>
   Math.abs(x.difference.float) <=
   (0.5 * x.quantity + 1) * 10 ** -decimals + LEAST;
+
+/**
+ * Issue 434: of a bill in another currency, a goods receipt that has the bill's
+ * own price, rounded to tens: no rate or price is behind it. Only in a currency
+ * without decimals, as ten cents can be another price, and at most 1 in 1,000.
+ */
+export const isToTens = (x: PriceDifference, decimals: number): boolean =>
+  decimals === 0 &&
+  x.receiptRate.eq(Math.round(x.invoiceRate.float / 10) * 10) &&
+  Math.abs(x.difference.float) <=
+    (Math.abs(x.invoiceRate.float) * x.quantity) / 1000 + LEAST;
 
 /**
  * What is billed after the debit notes, and which notes are for the price. At a

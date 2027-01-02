@@ -24,7 +24,8 @@ import { freeGoodsNote } from './freeGoodsNote';
 import { companyCurrency } from './helpers';
 import { amountIn, joinWords } from './lateBills';
 import { moneyToString } from './money';
-import { AGAIN, vatInCostNote } from './vatInCost';
+import { AGAIN, RATE_STEPS, vatInCostNote } from './vatInCost';
+import { typedBillPrice } from './typedBillPrice';
 import type { OtherPricesLeft, OtherPriceView } from './viewTypes';
 
 const { PurchaseInvoice, PurchaseReceipt } = ModelNameEnum;
@@ -66,6 +67,27 @@ const RECEIPT: HouseholdWords = {
   vi: 'Phiếu nhập kho sai? Đừng duyệt vội. Chưa có hàng nào của phiếu này được bán, chuyển kho hoặc trả lại, tháng đó chưa khóa sổ và chưa nộp tờ khai thuế? Khi đó hãy từ chối yêu cầu nếu có yêu cầu đang chờ bạn duyệt, rồi bảo agent bỏ hóa đơn này, hủy phiếu nhập kho cũ trong Pacioli trước khi lập phiếu mới, nhập phiếu mới đúng ngày của nó theo giá trên hóa đơn và lập hóa đơn từ phiếu mới. Nếu Pacioli không cho hủy, hãy dừng lại và hỏi kế toán. Chỉ duyệt sau khi đã đối chiếu với hóa đơn của nhà cung cấp. Đã có hàng của phiếu này được bán, chuyển kho hoặc trả lại, tháng đó đã khóa sổ, hoặc đã nộp tờ khai thuế? Khi đó trước hết hãy đối chiếu hóa đơn này với hóa đơn của nhà cung cấp. Chỉ duyệt nếu khớp: khi đó số tiền bạn nợ là đúng. Hãy cho kế toán xem {what}.',
   pl: 'Przyjęcie jest błędne? Jeszcze nie zatwierdzaj. Nic z niego nie sprzedano, nie przeniesiono ani nie odesłano, jego miesiąc jest otwarty i nie złożono za niego deklaracji? Wtedy odrzuć wniosek, jeśli na Ciebie czeka, i poproś agenta, aby usunął szkic tej faktury, anulował w Pacioli pierwotne przyjęcie przed utworzeniem nowego, wprowadził nowe z jego własną datą po cenie z faktury i z niego utworzył fakturę. Jeśli Pacioli odmówi anulowania, przerwij i zapytaj księgowego. Zatwierdź dopiero po porównaniu z fakturą dostawcy. Coś z niego sprzedano, przeniesiono lub odesłano, jego miesiąc jest zamknięty albo złożono za niego deklarację? Wtedy najpierw porównaj tę fakturę z fakturą dostawcy. Zatwierdź ją tylko, jeśli się zgadzają: wtedy kwota do zapłaty jest poprawna. Pokaż księgowemu {what}.',
 };
+/** Issue 434: a bill in another currency. */
+const RATE_STAYS: HouseholdWords = {
+  en: '{amount} would stay on the account “{account}”.',
+  vi: '{amount} sẽ bị treo ở tài khoản “{account}”.',
+  pl: '{amount} zostałoby na koncie „{account}”.',
+};
+const RATE_EVEN: HouseholdWords = {
+  en: 'Together the differences come to 0 on the account “{account}”.',
+  vi: 'Cộng lại, các chênh lệch bằng 0 ở tài khoản “{account}”.',
+  pl: 'Razem różnice dają 0 na koncie „{account}”.',
+};
+const RATE_COMPARE: HouseholdWords = {
+  en: 'The exchange rate may explain the price difference, or a part of it. Check the price in {currency} against the supplier’s invoice and your agreement.',
+  vi: 'Chênh lệch giá, hoặc một phần chênh lệch, có thể do tỷ giá. Hãy đối chiếu đơn giá bằng {currency} với hóa đơn của nhà cung cấp và thỏa thuận mua hàng.',
+  pl: 'Kurs może wyjaśniać różnicę w cenie albo jej część. Porównaj cenę w {currency} z fakturą dostawcy i z tym, co uzgodniono.',
+};
+const RATE_ASK: HouseholdWords = {
+  en: 'Check the rate and how to account for the difference using your accountant’s instructions for this purchase. If those instructions don’t cover it or you’re unsure, show your accountant the invoice, receipt and details of any advance before approving. Have your agent correct any errors in the draft. Don’t cancel the receipt just because the rate changed.',
+  vi: 'Hãy kiểm tra tỷ giá và cách xử lý chênh lệch theo hướng dẫn của kế toán áp dụng cho lần mua này. Nếu hướng dẫn chưa bao quát trường hợp này hoặc bạn chưa chắc, hãy cho kế toán xem hóa đơn, phiếu nhập kho và thông tin về khoản trả trước, nếu có, trước khi duyệt. Nếu bản nháp có sai sót, hãy yêu cầu trợ lý sửa. Đừng hủy phiếu nhập kho chỉ vì tỷ giá thay đổi.',
+  pl: 'Sprawdź kurs i sposób ujęcia różnicy według wskazówek księgowego dla tego zakupu. Jeśli wskazówki tego nie obejmują albo nie masz pewności, przed zatwierdzeniem pokaż księgowemu fakturę, przyjęcie i dane ewentualnej zaliczki. Błędy w szkicu niech poprawi agent. Nie anuluj przyjęcia tylko dlatego, że zmienił się kurs.',
+};
 const THE_AMOUNT: HouseholdWords = {
   en: 'the {amount}',
   vi: 'số {amount} đó',
@@ -99,7 +121,7 @@ export const SUM: Record<'one' | 'more', HouseholdWords> = {
     pl: ', razem {amount}',
   },
 };
-const LEFT: HouseholdWords = {
+export const LEFT: HouseholdWords = {
   en: '{item}: {units} came in at {came} and were billed at {billed} ({bill}).',
   vi: '{item}: {units} nhập với giá {came}, trên hóa đơn là {billed} ({bill}).',
   pl: '{item}: {units} przyjęto po {came}, a zafakturowano po {billed} ({bill}).',
@@ -147,9 +169,9 @@ const NOTED: HouseholdWords = {
 export const unsureWords = (x: LeftAtOtherPrice) =>
   x.moves.length ? MOVED : NOTED;
 const FOREIGN: HouseholdWords = {
-  en: 'The bill is in {currency}: the difference can come from the exchange rate alone.',
-  vi: 'Hóa đơn bằng {currency}: chênh lệch có thể chỉ do tỷ giá.',
-  pl: 'Faktura jest w {currency}: różnica może wynikać z samego kursu.',
+  en: 'The bill is in {currency}: the exchange rate may explain the price difference, or a part of it.',
+  vi: 'Hóa đơn bằng {currency}: chênh lệch giá, hoặc một phần chênh lệch, có thể do tỷ giá.',
+  pl: 'Faktura jest w {currency}: kurs może wyjaśniać różnicę w cenie albo jej część.',
 };
 /** `close`: in the year's last month. */
 const TODO: HouseholdWords = {
@@ -186,7 +208,9 @@ export async function otherPriceNote(
 ): Promise<OtherPriceView | null> {
   const { fyo } = doc;
   const found = await billAtOtherPrice(doc, batch);
-  if (!found || (await vatInCostNote(doc))) return null;
+  const typed = found ? null : await typedBillPrice(doc, batch);
+  if (!(found || typed) || (await vatInCostNote(doc))) return null;
+  if (!found) return typed;
   // Free goods that the bill leaves out are asked about by themselves.
   const free = new Set(
     (await freeGoodsNote(doc))?.goods.map((x) => x.item) ?? []
@@ -195,8 +219,17 @@ export async function otherPriceNote(
   if (!its.length) return null;
   const total = its.reduce((a, x) => a.sub(x.difference), fyo.pesa(0));
   const amount = amountIn(fyo, abs(total));
-  const { account } = found;
+  const { account, currency } = found;
   const isEven = total.isZero();
+  const facts = its.map((x) =>
+    fillReturnWords(FACT, {
+      item: x.item,
+      receipt: x.receipts.join(', '),
+      units: quantityText(x.quantity),
+      came: amountIn(fyo, x.receiptRate),
+      billed: amountIn(fyo, x.invoiceRate),
+    })
+  );
   return {
     account,
     amount: moneyToString(total),
@@ -208,29 +241,36 @@ export async function otherPriceNote(
       billRate: moneyToString(x.invoiceRate),
       amount: moneyToString(x.difference.neg()),
     })),
-    words: inLines([
-      joinWords([
-        ...its.map((x) =>
-          fillReturnWords(FACT, {
-            item: x.item,
-            receipt: x.receipts.join(', '),
-            units: quantityText(x.quantity),
-            came: amountIn(fyo, x.receiptRate),
-            billed: amountIn(fyo, x.invoiceRate),
-          })
-        ),
-        fillReturnWords(isEven ? EVEN : STAYS, { amount, account }),
-      ]),
-      joinWords([
-        COMPARE,
-        ...(its.some((x) => x.difference.isPositive()) ? [AGREED] : []),
-      ]),
-      BILL,
-      fillReturnWords(RECEIPT, {
-        what: isEven || batch ? THESE : fillReturnWords(THE_AMOUNT, { amount }),
-      }),
-    ]),
-    next: `Before request_approval, compare the price with the supplier's invoice, and tell the Human. The bill is wrong: update_draft_invoice. The goods receipt is wrong: only with the Human's go-ahead, and only if nothing of it was sold, moved or sent back, its month is open and no tax return is filed for it: discard_draft this bill (if a request is pending, the Human rejects it first); ask for the cancel of the original goods receipt by itself (request_approval, action cancel) and wait for it; if it is refused, stop, and tell the Human that the bill isn't in the books now and that the accountant decides; then enter the receipt again with its own date at the invoice's price, and make the bill from that one with draft_invoice_from_receipt, with the same date, invoiceSeries, invoiceNumber, invoiceDate and lineTaxes. If one of these isn't so, change nothing of the goods receipt: check the bill against the supplier's invoice, go on only if they match, and tell the Human to show the amount to the accountant. After a refused cancel, don't go on. ${AGAIN}`,
+    words: currency
+      ? inLines([
+          joinWords([
+            ...facts,
+            fillReturnWords(isEven ? RATE_EVEN : RATE_STAYS, {
+              amount,
+              account,
+            }),
+          ]),
+          fillReturnWords(RATE_COMPARE, { currency }),
+          RATE_ASK,
+        ])
+      : inLines([
+          joinWords([
+            ...facts,
+            fillReturnWords(isEven ? EVEN : STAYS, { amount, account }),
+          ]),
+          joinWords([
+            COMPARE,
+            ...(its.some((x) => x.difference.isPositive()) ? [AGREED] : []),
+          ]),
+          BILL,
+          fillReturnWords(RECEIPT, {
+            what:
+              isEven || batch ? THESE : fillReturnWords(THE_AMOUNT, { amount }),
+          }),
+        ]),
+    next: currency
+      ? `Before request_approval, tell the Human the amount. ${RATE_STEPS} ${AGAIN}`
+      : `Before request_approval, compare the price with the supplier's invoice, and tell the Human. The bill is wrong: update_draft_invoice. The goods receipt is wrong: only with the Human's go-ahead, and only if nothing of it was sold, moved or sent back, its month is open and no tax return is filed for it: discard_draft this bill (if a request is pending, the Human rejects it first); ask for the cancel of the original goods receipt by itself (request_approval, action cancel) and wait for it; if it is refused, stop, and tell the Human that the bill isn't in the books now and that the accountant decides; then enter the receipt again with its own date at the invoice's price, and make the bill from that one with draft_invoice_from_receipt, with the same date, invoiceSeries, invoiceNumber, invoiceDate and lineTaxes. If one of these isn't so, change nothing of the goods receipt: check the bill against the supplier's invoice, go on only if they match, and tell the Human to show the amount to the accountant. After a refused cancel, don't go on. ${AGAIN}`,
   };
 }
 
@@ -255,9 +295,12 @@ export async function otherPricesLeft(
      */
     isSaid: (receipt: string, hasAmount: boolean) => boolean;
     read?: typeof receivedNotBilled;
+    /** Issue 434: read already, less what another list has (pricesLeft.ts). */
+    found?: Awaited<ReturnType<typeof leftAtOtherPrice>>;
   }
 ): Promise<OtherPricesLeft | null> {
-  const found = await leftAtOtherPrice(fyo, toDate, options.read);
+  const found =
+    options.found ?? (await leftAtOtherPrice(fyo, toDate, options.read));
   const its =
     found?.receipts.filter(
       (x) =>

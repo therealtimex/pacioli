@@ -180,14 +180,28 @@ for (const method of METHODS)
       t.end();
     });
 
+for (const dollarsAt of [25000, 1])
+  test(`issue 434: a discount in dollars at ${dollarsAt}`, async (t) => {
+    const x = await start('FIFO', 'tt133', {
+      ...{ way: 'order', off: 'bill', dollarsAt },
+    });
+    const { orderDiscountLeft: list } = await x.monthEnd();
+    t.equal(x.open, -40000, 'by hand: 10% of 4 at 100,000');
+    t.deepEqual(
+      list?.receipts.map((r: Any) => Number(r.amount)),
+      [40000],
+      'Month end names it'
+    );
+    await closeAll();
+    t.end();
+  });
+
 for (const [what, kind, life] of [
   ['received from the bill', 'tt133', { way: 'bill', off: 'bill' }],
   ['no discount', 'tt133', { way: 'order', off: 'none' }],
   ['VAT alone, on its own list', 'household', { way: 'order', off: 'none' }],
   ['one is still to come', 'tt133', { way: 'order', off: 'bill', came: 3 }],
   ['one waits for its bill', 'tt133', { way: 'order', off: 'bill', billed: 3 }],
-  ['in dollars', 'tt133', { way: 'order', off: 'bill', dollarsAt: 25000 }],
-  ['in dollars at 1', 'tt133', { way: 'order', off: 'bill', dollarsAt: 1 }],
 ] as [string, Any, Life][])
   test(`nothing to say: ${what}`, async (t) => {
     const x = await start('FIFO', kind, life);

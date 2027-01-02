@@ -94,6 +94,11 @@ export interface VatLeft {
    * goods went back since.
    */
   amount: string | null;
+  /**
+   * Issue 434, of `price`: the bill's currency, where it isn't the company's.
+   * Its exchange rate can be the reason then, or a part of it.
+   */
+  byRate?: string;
 }
 
 export interface VatInCostNote extends NoDeduction {
@@ -523,6 +528,7 @@ async function leftOf(doc: Invoice): Promise<VatLeft[]> {
           !again && (await hasMoreThan(doc, receipt, key))
             ? null
             : moneyToString(amount),
+        ...(!again && doc.isMultiCurrency ? { byRate: doc.currency } : {}),
       });
       continue;
     }
@@ -658,11 +664,20 @@ export const AGAIN =
 const SOLD_FIRST =
   'If some of the goods are already sold, or a period is closed or a return filed, the owner asks the accountant first; what left the stock since is cancelled before the receipt and made again after it, on its own date.';
 
+/**
+ * Issue 434, finance-architect's words: what the agent does where a bill in
+ * another currency and its goods receipt don't have the same price.
+ */
+export const RATE_STEPS =
+  "Check the supplier's price and quantities, and apply the accountant's instructions for the purchase rate and any advance. If the receipt is correct, leave it in place. Correct the draft to match the supplier's invoice, and report any difference on goods received, not yet invoiced, including any VAT missing from inventory cost. If the treatment is unclear, stop before requesting approval. If any goods were billed, sold, used, moved or returned, an affected period is closed or a return has been filed for it, cancel nothing and ask the owner to consult the accountant. Only if the accountant confirms that the receipt cost is wrong and the documents can be recreated correctly, and the Human agrees, discard_draft this bill, request cancellation of the receipt (request_approval, action cancel) and wait for it, re-enter the receipt on its original date at the confirmed cost, not rounded, and make the bill from the new receipt with draft_invoice_from_receipt.";
+
 function leftWords(l: VatLeft): string {
   const names = l.receipts.join(', ');
   const stays = l.amount
     ? `${l.amount} would stay on goods received not yet invoiced (3389)`
     : 'a difference would stay on goods received not yet invoiced (3389)';
+  if (l.kind === 'price' && l.byRate)
+    return `${l.item}: receipt ${names} and this bill have different prices in the books' currency, so ${stays}, and the VAT isn't added to the goods. The bill is in ${l.byRate}: the exchange rate may explain the price difference, or a part of it, but not the VAT. ${RATE_STEPS}`;
   if (l.kind === 'price' && !l.amount)
     return `${l.item}: this bill has other prices than receipt ${names}, and more units, so ${stays}, and the VAT isn't added to the goods. Check both against the supplier's invoice. If the price on the receipt is wrong, or the supplier changed it: tell the owner; with their go-ahead discard this bill, cancel the receipt, receive the goods that came again at the invoice's price, and make the bill from the new receipt with draft_invoice_from_receipt. If some of the goods are already sold, the owner asks the accountant first.`;
   if (l.kind === 'price')

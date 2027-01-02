@@ -242,6 +242,10 @@ export interface PeriodCloseCheck {
   freeGoods?: { count: number; bills: FreeGoods[] };
   /** Issue 460: goods billed at another price; a reminder. */
   otherPrices?: OtherPricesLeft;
+  /** Issue 434: bills typed by themselves that may belong to goods; the same. */
+  typedBillsLeft?: OtherPricesLeft;
+  /** Issue 434: what prices rounded to tens left; the same. */
+  smallPricesLeft?: OtherPricesLeft;
   /** Issue 474: VAT that bills made from an order left; the same. */
   orderVatLeft?: OtherPricesLeft;
   /** Issue 379: a discount that goods from an order left; the same. */
@@ -414,6 +418,8 @@ export function readFirst(c: PeriodCloseCheck): boolean {
     !!c.openAfterBills?.count ||
     !!c.freeGoods?.count ||
     !!c.otherPrices?.count ||
+    !!c.typedBillsLeft?.count ||
+    !!c.smallPricesLeft?.count ||
     !!c.orderVatLeft?.count ||
     !!c.orderDiscountLeft?.count ||
     !!c.restStays ||

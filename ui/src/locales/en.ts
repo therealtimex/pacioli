@@ -1526,6 +1526,10 @@ export default language({
       '{item}: this bill has other prices than goods receipt {receipts}, and more units. A difference would stay on goods received, not yet invoiced (3389). Check both against the supplier’s invoice. Is the price on the goods receipt wrong, or did the supplier change it? Then ask your agent to correct the goods receipt first, and to make the bill from the new one. If some of the goods are already sold, ask your accountant first.',
     'vatInCost.priceLess':
       '{item}: this bill is {amount} less than receipt {receipts}, with VAT. That would stay on goods received not yet invoiced (3389). Check both against the supplier’s invoice, and ask your agent to correct the wrong one. If some of the goods are already sold, ask your accountant first.',
+    'vatInCost.rate':
+      '{item}: the price on receipt {receipts} differs from the bill price in your books’ currency. The exchange rate may explain the price difference, or a part of it. Including VAT you can’t deduct, {amount} would remain on account 3389. Check the price in {currency} against the supplier’s invoice and your agreement. Check the rate and how to account for the difference using your accountant’s instructions for this purchase. If those instructions don’t cover it or you’re unsure, show your accountant the invoice, receipt and details of any advance before approving. Have your agent correct any errors in the draft. Don’t cancel the receipt just because the rate changed.',
+    'vatInCost.rateUnits':
+      '{item}: the price on receipt {receipts} differs from the bill price in your books’ currency. The exchange rate may explain the price difference, or a part of it. Including VAT you can’t deduct, a difference would remain on account 3389, and this bill has more units. Check the price in {currency} against the supplier’s invoice and your agreement. Check the rate and how to account for the difference using your accountant’s instructions for this purchase. If those instructions don’t cover it or you’re unsure, show your accountant the invoice, receipt and details of any advance before approving. Have your agent correct any errors in the draft. Don’t cancel the receipt just because the rate changed.',
     'vatInCost.otherReceipt':
       '{item} came in with {receipts}, but this bill wasn’t made from that receipt. {amount} would stay on goods received not yet invoiced (3389). Ask your agent to discard this bill and make it from the receipt.',
     'vatInCost.otherReceiptPrice':
@@ -14677,6 +14681,7 @@ export default language({
     'backBefore.left':
       'Goods that went back to a supplier before their bill: {count}. It stops nothing here.',
     'otherPrice.title': 'The bill has another price than the goods receipt',
+    'otherPrice.titleTyped': 'Is this bill for goods that came at another price?',
     'otherPrice.above':
       'Compare the price with the supplier’s invoice before you approve: {bills}.',
     'otherPrice.each': 'For each of these bills:',

@@ -279,13 +279,26 @@ export async function leftAfterReturns(
   const isNear = (at: number, price: number, l: Row) =>
     Math.abs(at - price) * Math.abs(Number(l.quantity ?? 0)) <= least;
   /** Whether a line is at `price`, in the books' currency. */
-  const isAt = (l: Row, price: number) =>
-    isNear(
-      costs.get(String(l.name)) ??
-        Number(l.rate ?? 0) * (rates.get(l.parent) ?? 1),
-      price,
-      l
+  const isAt = (l: Row, price: number) => {
+    const cost = costs.get(String(l.name));
+    if (cost !== undefined) return isNear(cost, price, l);
+    const rate = rates.get(l.parent) ?? 1;
+    const at = Number(l.rate ?? 0) * rate;
+    // Issue 434: goods come in at a price rounded to the books' currency.
+    return (
+      isNear(at, price, l) ||
+      (rate !== 1 && Math.abs(at - price) <= least / 2 + 1e-6)
     );
+  };
+  /** So each unit of such a bill can leave half of the smallest amount. */
+  const isOnlyRounding = (amount: Money, lines: Row[], papers: number) => {
+    const units = lines
+      .filter((l) => (rates.get(l.parent) ?? 1) !== 1)
+      .reduce((n, l) => n + Math.abs(Number(l.quantity ?? 0)), 0);
+    return (
+      units > 0 && amount.abs().float <= least * (units / 2 + papers + 1) + 1e-6
+    );
+  };
   const out: LeftOpen[] = [];
   for (const group of groups) {
     const mine = {
@@ -389,9 +402,14 @@ export async function leftAfterReturns(
     });
     // Without a bill it is closed when all went back: none is to come.
     const isTold = isClosed && !isToCome && isAtPrices(mine.bills, group);
-    const amount = isTold
+    const left = isTold
       ? open ?? (await leftOn(fyo, account, [...papers, ...others], own))
       : null;
+    const amount =
+      left &&
+      isOnlyRounding(left, invoicedOn([...mine.bills, ...its]), papers.length)
+        ? fyo.pesa(0)
+        : left;
     out.push({
       receipt: String(r.name),
       date: day(r),

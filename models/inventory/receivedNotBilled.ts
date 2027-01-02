@@ -37,6 +37,7 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import { stillMissing } from './replacedByOrder';
+import { PairPaper, pairsOf } from './typedPairs';
 import { Money } from 'pesa';
 import { storedCalendarDate } from 'utils/dates';
 import {
@@ -102,13 +103,18 @@ export interface ReceiptNotBilled {
    * debit note put it right, or when it isn't sure which goods a bill is for
    * (isUnsure). Two items can come to 0.
    */
-  byPrice: { amount: Money; differences: ReceiptPriceDifference[] } | null;
+  byPrice: {
+    amount: Money;
+    differences: ReceiptPriceDifference[];
+    /** Issue 434: one of its bills has a discount. */
+    isDiscounted?: true;
+  } | null;
   /**
    * Issue 474: the VAT, below 0, that a bill made from the purchase order left
    * here in a company that can't deduct it, as its goods receipt was made from
    * the order too; without what is still to be billed or to come. Null when
    * there is none, with another price (`byPrice` has the VAT in it then), and
-   * for a bill with a discount or in another currency.
+   * for a bill with a discount.
    */
   vatLeft: Money | null;
   /**
@@ -117,6 +123,8 @@ export interface ReceiptNotBilled {
    * else is open. `hasVat`: the VAT that is part of the cost is in it.
    */
   discountLeft: { amount: Money; hasVat: boolean } | null;
+  /** Issue 434: nothing links the bill, it only may belong (typedPairs.ts). */
+  isTyped?: true;
   /**
    * Issue 221: linked invoices posted before their discount before tax was
    * taken off stock and the cost of goods sold, whose discount is still
@@ -147,7 +155,9 @@ const NAMES = 500;
 
 export async function receivedNotBilled(
   fyo: Fyo,
-  asOf: string
+  asOf: string,
+  /** Issue 434: with bills typed by themselves, where they may belong. */
+  isPaired = false
 ): Promise<ReceivedNotBilled> {
   const account =
     (fyo.singles.InventorySettings?.stockReceivedButNotBilled as string) ||
@@ -191,7 +201,7 @@ export async function receivedNotBilled(
 
   // Each document → the entry it belongs to, by that entry's first receipt.
   const key = (type: string, name: string) => `${type}\u0000${name}`;
-  const originals = receipts
+  let originals = receipts
     .filter((r) => !r.isReturn)
     .map(
       (r): Row => ({ ...r, day: storedCalendarDate(r.date as string) ?? '' })
@@ -201,16 +211,27 @@ export async function receivedNotBilled(
         String(a.day).localeCompare(String(b.day)) ||
         String(a.name).localeCompare(String(b.name))
     );
-  const { firstOf, invoiceOwner, onlyOrder, unsure, waiting } = await together(
-    fyo,
-    originals,
-    invoices.filter((x) => !x.isReturn),
-    {
-      notes: invoices.filter((x) => x.isReturn),
-      backs: receipts.filter((x) => x.isReturn),
-      asOf,
-    }
-  );
+  const bills = invoices.filter((x) => !x.isReturn);
+  const sent = {
+    notes: invoices.filter((x) => x.isReturn),
+    backs: receipts.filter((x) => x.isReturn),
+    asOf,
+  };
+  let tied = await together(fyo, originals, bills, sent);
+  const typed = isPaired
+    ? await typedPairs(fyo, {
+        ...{ account, originals, bills, sent, tied, entries },
+      })
+    : new Map<string, string>();
+  if (typed.size) {
+    // As if each goods receipt had been made from its bill.
+    originals = originals.map((r) => {
+      const backReference = typed.get(String(r.name));
+      return backReference ? { ...r, backReference } : r;
+    });
+    tied = await together(fyo, originals, bills, sent);
+  }
+  const { firstOf, invoiceOwner, onlyOrder, unsure, waiting } = tied;
   const orders = await readOrders(fyo, onlyOrder.values());
   const owner = new Map<string, string>();
   for (const r of receipts) {
@@ -340,9 +361,11 @@ export async function receivedNotBilled(
         notes: [...acc.notes].sort(),
         open: acc.received.sub(acc.billed),
         orders: ordersOf(own, onlyOrder, orders, unsure),
+        isTyped: typed.has(first),
         waiting: waiting.filter((w) => acc.invoices.has(w.invoice)),
       }),
       discountsNotCleared,
+      ...(typed.has(first) && own.length ? { isTyped: true } : {}),
     });
   }
   await putCorrections(fyo, out, unattributed, entries);
@@ -380,6 +403,192 @@ export async function receivedNotBilled(
     balance,
     ties: sum.eq(balance),
   };
+}
+
+/** What no link ties to anything by the date, paired by units (issue 434). */
+async function typedPairs(
+  fyo: Fyo,
+  of: {
+    account: string;
+    originals: Row[];
+    bills: Row[];
+    sent: TakenBack;
+    tied: Awaited<ReturnType<typeof together>>;
+    /** On the account. */
+    entries: Row[];
+  }
+): Promise<Map<string, string>> {
+  const { asOf, notes, backs } = of.sent;
+  const day = (r: Row) => storedCalendarDate(r.date as string) ?? '';
+  const isBy = (r: Row) => day(r) <= asOf;
+  const { firstOf, invoiceOwner } = of.tied;
+  const billed = new Set(invoiceOwner.values());
+  const receipts = of.originals.filter(
+    (r) => isBy(r) && !billed.has(firstOf.get(String(r.name))!)
+  );
+  const typed = of.bills.filter(
+    (b) =>
+      isBy(b) &&
+      !b.backReference &&
+      !b.order &&
+      !invoiceOwner.has(String(b.name))
+  );
+  if (!receipts.length || !typed.length) return new Map();
+  const parties = new Set(typed.map((b) => String(b.party)));
+  const mine = receipts.filter((r) => parties.has(String(r.party)));
+  /** What went back of each, by day. */
+  const sentBack = new Map<string, { name: string; day: string }[]>();
+  for (const d of [...backs, ...notes].filter(isBy)) {
+    const of = String(d.returnAgainst ?? '');
+    const its = sentBack.get(of) ?? [];
+    its.push({ name: String(d.name), day: day(d) });
+    sentBack.set(of, its);
+  }
+  const against = (name: string, month = '9999') =>
+    (sentBack.get(name) ?? [])
+      .filter((d) => d.day.slice(0, 7) <= month)
+      .map((d) => d.name);
+  const lines = await linesFor(fyo, [
+    {
+      receipts: mine.map((r) => String(r.name)),
+      returns: mine.flatMap((r) => against(String(r.name))),
+      invoices: typed.map((b) => String(b.name)),
+      notes: typed.flatMap((b) => against(String(b.name))),
+    },
+  ]);
+  // Services and costs on the bill aren't on the account.
+  const onAccount = new Set<string>();
+  const names = typed.map((b) => String(b.name));
+  for (let i = 0; i < names.length; i += NAMES)
+    for (const l of (await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoiceItem, {
+      fields: ['parent', 'item'],
+      filters: {
+        parent: ['in', names.slice(i, i + NAMES)],
+        account: of.account,
+      },
+    })) as Row[])
+      onAccount.add(`${String(l.parent)}\u0000${String(l.item)}`);
+  const isBill = new Set(names);
+  const known = new Map<string, Goods>();
+  /** As at the end of that month. */
+  const goodsAt = (name: string, month: string) => {
+    const back = against(name, month);
+    const key = `${name}\u0000${back.length}`;
+    const read = known.get(key);
+    if (read) return read;
+    const of = isBill.has(name)
+      ? lines.goodsOf({
+          ...{ receipts: [], returns: [], invoices: [name], notes: back },
+        }).billed
+      : lines.goodsOf({
+          ...{ receipts: [name], returns: back, invoices: [], notes: [] },
+        }).came;
+    // Free goods have no price to compare; they are asked about elsewhere.
+    const priced = (of as (CameLine | BilledLine)[]).filter(
+      (l) =>
+        !l.rate.isZero() &&
+        (!isBill.has(name) || onAccount.has(`${name}\u0000${l.item}`))
+    );
+    const its = { lines: priced, same: sameLines(priced) };
+    known.set(key, its);
+    return its;
+  };
+  const unitsAt = (name: string, month: string) => {
+    const units = new Map<string, number>();
+    for (const l of goodsAt(name, month).lines)
+      units.set(l.item, (units.get(l.item) ?? 0) + l.quantity);
+    return units;
+  };
+  const named = await firstNamed(
+    fyo,
+    of.entries,
+    [...mine, ...typed].map((r) => String(r.name))
+  );
+  const paper = (r: Row): PairPaper => {
+    const name = String(r.name);
+    const back = (sentBack.get(name) ?? []).map((d) => d.day.slice(0, 7));
+    return {
+      ...{ name, party: String(r.party ?? ''), day: day(r) },
+      units: unitsAt(name, ''),
+      later: [...new Set(back)].sort().map((m) => [m, unitsAt(name, m)]),
+      named: named.get(name),
+    };
+  };
+  const decimals = decimalsOf(fyo);
+  // Many papers have the same goods at the same prices: each two once.
+  const ids = new Map<string, number>();
+  const byId: Goods[] = [];
+  const compared = new Map<string, boolean>();
+  return pairsOf(mine.map(paper), typed.map(paper), {
+    of: (name, month) => {
+      const its = goodsAt(name, month);
+      const id = ids.get(its.same) ?? byId.push(its) - 1;
+      ids.set(its.same, id);
+      return id;
+    },
+    isSame: (came, billed) => {
+      const key = `${came} ${billed}`;
+      const isSame =
+        compared.get(key) ??
+        priceDifferencesOf(
+          byId[came].lines as CameLine[],
+          byId[billed].lines as BilledLine[]
+        ).every((x) => isRounding(x, decimals));
+      compared.set(key, isSame);
+      return isSame;
+    },
+  });
+}
+
+interface Goods {
+  lines: (CameLine | BilledLine)[];
+  /** The same text for the same goods at the same prices. */
+  same: string;
+}
+function sameLines(lines: (CameLine | BilledLine)[]): string {
+  // Two prices even out in one place, not in two. Which ones doesn't matter.
+  const places = new Map<string, number>();
+  const placeOf = (place?: string) => {
+    if (place === undefined) return null;
+    if (!places.has(place)) places.set(place, places.size);
+    return places.get(place);
+  };
+  return JSON.stringify(
+    lines.map((l) => {
+      const { near, withVat, own } = l as BilledLine;
+      return [
+        ...[l.item, l.quantity, l.rate.store, near],
+        ...[withVat, own].map((x) => x && [x.rate.store, x.near]),
+        placeOf((l as Partial<CameLine>).place),
+      ];
+    })
+  );
+}
+
+/** By goods receipt or bill, the month of the first entry that names it. */
+async function firstNamed(
+  fyo: Fyo,
+  entries: Row[],
+  names: string[]
+): Promise<Map<string, string>> {
+  const days = new Map<string, string>();
+  for (const e of entries)
+    if (e.referenceType === ModelNameEnum.JournalEntry)
+      days.set(
+        String(e.referenceName),
+        storedCalendarDate(e.date as string) ?? ''
+      );
+  const out = new Map<string, string>();
+  for (const [entry, doc] of await textsOf(fyo, [...days.keys()])) {
+    const month = days.get(entry)!.slice(0, 7);
+    for (const name of names)
+      if (
+        isNamedIn({ receipts: [name], invoices: [] }, doc) &&
+        month < (out.get(name) ?? '9999')
+      )
+        out.set(name, month);
+  }
+  return out;
 }
 
 interface TakenBack {
@@ -891,9 +1100,9 @@ interface Lines {
     billed: BilledLine[];
     forPrice: NoteLine[];
   };
-  /** VAT in their cost, and nothing else but the price of the goods. */
+  /** VAT in their cost, and no discount. */
   isOnlyVatInCost: (invoices: string[]) => boolean;
-  /** One of them has a discount, and all are in the company's currency. */
+  /** One of them has a discount. */
   hasDiscount: (invoices: string[]) => boolean;
   hasVatInCost: (invoices: string[]) => boolean;
 }
@@ -952,7 +1161,7 @@ export async function linesFor(
   const heads = new Map(
     (
       await read(PurchaseInvoice, 'name', invoices, [
-        ...['name', 'currency', 'exchangeRate', 'vatPostedTo'],
+        ...['name', 'exchangeRate', 'vatPostedTo'],
         ...['discountAmount', 'discountPercent'],
       ])
     ).map((r) => [String(r.name), r])
@@ -960,7 +1169,6 @@ export async function linesFor(
   /** What a price with VAT, rounded for each unit, can be off. */
   const half = 0.5 * 10 ** -decimalsOf(fyo) + 1e-6;
   const isInCost = [...heads.values()].some((r) => r.vatPostedTo === 'Cost');
-  const currency = fyo.singles.SystemSettings?.currency;
   /** By tax, what it adds to a price of 1. */
   const vat = new Map<string, number>();
   if (isInCost)
@@ -977,9 +1185,10 @@ export async function linesFor(
     (l) => cameLine(fyo, l)
   );
   const billLines = await read(PurchaseInvoiceItem, 'parent', invoices, [
-    ...['name', 'parent', 'item', 'rate', 'quantity', 'tax'],
+    ...['name', 'parent', 'item', 'rate', 'quantity', 'tax', 'account'],
     ...['itemDiscountAmount', 'itemDiscountPercent'],
   ]);
+  const account = fyo.singles.InventorySettings?.stockReceivedButNotBilled;
   const hasAny = (r: Row, fields: string[]) =>
     fields.some((f) => Math.abs(Number(r[f] ?? 0)) > 0);
   /**
@@ -1024,6 +1233,7 @@ export async function linesFor(
     const line: BilledLine = {
       ...billedLine(fyo, l, Number(head?.exchangeRate ?? 1) || 1),
       ...(net ? { own: { rate: net, near: half } } : {}),
+      ...(l.account === account ? {} : { isElsewhere: true }),
     };
     const part = vat.get(String(l.tax ?? ''));
     return part && head?.vatPostedTo === 'Cost'
@@ -1032,9 +1242,14 @@ export async function linesFor(
   });
   const of = <T>(lines: Map<string, T[]>, names: string[]) =>
     names.flatMap((name) => lines.get(name) ?? []);
+  // One on the freight alone took nothing off the goods.
   const discounted = new Set(
     billLines
-      .filter((l) => hasAny(l, ['itemDiscountAmount', 'itemDiscountPercent']))
+      .filter(
+        (l) =>
+          l.account === account &&
+          hasAny(l, ['itemDiscountAmount', 'itemDiscountPercent'])
+      )
       .map((l) => String(l.parent))
   );
   return {
@@ -1047,7 +1262,6 @@ export async function linesFor(
         const head = heads.get(name);
         return (
           !!head &&
-          (Number(head.exchangeRate ?? 1) || 1) === 1 &&
           !hasAny(head, ['discountAmount', 'discountPercent']) &&
           !discounted.has(name)
         );
@@ -1055,12 +1269,7 @@ export async function linesFor(
     hasDiscount: (names) => {
       const all = names.map((name) => heads.get(name));
       return (
-        all.every(
-          (h) =>
-            !!h &&
-            (h.currency ?? currency) === currency &&
-            (Number(h.exchangeRate ?? 1) || 1) === 1
-        ) &&
+        all.every(Boolean) &&
         names.some(
           (name, i) =>
             hasAny(all[i]!, ['discountAmount', 'discountPercent']) ||
@@ -1110,6 +1319,8 @@ function differences(
     inBy: string[];
     open: Money;
     orders: OfOrders | null;
+    /** Issue 434: its bill only may belong. */
+    isTyped: boolean;
     /** Of its bills: these need a debit note. */
     waiting: Waiting[];
   }
@@ -1143,11 +1354,9 @@ function differences(
   // What is left is by the date: goods of a later day are still to come.
   const inBy = goodsOf({ ...its, receipts: its.inBy });
   const apart = withoutWaiting(inBy.billed, its.waiting);
-  const { notBilled, notCome, ...now } = comparePrices(
-    inBy.came,
-    apart.billed,
-    true
-  );
+  const { notBilled, ...now } = comparePrices(inBy.came, apart.billed, true);
+  // Freight and other services on the bill aren't on the account.
+  const notCome = now.notCome.filter((l) => !l.isElsewhere);
   // All of it or nothing: what one item leaves can't be told from the rest.
   const { orders, receipts } = its;
   if (
@@ -1171,21 +1380,28 @@ function differences(
   const amount = its.open
     .sub(worth(notBilled))
     .add(worth([...notCome, ...apart.waits]));
+  const all = [...its.invoices, ...its.notes];
   if (other.length)
     return {
       ...{ priceDifferences, vatLeft: null, discountLeft: null },
-      byPrice: { amount, differences: other },
+      byPrice: {
+        ...{ amount, differences: other },
+        ...(hasDiscount(all) ? { isDiscounted: true } : {}),
+      },
     };
   // A line's VAT is rounded, so each can be off by the smallest amount.
-  const least = (inBy.billed.length + 1) * 10 ** -decimals;
+  // In another currency, each unit by half of it (issue 434).
+  const least =
+    (inBy.billed.length + 1) * 10 ** -decimals +
+    inBy.billed.reduce((a, l) => a + (l.near ?? 0) * l.quantity, 0);
+  const isApart = !!orders || its.isTyped;
   const isLeft =
-    !!orders &&
+    isApart &&
     !now.differences.length &&
-    isOnlyVatInCost([...its.invoices, ...its.notes]) &&
+    isOnlyVatInCost(all) &&
     amount.float < -least;
-  const all = [...its.invoices, ...its.notes];
   const isDiscount =
-    !!orders &&
+    isApart &&
     !now.differences.length &&
     !notBilled.length &&
     !notCome.length &&

@@ -118,12 +118,13 @@ test('the receipt has another price: the note’s way is right', async (t) => {
   t.equal((await shown(c, PI, made.name))[2], 8.79006, 'a little off');
   for (const words of [
     /differ, also by very little\? Check the rate first/,
-    /don't correct the price on the bill only/,
-    /discard this draft \(discard_draft\), cancel PREC-1001/,
-    /price in VND at the bill's rate, not rounded/,
     /wrong, discard this draft and draft it again with the right one/,
+    /If the receipt is correct, leave it in place/,
+    /including any VAT missing from inventory cost/,
+    /cancel nothing and ask the owner to consult the accountant/,
+    /Only if the accountant confirms.*discard_draft this bill, request canc/,
+    /original date at the confirmed cost, not rounded/,
     /a receipt of its own for each price.*partOfInvoice: true/,
-    /asks the accountant first/,
     /fewer units\? Correct the quantity with update_draft_invoice/,
   ])
     t.ok(words.test(made.priceNote), String(words));

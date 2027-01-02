@@ -75,7 +75,14 @@ function leftText(l: Left): string {
     units: String(l.units ?? 0),
     amount: l.amount ? amt(l.amount.replace(/^-/, ''), props.currency) : '',
     bills: (l.bills ?? []).join(', '),
+    currency: l.byRate ?? '',
   };
+  // Issue 434: the exchange rate can be why; the VAT stays all the same.
+  if (l.kind === 'price' && l.byRate)
+    return t(
+      l.amount === null ? 'vatInCost.rateUnits' : 'vatInCost.rate',
+      words
+    );
   if (l.kind === 'notReceived') return t('vatInCost.notReceived', words);
   // Issue 343: a receipt with units that no bill is for now; and goods billed
   // again at another price.

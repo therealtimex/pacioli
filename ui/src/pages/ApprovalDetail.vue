@@ -184,7 +184,7 @@ import FreeGoodsNotice from '../components/FreeGoodsNotice.vue';
 import FuelNotice from '../components/FuelNotice.vue';
 import { fuelAbove } from '../lib/fuelVat';
 import OtherPriceNotice from '../components/OtherPriceNotice.vue';
-import { pricesAbove } from '../lib/otherPrice';
+import { pricesAbove, pricesTitle } from '../lib/otherPrice';
 import KeptVatNotice from '../components/KeptVatNotice.vue';
 import PaidInAdvanceNotice from '../components/PaidInAdvanceNotice.vue';
 import { stillSpreadAbove } from '../lib/stillSpread';
@@ -2023,7 +2023,7 @@ const ratesAbove = computed(
             <!-- Issue 460: at another price than its goods receipt. -->
             <NoticeAbove
               v-if="!approval.decision && !reader && approval.otherPrice"
-              :title="t('otherPrice.title')"
+              :title="pricesTitle([approval.otherPrice], t)"
               :text="pricesAbove([approval.name], t)"
               target="other-price-heading"
             />

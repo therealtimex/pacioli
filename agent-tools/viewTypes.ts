@@ -2180,6 +2180,8 @@ export interface VatInCostView {
     check: boolean;
     /** What would stay, signed; null when several receipts are behind it. */
     amount: string | null;
+    /** Issue 434: the bill's currency, where it isn't the company's. */
+    byRate?: string;
   }[];
   /** VAT on goods that left in an earlier financial year. */
   earlierYear: string | null;
@@ -3011,16 +3013,26 @@ export interface BackBeforeLeft {
 export interface OtherPriceView {
   /** Goods received, not yet invoiced. */
   account: string;
-  /** What would stay there: above 0 on its credit side. */
-  amount: string;
+  /**
+   * Issue 434: the bill was typed by itself, and may be for these goods
+   * (agent-tools/typedBillPrice.ts): a question, not a fact.
+   */
+  isTyped?: true;
+  /**
+   * What would stay there: above 0 on its credit side. Null, as are the prices
+   * and amounts below, where a typed bill can be for other goods as well.
+   */
+  amount: string | null;
   goods: {
     item: string;
     receipts: string[];
     units: number;
-    receiptRate: string;
-    billRate: string;
-    amount: string;
+    receiptRate: string | null;
+    billRate: string | null;
+    amount: string | null;
   }[];
+  /** All goods receipts that a typed bill can be for, where more than shown. */
+  candidates?: string[];
   /** A paragraph on each line. */
   words: { en: string; vi: string; pl: string };
   /** What the agent does with it. */
@@ -3050,7 +3062,10 @@ export interface OrderVatView {
   next: string;
 }
 
-/** Month end's `otherPrices`, `orderVatLeft` and `orderDiscountLeft`. */
+/**
+ * Month end's `otherPrices`, `typedBillsLeft`, `orderVatLeft` and
+ * `orderDiscountLeft`.
+ */
 export interface OtherPricesLeft {
   count: number;
   account: string;
@@ -3074,6 +3089,14 @@ export interface OtherPricesLeft {
     documents: { schemaName: string; name: string }[];
     words: { en: string; vi: string; pl: string };
   }[];
+}
+
+/** Issue 434: Month end's `smallPricesLeft`, with the sum of each side. */
+export interface SmallPricesLeft extends OtherPricesLeft {
+  debit: string;
+  credit: string;
+  /** credit − debit. */
+  net: string;
 }
 
 /** Issue 422: Month end's `freeGoods`. */
