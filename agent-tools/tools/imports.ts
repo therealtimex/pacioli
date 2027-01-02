@@ -27,6 +27,14 @@ import {
   loadPartyAccounts,
   resolveAccountCode,
 } from '../imports/accounts';
+import { readAmount } from '../imports/csvImport';
+import { decimalSeparatorInput } from '../imports/decimalSign';
+import {
+  FileCell,
+  amountsRead,
+  readInTwoWays,
+  twoWayIssues,
+} from '../imports/fileAmounts';
 import { NkcVoucher, parseNkc } from '../imports/nkc';
 import { findImportRecord, writeImportRecord } from '../imports/records';
 import { RoundingChange, roundBalanced } from '../imports/rounding';
@@ -223,6 +231,7 @@ const journalInput = s.object({
   ),
   fromDate: s.optional(s.date('Only vouchers dated on or after this date.')),
   toDate: s.optional(s.date('Only vouchers dated on or before this date.')),
+  decimalSeparator: decimalSeparatorInput,
   foreignAccountLines: s.optional(
     s.enum(
       ['refuse', 'fxAdjustment'] as const,
@@ -245,16 +254,47 @@ interface RefusedVoucher {
   amount: string;
 }
 
+/** The lines of the file's vouchers in the asked period. */
+const linesOf = (
+  vouchers: NkcVoucher[],
+  { fromDate, toDate }: { fromDate?: string; toDate?: string }
+) =>
+  new Set(
+    vouchers
+      .filter(
+        (v) =>
+          (!fromDate || v.voucherDate >= fromDate) &&
+          (!toDate || v.voucherDate <= toDate)
+      )
+      .flatMap((v) => v.rows.map((r) => r.row))
+  );
+
 export const importJournalTool: WriteTool = {
   name: 'import_journal',
   kind: 'write',
   description:
     'Import a general journal kept elsewhere (layout "nkc": the Vietnamese Nhật ký chung, where every line appears twice, once from each side) as DRAFT journal entries, one per voucher (consecutive rows with the same voucher date, number, document date, party code and description), one line per row on its own account. Amounts are rounded to the company currency (whole đồng for VND) half away from zero; if a voucher then no longer balances, the difference goes on its line with the largest rounding remainder; every changed line is listed in `rounding`. Vouchers are refused and listed, never guessed, when a row has no valid account (e.g. "Đã ĐK"), an account that does not exist or is a group, or no mirror row; and when a row is on a foreign-currency account, since NKC has no foreign amount (with foreignAccountLines "fxAdjustment" such rows post company-currency-only, leaving the foreign balance untouched: for a replay company only). A voucher\'s party code (MST) that matches one party (Party.taxId) puts that party on the voucher\'s receivable and payable lines (131, 331 and sub-accounts; partyLines), so it counts in the party\'s outstanding. Parties are never created here: an unknown MST is listed in unknownPartyCodes, and a party whose role does not fit the line (a Customer on 331) or an MST shared by several parties leaves the line without a party, listed in partyNotSet. Idempotent per voucher: importing the same journal again creates nothing (existing). Posts nothing: request_batch_approval { documents: drafts }, then submit_batch.',
   input: journalInput,
+  askFirst({ fyo }, input: InferShape<typeof journalInput.shape>) {
+    if (input.decimalSeparator) return Promise.resolve([]);
+    const cells: FileCell[] = [];
+    const { vouchers } = parseNkc(
+      parseCsv(input.content, input.delimiter ?? ','),
+      undefined,
+      (c) => cells.push(c)
+    );
+    const used = linesOf(vouchers, input);
+    return Promise.resolve(
+      twoWayIssues(
+        readInTwoWays(cells, companyDecimals(fyo), (c) => used.has(c.line))
+      )
+    );
+  },
   async run(ctx, input: InferShape<typeof journalInput.shape>, call) {
     const { fyo } = ctx;
     const grid = parseCsv(input.content, input.delimiter ?? ',');
-    const parsed = parseNkc(grid);
+    const cells: FileCell[] = [];
+    const parsed = parseNkc(grid, input.decimalSeparator, (c) => cells.push(c));
     if (parsed.unassignedRows.length) {
       const problems = parsed.unassignedRows
         .map((r) => `row ${r.row}: ${r.message}`)
@@ -274,6 +314,7 @@ export const importJournalTool: WriteTool = {
       (!input.fromDate || v.voucherDate >= input.fromDate) &&
       (!input.toDate || v.voucherDate <= input.toDate);
     const vouchers = parsed.vouchers.filter(inRange);
+    const usedLines = linesOf(parsed.vouchers, input);
     // The party of a voucher (its MST), on its receivable/payable lines.
     const partyAccounts = await loadPartyAccounts(fyo);
     const knownParties = await partiesByTaxId(fyo, [
@@ -544,6 +585,10 @@ export const importJournalTool: WriteTool = {
         unknownPartyCodes,
         partyLines,
         partyNotSet,
+        amountsRead: amountsRead(
+          cells.filter((c) => usedLines.has(c.line)),
+          (x) => readAmount(x, input.decimalSeparator)
+        ),
         fxAdjustmentLines: [...fxLines.values()].reduce(
           (n, f) => n + f.lines,
           0

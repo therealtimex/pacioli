@@ -118,6 +118,8 @@ export function parseBankAmount(text: string, decimals: number): string | null {
     const after = t.length - t.indexOf(sep) - 1;
     // "1,234" is thousands when the currency has no 3-decimal amounts.
     decimalSep = after === 3 && decimals !== 3 ? null : sep;
+    // Issue 471: 31417.000 and 0.500 have three decimals, not thousands.
+    if (!decimalSep && !/^[1-9]\d{0,2}[.,]\d{3}$/.test(t)) return null;
   } else if (commas + dots > 1) {
     decimalSep = null; // "1,234,567" or "1.234.567"
     if (commas && dots === 0 && !/^\d{1,3}(,\d{3})+$/.test(t)) return null;
@@ -362,7 +364,12 @@ export function normalizeStatement(
     return {
       error: `${layout}: ${bad.length} unreadable row(s): ${bad
         .slice(0, 10)
-        .join('; ')}`,
+        .join('; ')}${
+        // Issue 471: not read as thousands, and here is what works.
+        bad.some((x) => /"[^"]*\d[.,]\d{3}\)?"/.test(x))
+          ? '. Amounts with three decimals don’t fit this layout: import the file with a mapping of its own instead of the layout, and give mapping.decimalSeparator'
+          : ''
+      }`,
     };
 
   return {

@@ -40,6 +40,7 @@ import {
 } from '../errors';
 import {
   checkMapping,
+  constantIssues,
   CSV_DOCUMENT_TYPES,
   CSV_FIELDS,
   CsvDocumentType,
@@ -52,7 +53,18 @@ import {
   readCsv,
   rowKey,
   unreadColumns,
+  amountCells,
+  parseAmount,
 } from '../imports/csvImport';
+import { decimalSeparatorInput } from '../imports/decimalSign';
+import {
+  amountsRead,
+  rateIssues,
+  companyMinor,
+  readInTwoWays,
+  twoWayIssues,
+} from '../imports/fileAmounts';
+import { companyCurrency } from '../helpers';
 import { findImportRecord, writeImportRecord } from '../imports/records';
 import { CallHandle } from '../store';
 import { InferShape, s, writeFields } from '../spec';
@@ -157,29 +169,40 @@ const setInput = s.object({
 });
 type SetArgs = InferShape<typeof setInput.shape> & Who;
 
+const mappingFrom = (input: SetArgs): CsvMapping => ({
+  name: input.name.trim(),
+  documentType: input.documentType,
+  delimiter: input.delimiter ?? ',',
+  dateFormat: input.dateFormat ?? 'YYYY-MM-DD',
+  decimalSeparator: input.decimalSeparator ?? '.',
+  fields: input.fields.map((f) => ({
+    field: f.field.trim(),
+    ...(f.column !== undefined ? { column: f.column.trim() } : {}),
+    ...(f.constant !== undefined ? { constant: f.constant } : {}),
+    ...(f.invert ? { invert: true } : {}),
+    ...(f.dateFormat ? { dateFormat: f.dateFormat } : {}),
+  })),
+});
+
 export const setCsvMappingTool: WriteTool = {
   name: 'set_csv_mapping',
   kind: 'write',
   description:
-    'Save a CSV import mapping (#22), named, for one document type: which column (or constant) feeds each field of the document, with the date format, the decimal sign and, for amounts, an inverted sign. Party: name, role, email, phone, taxId, currency. Item: name, for, itemType, incomeAccount, expenseAccount, tax (empty: none), rate, unit, description, hsnCode, trackItem (yes/no). SalesInvoice / PurchaseInvoice: invoice (the source number, grouping rows), party, date, receivableAccount / payableAccount, exchangeRate, vndRate (instead of exchangeRate for a party in VND on books kept in another currency), terms, priceList, and for PurchaseInvoice supplierReference, the supplier’s own bill number (header); item, quantity, rate, tax, description, unit (line). A recorded configuration change (AuditRecord CsvMappingAdded / CsvMappingChanged), no approval: it posts nothing. A name that exists is replaced. Refused: an unknown field, a field twice, a required field missing, a field with both a column and a constant or neither, a constant not among a field’s values. The same mapping again: changed false.',
+    'Save a CSV import mapping (#22), named, for one document type: which column (or constant) feeds each field of the document, with the date format, the decimal sign and, for amounts, an inverted sign. Party: name, role, email, phone, taxId, currency. Item: name, for, itemType, incomeAccount, expenseAccount, tax (empty: none), rate, unit, description, hsnCode, trackItem (yes/no). SalesInvoice / PurchaseInvoice: invoice (the source number, grouping rows), party, date, receivableAccount / payableAccount, exchangeRate, vndRate (instead of exchangeRate for a party in VND on books kept in another currency), terms, priceList, and for PurchaseInvoice supplierReference, the supplier’s own bill number (header); item, quantity, rate, tax, description, unit (line). A recorded configuration change (AuditRecord CsvMappingAdded / CsvMappingChanged), no approval: it posts nothing. A name that exists is replaced. Refused: an unknown field, a field twice, a required field missing, a field with both a column and a constant or neither, a constant not among a field’s values, an amount as a constant that can be read in two ways (500.000). The same mapping again: changed false.',
   input: setInput,
+  /** Issue 471, and before the call is recorded: its key stays free. */
+  askFirst: ({ fyo }, input: SetArgs) =>
+    Promise.resolve(
+      constantIssues(
+        mappingFrom(input),
+        companyCurrency(fyo),
+        companyMinor(fyo)
+      )
+    ),
   async run(ctx, input: SetArgs, call) {
     const { fyo } = ctx;
-    const name = input.name.trim();
-    const mapping: CsvMapping = {
-      name,
-      documentType: input.documentType,
-      delimiter: input.delimiter ?? ',',
-      dateFormat: input.dateFormat ?? 'YYYY-MM-DD',
-      decimalSeparator: input.decimalSeparator ?? '.',
-      fields: input.fields.map((f) => ({
-        field: f.field.trim(),
-        ...(f.column !== undefined ? { column: f.column.trim() } : {}),
-        ...(f.constant !== undefined ? { constant: f.constant } : {}),
-        ...(f.invert ? { invert: true } : {}),
-        ...(f.dateFormat ? { dateFormat: f.dateFormat } : {}),
-      })),
-    };
+    const mapping = mappingFrom(input);
+    const { name } = mapping;
     const issues = checkMapping(mapping);
     if (issues.length) throw validationError(issues);
 
@@ -327,9 +350,10 @@ const importInput = s.object({
     description:
       'The CSV text, header first. Columns the mapping does not read are ignored (named in the result, never kept). Convert an .xlsx with `yarn xlsx:csv`.',
   }),
+  decimalSeparator: decimalSeparatorInput,
   dryRun: s.optional(
     s.boolean(
-      'Run every row and roll it all back: what would be made, each row’s refusals, the totals.'
+      'Run every row and roll it all back: what would be made, each row’s refusals, the totals, and the amounts as they were read (amountsRead).'
     )
   ),
 });
@@ -404,6 +428,33 @@ export const importCsvTool: WriteTool = {
   description:
     'Import a CSV file (#22) with a saved mapping (set_csv_mapping): each row makes one document of the mapping’s type through the tool that makes it (Party: create_party; Item: create_item; SalesInvoice / PurchaseInvoice: the draft tools, rows with the same `invoice` making one invoice), so a row is held to the same rules. Invoices are drafts, listed in `drafts` for request_batch_approval; one whose header fields differ between rows, or dated in a closed period (PERIOD_LOCKED), is refused. All or nothing: if any row is refused, nothing is kept and the refusals come back by line (`rows`, each with its issues). dryRun runs every row and rolls it all back. The same row again (in any file) creates nothing (`existing`); a row repeated in the file is `repeated`. Issue 321, Vietnam: `vatOnDirectSale` (drafts with VAT though the company pays it as a percentage of revenue): tell the Human its message and act on its `steps` before request_batch_approval. Refused before any row: an unknown mapping (NOT_FOUND), an empty file, a mapped column the header lacks, more than 2,000 rows. The log keeps the file as its SHA-256; columns the mapping does not read are listed in `unreadColumns` and kept nowhere.',
   input: importInput,
+  /**
+   * Issue 471: a saved "." is also what is saved when nobody chose, so it
+   * doesn't answer. A saved "," does.
+   */
+  async askFirst({ fyo }, input: ImportArgs) {
+    const mapping = await getCsvMapping(fyo, input.mapping.trim());
+    if (!mapping) return [];
+    // Saved before set_csv_mapping asked.
+    const constants = constantIssues(
+      mapping,
+      companyCurrency(fyo),
+      companyMinor(fyo)
+    );
+    if (constants.length)
+      return constants.map(({ message }) => ({
+        field: 'mapping',
+        message: `In the saved mapping "${mapping.name}", ${message}. Save the mapping again with set_csv_mapping first. Nothing was imported or recorded`,
+      }));
+    const { rows } = readCsv(input.content, mapping.delimiter);
+    const cells = amountCells(mapping, rows, companyCurrency(fyo));
+    const sign =
+      input.decimalSeparator ??
+      (mapping.decimalSeparator === ',' ? ',' : undefined);
+    return sign
+      ? rateIssues(cells, sign)
+      : twoWayIssues(readInTwoWays(cells, companyMinor(fyo)));
+  },
   async run(ctx, input: ImportArgs, call) {
     const { fyo } = ctx;
     const mapping = await getCsvMapping(fyo, input.mapping.trim());
@@ -447,13 +498,18 @@ export const importCsvTool: WriteTool = {
     const report: RowReport[] = [];
     const seen = new Set<string>();
     const dryRun = Boolean(input.dryRun);
+    const sign = input.decimalSeparator ?? mapping.decimalSeparator;
+    const read = amountsRead(
+      amountCells(mapping, rows, companyCurrency(fyo)),
+      (x) => parseAmount(x, sign)
+    );
 
     try {
       await withDbTransaction(fyo, async () => {
         const lock = INVOICE_TYPES.includes(type)
           ? (await getPeriodLock(fyo)).lockDate
           : null;
-        for (const u of buildUnits(mapping, rows)) {
+        for (const u of buildUnits(mapping, rows, input.decimalSeparator)) {
           const at = {
             line: u.line,
             ...(u.lines.length > 1 ? { lines: u.lines } : {}),
@@ -659,6 +715,7 @@ export const importCsvTool: WriteTool = {
         // Issue 321: VAT on sales of a company that pays it on revenue.
         ...(await vatOnDirectSalesField(fyo, drafts)),
         unreadColumns: unreadColumns(mapping, header),
+        ...(read.length ? { amountsRead: read } : {}),
       },
     };
   },

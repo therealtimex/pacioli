@@ -12,6 +12,9 @@ import { csvLineIndex, csvWidthProblem } from 'models/bank/csvSource';
 import { createHash } from 'crypto';
 import { fieldError, FieldIssue } from '../errors';
 import { parseCsv } from 'models/bank/csv';
+import { formatUnits, parseUnits } from '../decimal';
+import { groupsOfThree, withoutGroups } from 'utils/groupsOfThree';
+import type { FileCell } from './fileAmounts';
 
 export const CSV_DOCUMENT_TYPES = [
   'Party',
@@ -461,12 +464,132 @@ export function parseAmount(value: string, decimal: '.' | ','): string | null {
   const group = decimal === '.' ? ',' : '.';
   const re =
     decimal === '.'
-      ? /^(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$/
-      : /^(\d{1,3}(\.\d{3})+|\d+)(,\d+)?$/;
+      ? /^([1-9]\d{0,2}(,\d{3})+|\d+)(\.\d+)?$/
+      : /^([1-9]\d{0,2}(\.\d{3})+|\d+)(,\d+)?$/;
   if (!re.test(digits)) return null;
   v = digits.split(group).join('').replace(decimal, '.');
   v = v.replace(/^0+(?=\d)/, '');
   return negative && !/^0(\.0+)?$/.test(v) ? `-${v}` : v;
+}
+
+/**
+ * For a layout that has no setting for it (journal, trial balance, VAT lists):
+ * with the file's decimal sign stated, as the mapping's; else plain decimals.
+ */
+export function readAmount(text: string, decimal?: '.' | ','): string | null {
+  if (decimal !== ',') {
+    const plain = parseUnits(text);
+    if (plain !== null) return formatUnits(plain, 0);
+  }
+  return decimal ? parseAmount(text, decimal) : null;
+}
+
+/**
+ * Issue 471, after "is not a number": the sign that would read it, or both
+ * readings where no sign was stated and each one would.
+ */
+export function otherSign(texts: string[], decimal?: '.' | ','): string {
+  for (const text of texts) {
+    if (!text || readAmount(text, decimal) !== null) continue;
+    const signs = (['.', ','] as const).flatMap((sign) => {
+      // Without the file's zeros: 500, as 500.000 is the question again.
+      const units =
+        sign === decimal ? null : parseUnits(parseAmount(text, sign) ?? '');
+      return units === null ? [] : [{ sign, value: formatUnits(units, 0) }];
+    });
+    const cell = JSON.stringify(text);
+    const again = 'send the import again with it and a new idempotencyKey';
+    if (signs.length === 2)
+      return `: ${cell} is ${signs[0].value} with decimalSeparator "." or ${signs[1].value} with ",". Find out which, or ask the Human, and ${again}`;
+    if (signs.length)
+      return `${decimal ? ` with "${decimal}" for decimals` : ''}: ${cell} is ${
+        signs[0].value
+      } with decimalSeparator "${
+        signs[0].sign
+      }". If the file is written so, ${again}`;
+  }
+  return '';
+}
+
+/** Issue 471: a dollar or a euro is a thousand or more of these. */
+const LITTLE_WORTH = new Set(
+  'VND IDR LAK KHR MMK MNT KRW UZS IRR IQD LBP SYP COP PYG ARS CLP AOA NGN TZS UGX RWF BIF GNF MGA MWK CDF SSP'.split(
+    ' '
+  )
+);
+
+/** What a rate in this currency is. */
+const rateKind = (currency: string): 'rate' | 'dong' =>
+  LITTLE_WORTH.has(currency) ? 'dong' : 'rate';
+
+/** Issue 471: what a field holds, if an amount. */
+function amountOf(
+  m: CsvMapping,
+  field: string,
+  currency: string
+): FileCell['of'] | null {
+  const { type } = CSV_FIELDS[m.documentType][field] ?? {};
+  if (type === 'quantity') return 'number';
+  if (type !== 'money') return null;
+  if (field === 'vndRate') return 'dong';
+  return field === 'exchangeRate' ? rateKind(currency) : 'money';
+}
+
+/** Issue 471: the cells of a file that a mapping reads as amounts. */
+export function amountCells(
+  m: CsvMapping,
+  rows: CsvRow[],
+  /** The books' currency. */
+  currency: string
+): FileCell[] {
+  const fields = m.fields.flatMap((f) => {
+    const of = amountOf(m, f.field, currency);
+    return of && f.column !== undefined
+      ? [{ column: f.column, key: colKey(f.column), of }]
+      : [];
+  });
+  return rows.flatMap((r) =>
+    fields.flatMap(({ column, key, of }) =>
+      r.cells[key] ? [{ line: r.line, column, text: r.cells[key], of }] : []
+    )
+  );
+}
+
+/**
+ * Issue 471: a constant goes into every document, and no file shows how it is
+ * meant. Asked about as an amount that an agent sends (typedAmounts.ts).
+ */
+export function constantIssues(
+  m: CsvMapping,
+  currency: string,
+  decimals: number
+): FieldIssue[] {
+  return m.fields.flatMap((f, i) => {
+    const of = amountOf(m, f.field, currency);
+    const text = f.constant?.trim() ?? '';
+    const two = of && groupsOfThree(text.replace(/^-/, ''));
+    if (!two || two.decimal === null) return [];
+    const isDecimal = text.includes(m.decimalSeparator);
+    // How a rate of 1.085 and dinars are written.
+    if (isDecimal && (of === 'rate' || (of === 'money' && decimals > 2)))
+      return [];
+    const sign = text.startsWith('-') ? '-' : '';
+    const small = withoutGroups(two.decimal).replace('.', m.decimalSeparator);
+    return [
+      {
+        field: `fields[${i}].constant`,
+        message: `${JSON.stringify(text)} for ${f.field} can mean ${sign}${
+          two.whole
+        } or ${sign}${
+          two.decimal
+        }, and isn't guessed: it goes into every document. Send "${sign}${
+          two.whole
+        }", or "${sign}${small}" if ${sign}${
+          two.decimal
+        } is meant. If you can't tell, ask the Human`,
+      },
+    ];
+  });
 }
 
 /** Fields that may hold line breaks. */
@@ -484,7 +607,12 @@ export interface BuiltRow {
  * The tool input for one row. Problems name the line and the field, never
  * the cell's value.
  */
-export function buildRow(m: CsvMapping, row: CsvRow): BuiltRow {
+export function buildRow(
+  m: CsvMapping,
+  row: CsvRow,
+  /** The file's decimal sign, if stated for this import (issue 471). */
+  stated?: '.' | ','
+): BuiltRow {
   const catalog = CSV_FIELDS[m.documentType];
   const input: Record<string, unknown> = {};
   const issues: FieldIssue[] = [];
@@ -494,6 +622,9 @@ export function buildRow(m: CsvMapping, row: CsvRow): BuiltRow {
       f.constant !== undefined
         ? f.constant.normalize('NFC')
         : row.cells[colKey(f.column as string)] ?? '';
+    // A constant is the mapping's, not the file's.
+    const sign =
+      f.constant === undefined && stated ? stated : m.decimalSeparator;
     const where = `line ${row.line}, ${f.field}${
       f.column ? ` (column "${f.column}")` : ''
     }`;
@@ -528,21 +659,21 @@ export function buildRow(m: CsvMapping, row: CsvRow): BuiltRow {
         } else input[f.field] = raw;
         break;
       case 'quantity': {
-        const v = parseAmount(raw, m.decimalSeparator);
+        const v = parseAmount(raw, sign);
         if (v === null || v.startsWith('-') || Number(v) === 0)
           issues.push({
             field: f.field,
-            message: `${where}: is not a quantity above 0 with "${m.decimalSeparator}" for decimals`,
+            message: `${where}: is not a quantity above 0 with "${sign}" for decimals`,
           });
         else input[f.field] = Number(v);
         break;
       }
       case 'money': {
-        const v = parseAmount(raw, m.decimalSeparator);
+        const v = parseAmount(raw, sign);
         if (v === null)
           issues.push({
             field: f.field,
-            message: `${where}: is not an amount with "${m.decimalSeparator}" for decimals`,
+            message: `${where}: is not an amount with "${sign}" for decimals`,
           });
         else
           input[f.field] =
@@ -610,8 +741,12 @@ export interface BuiltUnit {
  * same on each of them (the lines that differ are named), its line fields
  * make one line each.
  */
-export function buildUnits(m: CsvMapping, rows: CsvRow[]): BuiltUnit[] {
-  const built = rows.map((r) => buildRow(m, r));
+export function buildUnits(
+  m: CsvMapping,
+  rows: CsvRow[],
+  stated?: '.' | ','
+): BuiltUnit[] {
+  const built = rows.map((r) => buildRow(m, r, stated));
   if (!INVOICE_TYPES.includes(m.documentType))
     return built.map((b) => ({
       line: b.line,

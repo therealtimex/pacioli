@@ -82,8 +82,25 @@ Failure: `{ "success": false, "tool", "error", "code", "details" }`.
   hundred. Taken as they are: a quantity as a JSON number,
   a percent, an exchange rate in the books' currency where that has decimals
   (`"1.085"`), and an amount in books with three decimals (dinars). A rate in
-  đồng is asked about in all books. The files that you import (CSV) aren't
-  covered: say there which sign is the decimal one.
+  đồng is asked about in all books. In a file that you import
+  (CSV), such numbers are asked about before anything is recorded, unless the
+  file itself shows its sign ("31417.000", "12.5" or "1.500.000" in the same kind
+  of column), or it was chosen: a mapping saved with ",", or `decimalSeparator`
+  in the call. Answer with `decimalSeparator` (for a bank statement
+  `mapping.decimalSeparator`) and the same key. Take the sign from the program that
+  made the file, or ask the Human. It holds for every number in the file. An
+  exchange rate that it would make a thousand times too large or too small is
+  refused, also with a sign that you send from the start: 1,085 with "." in books
+  in euros, 25.432 with "." where the rate is in đồng, rupiah or the like. Have
+  that cell corrected. A constant in `set_csv_mapping` is asked about too, as it
+  goes into every document.
+  In a sheet converted with `yarn xlsx:csv`, 500.000 was typed as text: ask.
+  The preview and the result say what was read
+  (`amountsRead`: count, sum, smallest, largest and examples); a ready bank
+  layout lists its lines only, and a bank's amounts show before `invertSign`.
+  After an answer, send the import with `dryRun: true` and a key of its own
+  first, and show the Human the sum, the largest and one example. Item prices
+  and bank lines stand at once.
 - **Words for people may group figures; data fields never do.** Every
   amount field is a decimal string as typed (`"95000000.00"`); only PDFs
   and an answer's owner `sentence` (`{ en, vi, parts }`, issue 239) write a

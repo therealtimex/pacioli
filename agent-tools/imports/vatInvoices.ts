@@ -22,6 +22,8 @@ import { csvLineIndex } from 'models/bank/csvSource';
 import { VAT_CATEGORIES, VatCategory } from 'regional/vn';
 import { getCurrencyMinorUnit } from 'utils/currency';
 import { Units, ZERO, parseUnits } from '../decimal';
+import { otherSign, readAmount } from './csvImport';
+import type { DecimalSign, SeeCell } from './fileAmounts';
 import { parseSourceDate } from './nkc';
 
 export type InvoiceKind =
@@ -261,7 +263,10 @@ export interface VatListResult {
 
 export function parseVatList(
   grid: string[][],
-  side: 'sales' | 'purchase' = 'purchase'
+  side: 'sales' | 'purchase' = 'purchase',
+  /** Issue 471: the file's decimal sign, if stated; and its amounts. */
+  sign?: DecimalSign,
+  see?: SeeCell
 ): VatListResult {
   // The header: the first row with a tax-code column and a series column
   // (in it or the row below, for two-row headers).
@@ -387,8 +392,12 @@ export function parseVatList(
     const amount = (key: string) => {
       const text = cell(r, key);
       if (!text) return ZERO;
-      const v = parseUnits(text);
-      if (v === null) problems.push(`${key} "${text}" is not a number`);
+      see?.({ line: row, column: key, text, of: 'money' });
+      const v = parseUnits(readAmount(text, sign) ?? '');
+      if (v === null)
+        problems.push(
+          `${key} "${text}" is not a number${otherSign([text], sign)}`
+        );
       return v ?? ZERO;
     };
     const net = amount('net');

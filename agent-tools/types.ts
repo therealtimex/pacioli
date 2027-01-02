@@ -1,4 +1,5 @@
 import { Fyo } from 'fyo';
+import type { FieldIssue } from './errors';
 import { ObjectSpec } from './spec';
 import { AgentCallStore, CallHandle } from './store';
 
@@ -65,6 +66,13 @@ interface WriteToolBase extends BaseTool {
    */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   readFirst?(ctx: ToolContext, input: any): Promise<unknown>;
+  /**
+   * Issue 471: what has to be asked about the input before the call is
+   * recorded, so that the same key can be used with the answer. A call that is
+   * done already is answered again. It never writes.
+   */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  askFirst?(ctx: ToolContext, input: any): Promise<FieldIssue[]>;
   run(
     ctx: ToolContext,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

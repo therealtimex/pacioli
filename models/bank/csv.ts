@@ -156,7 +156,14 @@ export interface BankLineExtra {
 export function parseBankCsv(
   content: string,
   mapping: BankCsvMapping,
-  originalLines?: readonly number[]
+  originalLines?: readonly number[],
+  /** Issue 471: called with each cell that holds an amount. */
+  see?: (cell: {
+    line: number;
+    column: string;
+    text: string;
+    of: 'money';
+  }) => void
 ): ParsedBankLine[] {
   if (
     mapping.amount === undefined &&
@@ -236,6 +243,9 @@ export function parseBankCsv(
     const row = originalLines?.[i] ?? csvLineIndex(cells, first + i) + 1;
     const cell = (c: number | undefined) =>
       c === undefined ? '' : (cells[c] ?? '').trim();
+    for (const column of ['amount', 'moneyIn', 'moneyOut'] as const)
+      if (/\d/.test(cell(columns[column])))
+        see?.({ line: row, column, text: cell(columns[column]), of: 'money' });
     try {
       const date = parseDate(
         cell(columns.date),
@@ -327,7 +337,11 @@ function parseDate(value: string, format: DateFormat): string {
  */
 const DASHES = /[\u2012-\u2014\u2212\uFF0D]/g;
 
-function parseAmount(value: string, decimalSeparator: '.' | ',' = '.'): string {
+/** One amount as `parseBankCsv` reads it; it throws on what isn't one. */
+export function parseAmount(
+  value: string,
+  decimalSeparator: '.' | ',' = '.'
+): string {
   // A bank may put the sign before or after its currency prefix. Keep
   // signs out of the prefix so that USD -42 cannot become a deposit.
   const currency = /^[\p{L}\p{Sc}]+/u;
@@ -353,11 +367,17 @@ function parseAmount(value: string, decimalSeparator: '.' | ',' = '.'): string {
   const thousands = decimalSeparator === ',' ? /[.'\s]/ : /[,'\s]/;
   const [whole, fraction, extra] = v.split(decimalSeparator);
   const groups = whole.split(thousands);
+  // One mark between all groups: "1 500,000" has a space for thousands, so its
+  // comma is the decimal sign.
+  const marks = new Set(
+    (whole.match(/[.,'\s]/g) ?? []).map((m) => m.replace(/\s/, ' '))
+  );
   if (
     extra !== undefined ||
+    marks.size > 1 ||
     (fraction !== undefined && thousands.test(fraction)) ||
     (groups.length > 1 &&
-      (!/^\d{1,3}$/.test(groups[0]) ||
+      (!/^[1-9]\d{0,2}$/.test(groups[0]) ||
         groups.slice(1).some((group) => !/^\d{3}$/.test(group))))
   ) {
     throw new Error(

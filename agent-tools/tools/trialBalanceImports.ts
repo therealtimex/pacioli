@@ -59,6 +59,16 @@ import {
   isUsed,
   parseTrialBalance,
 } from '../imports/trialBalance';
+import { readAmount } from '../imports/csvImport';
+import { decimalSeparatorInput } from '../imports/decimalSign';
+import {
+  DecimalSign,
+  FileCell,
+  SeeCell,
+  amountsRead,
+  readInTwoWays,
+  twoWayIssues,
+} from '../imports/fileAmounts';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
 import {
@@ -73,7 +83,7 @@ import { REMARK_WORDS } from 'utils/remarkWords';
 const contentField = s.string({
   max: MAX_IMPORT_CONTENT,
   description:
-    'The trial balance (Bảng cân đối số phát sinh) as CSV text. Columns in order: account code, account name, opening Dr, opening Cr, period Dr, period Cr, closing Dr, closing Cr. Rows whose first cell is not an account code (titles, headers, totals) are skipped. Amounts plain decimals with "." (no thousands separators). Convert an .xlsx sheet with `yarn xlsx:csv`.',
+    'The trial balance (Bảng cân đối số phát sinh) as CSV text. Columns in order: account code, account name, opening Dr, opening Cr, period Dr, period Cr, closing Dr, closing Cr. Rows whose first cell is not an account code (titles, headers, totals) are skipped. Amounts plain decimals with "." (no thousands separators), unless decimalSeparator says how the file writes them. Convert an .xlsx sheet with `yarn xlsx:csv`.',
 });
 const delimiterField = s.optional(
   s.string({ min: 1, max: 1, description: 'Field delimiter (default ",").' })
@@ -90,9 +100,15 @@ interface LoadedTb {
 async function loadTrialBalance(
   fyo: Fyo,
   content: string,
-  delimiter?: string
+  delimiter?: string,
+  sign?: DecimalSign,
+  see?: SeeCell
 ): Promise<LoadedTb> {
-  const parsed = parseTrialBalance(parseCsv(content, delimiter ?? ','));
+  const parsed = parseTrialBalance(
+    parseCsv(content, delimiter ?? ','),
+    sign,
+    see
+  );
   // A balanced subset can still be incomplete. Stop before either tool
   // infers the hierarchy, creates accounts or records an opening draft.
   if (parsed.badRows.length) {
@@ -101,7 +117,7 @@ async function loadTrialBalance(
     );
     throw fieldError(
       'content',
-      `Nothing was saved. Correct the amounts below and import again. Use a decimal point and no thousands separators. Không có dữ liệu nào được lưu. Hãy sửa các số tiền sau rồi nhập lại. Dùng dấu chấm thập phân và không phân cách hàng nghìn. ${details.join(
+      `Nothing was saved. Correct the amounts below and import again. Use a decimal point and no thousands separators, or say with decimalSeparator which sign the file has (and give a new idempotencyKey). Không có dữ liệu nào được lưu. Hãy sửa các số tiền sau rồi nhập lại. Dùng dấu chấm thập phân và không phân cách hàng nghìn. ${details.join(
         '; '
       )}`
     );
@@ -147,6 +163,7 @@ const chartInput = s.object({
   ...writeFields,
   content: contentField,
   delimiter: delimiterField,
+  decimalSeparator: decimalSeparatorInput,
   include: s.optional(
     s.enum(
       ['used', 'all'] as const,
@@ -187,7 +204,12 @@ export const importChartFromTrialBalanceTool: WriteTool = {
   input: chartInput,
   async run(ctx, input: InferShape<typeof chartInput.shape>) {
     const { fyo } = ctx;
-    const tb = await loadTrialBalance(fyo, input.content, input.delimiter);
+    const tb = await loadTrialBalance(
+      fyo,
+      input.content,
+      input.delimiter,
+      input.decimalSeparator
+    );
     const { parsed, hierarchy, existing } = tb;
     const byCode = new Map(parsed.rows.map((r) => [r.code, r]));
     const unplacedCodes = new Set(hierarchy.unplaced.map((u) => u.code));
@@ -470,6 +492,7 @@ const openingInput = s.object({
   ...writeFields,
   content: contentField,
   delimiter: delimiterField,
+  decimalSeparator: decimalSeparatorInput,
   date: s.date(
     'Date of the opening entry: the first day of the books in Pacioli (e.g. 2026-01-01 for a trial balance closing 2025-12-31).'
   ),
@@ -517,21 +540,49 @@ const openingInput = s.object({
 
 export const OPENING_SOURCE = 'opening';
 
+/** The cells of the two columns that the entry is made from. */
+const balancesOf =
+  (balances: 'opening' | 'closing' = 'closing') =>
+  (c: FileCell) =>
+    c.column.startsWith(balances === 'opening' ? 'open' : 'close');
+
 export const importOpeningBalancesTool: WriteTool = {
   name: 'import_opening_balances',
   kind: 'write',
   description:
     'Create one DRAFT opening journal entry (entry type "Opening Entry") at `date` from a trial balance (CĐSPS layout): one line per leaf row (a row with no sub-account rows in the file) with a balance, its net balance on its own account (closing columns by default, or opening). Parent rows are not posted; their figures are the sum of their children. Each balance is rounded to the company currency (whole đồng for VND) half away from zero; if the entry then no longer balances, the difference goes on the line with the largest rounding remainder; every changed line is listed in `rounding` with before and after. No new account is used: the whole import is refused if an account is missing (run import_chart_from_trial_balance first) or is a group, or if the balances do not add up to zero. Idempotent: the same file and date again creates nothing; any other opening entry, draft or posted and not cancelled, whatever its date, is refused (CONFLICT, details.reason OPENING_EXISTS with document and documentDate; agent r195): a second would put the balances in twice. Posts nothing: request_batch_approval (or request_approval) for the draft, then submit.',
   input: openingInput,
+  askFirst({ fyo }, input: InferShape<typeof openingInput.shape>) {
+    if (input.decimalSeparator) return Promise.resolve([]);
+    const cells: FileCell[] = [];
+    parseTrialBalance(
+      parseCsv(input.content, input.delimiter ?? ','),
+      undefined,
+      (c) => cells.push(c)
+    );
+    return Promise.resolve(
+      twoWayIssues(
+        readInTwoWays(cells, companyDecimals(fyo), balancesOf(input.balances))
+      )
+    );
+  },
   async run(ctx, input: InferShape<typeof openingInput.shape>, call) {
     const { fyo } = ctx;
-    const tb = await loadTrialBalance(fyo, input.content, input.delimiter);
+    const cells: FileCell[] = [];
+    const tb = await loadTrialBalance(
+      fyo,
+      input.content,
+      input.delimiter,
+      input.decimalSeparator,
+      (c) => cells.push(c)
+    );
     const { parsed, hierarchy, index } = tb;
     const column = input.balances ?? 'closing';
     const decimals = companyDecimals(fyo);
 
     // Leaf rows with a balance.
     const leaves = parsed.rows.filter((r) => !hierarchy.parents.has(r.code));
+    const leafRows = new Set(leaves.map((r) => r.row));
     const lines: { row: TbRow; net: Units; netted: boolean }[] = [];
     for (const r of leaves) {
       const [dr, cr] =
@@ -711,6 +762,10 @@ export const importOpeningBalancesTool: WriteTool = {
         leafRows: leaves.length,
         lines: jeLines.length,
         debitTotal: formatUnits(debit),
+        amountsRead: amountsRead(
+          cells.filter((c) => balancesOf(column)(c) && leafRows.has(c.line)),
+          (x) => readAmount(x, input.decimalSeparator)
+        ),
         created: createdNew,
         existing: Boolean(name) && !createdNew,
         document: name,

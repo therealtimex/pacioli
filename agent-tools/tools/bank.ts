@@ -49,6 +49,7 @@ import {
 import {
   BankCsvMapping,
   ParsedBankLine,
+  parseAmount,
   parseBankCsv,
   parseCsv,
 } from 'models/bank/csv';
@@ -65,6 +66,12 @@ import {
   NormalizedStatement,
   normalizeStatement,
 } from '../imports/bankLayouts';
+import {
+  FileCell,
+  amountsRead,
+  readInTwoWays,
+  twoWayIssues,
+} from '../imports/fileAmounts';
 import {
   APP_DATE_FORMATS,
   AppLine,
@@ -235,7 +242,7 @@ const mappingSpec = s.object(
     decimalSeparator: s.optional(
       s.enum(
         ['.', ','] as const,
-        'Default ".". Use a space, apostrophe or the other separator only for groups of three digits before the decimal point.'
+        'Leave it out unless you know how this file writes its numbers: given, it is taken as the answer and nothing is asked. Left out, it is ".", and the import asks when the file can be read in two ways (500.000). The other sign, a space or an apostrophe is read only between groups of three digits before the decimal sign.'
       )
     ),
     delimiter: s.optional(
@@ -311,7 +318,7 @@ const importInput = s.object({
   ),
   dryRun: s.optional(
     s.boolean(
-      'Read and check the statement, import nothing; returns the lines read (default false).'
+      'Read and check the statement, import nothing; returns the lines read and, with a mapping, its amounts as they were read (amountsRead) (default false).'
     )
   ),
   source: s.optional(
@@ -408,6 +415,27 @@ export const importBankStatement: WriteTool = {
   description:
     'Import a bank statement from CSV text into a Bank or Cash account, with a column mapping (date; a signed amount column or moneyIn/moneyOut; optional description and reference). Every row is checked first; if any row is invalid nothing is imported and the error lists the bad rows. Each line is identified by its account, date, amount, description, reference and how many identical lines precede it in the file, so importing the same lines again creates nothing: they are returned as duplicates (a new statement is created only for new lines). The same lines with other balances are refused (CONFLICT, bankCode BANK_STATEMENT_CONFLICT). A statement for a foreign-currency account (e.g. a USD 1122-xx) is read in that currency: its lines keep `currency` and `foreignAmount` (their `amount` is 0; the VND value is fixed when each line is booked, at the rate on the bank advice) and its balances are in that currency. Posts nothing to the ledger. Then: list_unreconciled_bank_lines, suggest_matches, reconcile_bank_line.',
   input: importInput,
+  /** Issue 471. The ready layouts know how their bank writes. */
+  async askFirst({ fyo }, args: ImportArgs) {
+    if (args.layout || !args.mapping || args.mapping.decimalSeparator)
+      return [];
+    const cells: FileCell[] = [];
+    let decimals = 2;
+    try {
+      const { currency } = await bankAccountOf(fyo, args.account);
+      decimals = getCurrencyMinorUnit(currency)?.decimals ?? 2;
+      parseBankCsv(args.content, mappingOf(args), undefined, (c) =>
+        cells.push(c)
+      );
+    } catch {
+      // `run` says what is wrong; what was read before it is still asked.
+      if (!cells.length) return [];
+    }
+    return twoWayIssues(
+      readInTwoWays(cells, decimals),
+      'mapping.decimalSeparator'
+    );
+  },
   async run(ctx, args: ImportArgs) {
     const { fyo } = ctx;
     let content = args.content;
@@ -496,9 +524,22 @@ export const importBankStatement: WriteTool = {
       closingBalance: layout.closingBalance,
     };
 
+    const cells: FileCell[] = [];
     const lines = await bankCall(() =>
-      Promise.resolve(parseBankCsv(content, mapping, layout?.sourceLines))
+      Promise.resolve(
+        parseBankCsv(content, mapping, layout?.sourceLines, (c) =>
+          cells.push(c)
+        )
+      )
     );
+    // Issue 471. A ready layout's cells are rewritten before they come here.
+    const read = layout
+      ? {}
+      : {
+          amountsRead: amountsRead(cells, (x) =>
+            parseAmount(x, mapping.decimalSeparator)
+          ),
+        };
     if (args.dryRun) {
       return {
         result: {
@@ -508,6 +549,7 @@ export const importBankStatement: WriteTool = {
           ...layoutInfo,
           linesInFile: lines.length,
           lines,
+          ...read,
         },
         reference: null,
       };
@@ -534,6 +576,7 @@ export const importBankStatement: WriteTool = {
         createdLines: result.created,
         duplicateLines: result.duplicates,
         ...layoutInfo,
+        ...read,
         postedToLedger: false,
       },
       reference: result.statement
@@ -1205,7 +1248,7 @@ const draftInput = s.object({
     s.string({
       max: 200,
       description:
-        'type Payment: the Receivable/Payable account, by name or TT133 code (e.g. "131"). Default, for a customer or a supplier only: the party\'s own; without one, the one that all the party\'s posted invoices stand on, or without any the company\'s only one, if open; else it is asked for (BANK_PARTY_ACCOUNT_NEEDED). Required for a party with role Both (BANK_PARTY_SIDE_NEEDED): receivable for its payments, deposits and refunds as a customer, payable as a supplier. Ask the owner when you don\'t know which.',
+        "type Payment: the Receivable/Payable account, by name or TT133 code (e.g. \"131\"). Default, for a customer or a supplier only: the party's own; without one, the one that all the party's posted invoices stand on, or without any the company's only one, if open; else it is asked for (BANK_PARTY_ACCOUNT_NEEDED). Required for a party with role Both (BANK_PARTY_SIDE_NEEDED): receivable for its payments, deposits and refunds as a customer, payable as a supplier. Ask the owner when you don't know which.",
     })
   ),
   paymentMethod: s.optional(
