@@ -40,6 +40,7 @@ import {
   getBankLine,
   getBankReconciliation,
   importBankLines,
+  newBankLineNames,
   listUnreconciledBankLines,
   reconcileBankLine,
   suggestMatches,
@@ -117,6 +118,7 @@ import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 import { documentRate, vndRateInput } from '../vndRate';
 import { partyNamed } from '../partyNamed';
+import { removedBankLines } from '../removedBankLines';
 import { draftResult } from './payments';
 
 const BANK_STATEMENT = 'BankStatement';
@@ -206,6 +208,12 @@ export function serializeLine(fyo: Fyo, line: BankLine) {
 /* ------------------------------------------------------------------ */
 /* import_bank_statement                                               */
 /* ------------------------------------------------------------------ */
+
+/** Issue 497: lines that were taken out, and that this file brings back. */
+async function broughtBack(fyo: Fyo, names: () => Promise<string[]>) {
+  const lines = await removedBankLines(fyo, await names());
+  return lines.length ? { broughtBack: lines } : {};
+}
 
 const DATE_FORMATS = [
   'YYYY-MM-DD',
@@ -413,7 +421,7 @@ export const importBankStatement: WriteTool = {
   name: 'import_bank_statement',
   kind: 'write',
   description:
-    'Import a bank statement from CSV text into a Bank or Cash account, with a column mapping (date; a signed amount column or moneyIn/moneyOut; optional description and reference). Every row is checked first; if any row is invalid nothing is imported and the error lists the bad rows. Each line is identified by its account, date, amount, description, reference and how many identical lines precede it in the file, so importing the same lines again creates nothing: they are returned as duplicates (a new statement is created only for new lines). The same lines with other balances are refused (CONFLICT, bankCode BANK_STATEMENT_CONFLICT). A statement for a foreign-currency account (e.g. a USD 1122-xx) is read in that currency: its lines keep `currency` and `foreignAmount` (their `amount` is 0; the VND value is fixed when each line is booked, at the rate on the bank advice) and its balances are in that currency. Posts nothing to the ledger. Then: list_unreconciled_bank_lines, suggest_matches, reconcile_bank_line.',
+    'Import a bank statement from CSV text into a Bank or Cash account, with a column mapping (date; a signed amount column or moneyIn/moneyOut; optional description and reference). Every row is checked first; if any row is invalid nothing is imported and the error lists the bad rows. Each line is identified by its account, date, amount, description, reference and how many identical lines precede it in the file, so importing the same lines again creates nothing: they are returned as duplicates (a new statement is created only for new lines). `broughtBack`, in a dry run and in the result, names lines that were taken out before (remove_bank_line), with who and why: in the dry run ask the Human about those whose `reason` names them as wrong, before you import; in the result, tell the Human, and take them out again only if they say that the lines are wrong. The same lines with other balances are refused (CONFLICT, bankCode BANK_STATEMENT_CONFLICT). A statement for a foreign-currency account (e.g. a USD 1122-xx) is read in that currency: its lines keep `currency` and `foreignAmount` (their `amount` is 0; the VND value is fixed when each line is booked, at the rate on the bank advice) and its balances are in that currency. Posts nothing to the ledger. Then: list_unreconciled_bank_lines, suggest_matches, reconcile_bank_line.',
   input: importInput,
   /** Issue 471. The ready layouts know how their bank writes. */
   async askFirst({ fyo }, args: ImportArgs) {
@@ -547,6 +555,9 @@ export const importBankStatement: WriteTool = {
           account,
           currency: accountCurrency,
           ...layoutInfo,
+          ...(await broughtBack(fyo, () =>
+            newBankLineNames(fyo, account, lines)
+          )),
           linesInFile: lines.length,
           lines,
           ...read,
@@ -554,6 +565,9 @@ export const importBankStatement: WriteTool = {
         reference: null,
       };
     }
+    const back = await broughtBack(fyo, () =>
+      newBankLineNames(fyo, account, lines)
+    );
     const result = await bankCall(() =>
       importBankLines(fyo, {
         account,
@@ -573,6 +587,7 @@ export const importBankStatement: WriteTool = {
         linesInFile: result.lines,
         created: result.created.length,
         duplicates: result.duplicates.length,
+        ...back,
         createdLines: result.created,
         duplicateLines: result.duplicates,
         ...layoutInfo,
@@ -853,6 +868,9 @@ async function importPaymentApp(
     };
   }
 
+  const back = await broughtBack(fyo, () =>
+    newBankLineNames(fyo, account, lines)
+  );
   const result = await bankCall(() =>
     importBankLines(fyo, {
       account,
@@ -883,6 +901,7 @@ async function importPaymentApp(
       })),
       duplicateLines: result.duplicates,
       ...info,
+      ...back,
       postedToLedger: false,
     },
     reference: result.statement

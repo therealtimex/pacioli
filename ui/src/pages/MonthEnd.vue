@@ -241,6 +241,19 @@ const unpaidAhead = computed(() =>
     said('SalesInvoice', { ...x, name: invoice })
   )
 );
+/** Issue 497: of this period, and of earlier ones that aren't closed. */
+const removedLines = computed(() => {
+  const removed = check.data.value?.removedBankLines;
+  if (!removed) return [];
+  return [
+    { key: 'period', lines: removed.lines, more: removed.linesNotListed },
+    {
+      key: 'earlier',
+      lines: removed.earlier.map((l) => ({ ...l, closed: false })),
+      more: removed.earlierNotListed,
+    },
+  ].filter((part) => part.lines.length);
+});
 const itemKey = (key: string) =>
   plain(
     key === 'yearStart' && later.value
@@ -258,6 +271,7 @@ const LIST_OF: Record<string, string> = {
   drafts: 'check-drafts-title',
   approvals: 'check-approvals-title',
   bank: 'check-bank-title',
+  bankRemoved: 'check-bank-removed-title',
   trialBalance: 'check-tb',
   yearStart: 'check-year-start',
   unnamed: 'check-items',
@@ -1332,6 +1346,58 @@ const owner = computed(hasOwnerMenu);
                 }}</router-link>
               </Card>
 
+              <!-- Issue 497: lines that the agent took out again. -->
+              <Card
+                v-if="check.data.value.removedBankLines"
+                class="p-4 space-y-2"
+                data-test="check-bank-removed"
+              >
+                <h3 id="check-bank-removed-title" class="font-semibold">
+                  {{ t('close.removed.title') }}
+                </h3>
+                <p>{{ t('close.removed.lead') }}</p>
+                <template v-for="part in removedLines" :key="part.key">
+                  <h4
+                    v-if="part.key === 'earlier'"
+                    class="font-semibold"
+                    data-test="check-bank-removed-earlier"
+                  >
+                    {{ t('close.removed.earlier') }}
+                  </h4>
+                  <ul class="space-y-2">
+                    <li
+                      v-for="l in part.lines"
+                      :key="l.name"
+                      class="break-words"
+                      data-test="check-bank-removed-line"
+                    >
+                      <p>
+                        {{ day(l.date) }} ·
+                        {{ amt(l.foreignAmount ?? l.amount, l.currency) }} ·
+                        {{ l.account
+                        }}<template v-if="l.description">
+                          · {{ l.description }}</template
+                        >
+                      </p>
+                      <p class="text-sm text-text-muted">
+                        {{
+                          t('close.removed.by', {
+                            who: l.removedBy,
+                            reason: l.reason,
+                          })
+                        }}
+                        <template v-if="l.closed">{{
+                          t('close.removed.closed')
+                        }}</template>
+                      </p>
+                    </li>
+                  </ul>
+                  <p v-if="part.more" data-test="check-bank-removed-more">
+                    {{ t('close.removed.more', { count: part.more }) }}
+                  </p>
+                </template>
+              </Card>
+
               <YearEndRates
                 ref="rates"
                 v-if="check.data.value.yearEnd && ratesCount"
@@ -1686,6 +1752,20 @@ const owner = computed(hasOwnerMenu);
         </p>
       </template>
       <div class="space-y-2">
+        <!-- Issue 497: closing this period closes those before it too. -->
+        <Alert
+          v-if="
+            kind === 'close' && check.data.value?.removedBankLines?.earlierCount
+          "
+          tone="warn"
+          data-test="close-confirm-removed"
+        >
+          {{
+            t('close.removed.confirm', {
+              count: check.data.value.removedBankLines.earlierCount,
+            })
+          }}
+        </Alert>
         <Alert
           v-if="kind === 'close' && check.data.value && !check.data.value.ready"
           tone="warn"
@@ -1693,7 +1773,16 @@ const owner = computed(hasOwnerMenu);
         >
           <p v-if="later">{{ t('close.confirm.since') }}</p>
           <template v-else>
-            <p>{{ t('close.confirm.stillOpen', { count: openCount }) }}</p>
+            <p>
+              {{
+                t(
+                  openItems.some((i) => ['drafts', 'approvals'].includes(i.key))
+                    ? 'close.confirm.stillOpen'
+                    : 'close.confirm.stillOpenOnly',
+                  { count: openCount }
+                )
+              }}
+            </p>
             <p class="mt-2">{{ t('close.confirm.openList') }}</p>
           </template>
           <ul v-if="!later" class="list-disc pl-5">

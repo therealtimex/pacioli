@@ -177,6 +177,73 @@ export async function importBankStatementCsv(
   });
 }
 
+/** Each line with what it is known by: equal ones are counted in the file. */
+function identified(
+  fyo: Fyo,
+  account: string,
+  currency: string | null,
+  lines: ParsedBankLine[]
+) {
+  const occurrences = new Map<string, number>();
+  return lines.map((line) => {
+    const value = fyo.pesa(line.amount);
+    const amount = currency ? fyo.pesa(0) : roundToCurrency(fyo, value);
+    const foreignAmount = currency
+      ? roundHalfAwayFromZero(value, foreignDecimals(currency))
+      : null;
+    const description = (line.description ?? '').trim().replace(/\s+/g, ' ');
+    const reference = (line.reference ?? '').trim();
+    const key = canonicalJSON(
+      lineKey(fyo, {
+        account,
+        date: line.date,
+        amount,
+        currency,
+        foreignAmount,
+        description,
+        reference,
+      })
+    );
+    const occurrence = (occurrences.get(key) ?? 0) + 1;
+    occurrences.set(key, occurrence);
+    const hash = lineHash(fyo, {
+      account,
+      date: line.date,
+      amount,
+      currency,
+      foreignAmount,
+      description,
+      reference,
+      occurrence,
+    });
+    return {
+      ...line,
+      amount,
+      foreignAmount,
+      description,
+      reference,
+      occurrence,
+      hash,
+    };
+  });
+}
+
+/** What an import of these lines would add, by name. Writes nothing. */
+export async function newBankLineNames(
+  fyo: Fyo,
+  account: string,
+  lines: ParsedBankLine[]
+): Promise<string[]> {
+  const currency = await foreignCurrencyOf(fyo, account);
+  const names: string[] = [];
+  for (const { hash } of identified(fyo, account, currency, lines)) {
+    const name = lineNameOf(hash);
+    if (!(await fyo.db.exists(ModelNameEnum.BankStatementLine, name)))
+      names.push(name);
+  }
+  return names;
+}
+
 export async function importBankLines(
   fyo: Fyo,
   input: Omit<ImportInput, 'content' | 'mapping'> & { lines: ParsedBankLine[] }
@@ -196,54 +263,13 @@ export async function importBankLines(
     throw new BankError('BANK_EMPTY_STATEMENT', 'The statement has no lines.');
   }
 
-  const occurrences = new Map<string, number>();
-  const prepared = input.lines.map((line) => {
-    const value = fyo.pesa(line.amount);
-    const amount = currency ? fyo.pesa(0) : roundToCurrency(fyo, value);
-    const foreignAmount = currency
-      ? roundHalfAwayFromZero(value, foreignDecimals(currency))
-      : null;
-    const description = (line.description ?? '').trim().replace(/\s+/g, ' ');
-    const reference = (line.reference ?? '').trim();
-    const key = canonicalJSON(
-      lineKey(fyo, {
-        account: input.account,
-        date: line.date,
-        amount,
-        currency,
-        foreignAmount,
-        description,
-        reference,
-      })
-    );
-    const occurrence = (occurrences.get(key) ?? 0) + 1;
-    occurrences.set(key, occurrence);
-    const hash = lineHash(fyo, {
-      account: input.account,
-      date: line.date,
-      amount,
-      currency,
-      foreignAmount,
-      description,
-      reference,
-      occurrence,
-    });
-    return {
-      ...line,
-      amount,
-      foreignAmount,
-      description,
-      reference,
-      occurrence,
-      hash,
-    };
-  });
+  const prepared = identified(fyo, input.account, currency, input.lines);
 
   const created: string[] = [];
   const duplicates: string[] = [];
   const fresh: typeof prepared = [];
   for (const line of prepared) {
-    const name = lineName(line.hash);
+    const name = lineNameOf(line.hash);
     if (await fyo.db.exists(ModelNameEnum.BankStatementLine, name)) {
       duplicates.push(name);
     } else {
@@ -314,7 +340,7 @@ export async function importBankLines(
 
   for (const line of fresh) {
     const doc = fyo.doc.getNewDoc(ModelNameEnum.BankStatementLine, {
-      name: lineName(line.hash),
+      name: lineNameOf(line.hash),
       statement: statementName,
       account: input.account,
       date: line.date,
@@ -467,7 +493,7 @@ export function lineHash(
   );
 }
 
-function lineName(hash: string) {
+export function lineNameOf(hash: string) {
   return `BSL-${hash.slice(0, 20)}`;
 }
 

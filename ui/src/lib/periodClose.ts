@@ -15,6 +15,7 @@ import type {
   WithdrawnAtClose,
 } from '../../../agent-tools/viewTypes';
 import type { NotReady } from '../../../agent-tools/closeReasons';
+import type { RemovedBankLine } from '../../../agent-tools/removedBankLineTypes';
 import type {
   RestStaysView,
   VatShippedLaterView,
@@ -126,6 +127,18 @@ export interface PeriodCloseCheck {
       foreignAmount: string | null;
       description: string | null;
     }[];
+  };
+  /** Issue 497: taken out again with remove_bank_line; absent with none. */
+  removedBankLines?: {
+    /** Those that keep the period from being ready. */
+    count: number;
+    lines: (RemovedBankLine & { closed: boolean })[];
+    /** From earlier months that aren't closed yet. */
+    earlier: RemovedBankLine[];
+    earlierCount: number;
+    /** More than are listed. */
+    linesNotListed?: number;
+    earlierNotListed?: number;
   };
   trialBalance: {
     balanced: boolean;
@@ -761,6 +774,8 @@ export function lockBody(
   };
 }
 
+export type CloseItem = NotReady | 'bankRemoved' | 'unnamed';
+
 /**
  * The check's items, in the order to clear them, with how many are open.
  * Issue 349: when the period isn't ready, one of them is always open. Last
@@ -768,11 +783,11 @@ export function lockBody(
  * page has no name for.
  */
 export function checkItems(c: PeriodCloseCheck): {
-  key: NotReady | 'unnamed';
+  key: CloseItem;
   count: number;
   ok: boolean;
 }[] {
-  const items: { key: NotReady | 'unnamed'; count: number; ok: boolean }[] = [
+  const items: { key: CloseItem; count: number; ok: boolean }[] = [
     { key: 'drafts', count: c.drafts.count, ok: c.drafts.count === 0 },
     {
       key: 'approvals',
@@ -793,6 +808,13 @@ export function checkItems(c: PeriodCloseCheck): {
   if (c.notReady?.includes('yearStart'))
     items.push({ key: 'yearStart', count: 1, ok: false });
   const open = new Set<string>(items.filter((i) => !i.ok).map((i) => i.key));
+  // Issue 497: the server's reason for both is `bank`.
+  const removed = c.removedBankLines?.count ?? 0;
+  if (removed) {
+    const at = items.findIndex((i) => i.key === 'bank') + 1;
+    items.splice(at, 0, { key: 'bankRemoved', count: removed, ok: false });
+    open.add('bank');
+  }
   if (
     c.ready === false &&
     (!open.size || (c.notReady ?? []).some((k) => !open.has(k)))
