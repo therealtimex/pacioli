@@ -193,6 +193,7 @@ import { billedTwiceNote } from './billedTwice';
 import { leavesOut } from './leavesOut';
 import { creditedBeforeSentNote } from './creditedBeforeSent';
 import { moreThanLeft } from './moreThanLeft';
+import { invoicedAgainNote } from './invoicedAgain';
 import { alsoInvoicedNote } from './looseInvoices';
 import { maybeReceivedNote } from './maybeReceived';
 import { maybeTwiceNote } from './maybeTwice';
@@ -2260,6 +2261,7 @@ export async function describeApproval(
       maybeTwice =
         (await maybeTwiceNote(doc)) ??
         (await alsoInvoicedNote(doc)) ??
+        (await invoicedAgainNote(doc)) ??
         (await maybeReceivedNote(doc));
     if (open && a.action === 'submit') isWithout = await leavesOut(doc);
     if (open && a.action === 'submit')

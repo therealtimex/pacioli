@@ -14165,7 +14165,7 @@ export default language({
     'maybeTwice.batch':
       'Porównaj każdy szkic poniżej z dokumentami wymienionymi pod nim. Jeśli któryś z nich dotyczy towaru z tego szkicu, odrzuć pakiet i powiedz agentowi, o który szkic chodzi; o pozostałe może poprosić ponownie. Klient może kupić to samo ponownie: jeśli żaden nie dotyczy towaru z tych szkiców, ta uwaga nie jest powodem do odrzucenia pakietu.',
     'maybeTwice.againBill':
-      'Ten sam towar można kupić ponownie. Jeśli żaden z wymienionych tu dokumentów nie dotyczy towaru z tego dokumentu, ta uwaga nie jest powodem do odrzucenia.',
+      'Ten sam towar może wystąpić w innej transakcji. Samo ostrzeżenie nie jest powodem do odrzucenia szkicu.',
     'maybeTwice.batchBill':
       'Porównaj każdy szkic poniżej z dokumentami wymienionymi pod nim. Jeśli któryś z nich dotyczy towaru z tego szkicu, odrzuć pakiet i powiedz agentowi, o który szkic chodzi; o pozostałe może poprosić ponownie. Ten sam towar można sprzedać lub kupić ponownie: jeśli żaden nie dotyczy towaru z tych szkiców, ta uwaga nie jest powodem do odrzucenia pakietu.',
     'datedAsInvoice.single':

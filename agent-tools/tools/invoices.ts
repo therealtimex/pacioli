@@ -17,6 +17,7 @@
  * asked.
  */
 import { withControlFindings } from '../controls/findings';
+import { invoicedAgainField } from '../invoicedAgain';
 import { leavesOutField } from '../leavesOut';
 import { moreThanLeftField } from '../moreThanLeft';
 import {
@@ -2076,6 +2077,8 @@ function createDraftTool(schemaName: InvoiceSchema): WriteTool {
           ...(await deferredLinesField(saved)),
           ...misses,
           rates: withRuleEffects(rates, content),
+          // Issue 466: it may be for goods that are invoiced already.
+          ...(await invoicedAgainField(saved)),
           // Issue 237: a warning, never a refusal; absent with none.
           ...(await withControlFindings(fyo, { schemaName, name })),
         },
@@ -2686,6 +2689,7 @@ export const updateDraftInvoice: WriteTool = {
         approvalsInvalidated,
         ...pricingRulesRemoved(rulesBefore, saved),
         rates: withRuleEffects(rates, content),
+        ...(await invoicedAgainField(saved)),
         // Issue 237: a warning, never a refusal; absent with none.
         ...(await withControlFindings(fyo, {
           schemaName: saved.schemaName,

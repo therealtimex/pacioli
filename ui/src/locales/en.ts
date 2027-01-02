@@ -13543,7 +13543,7 @@ export default language({
     'maybeTwice.batch':
       'Compare each draft below with the documents named under it. If one of those is for the goods of that draft, reject the batch and tell your agent which draft it is; it can ask again for the others. A customer may buy the same again: if none is for the goods of these drafts, this note is no reason to reject the batch.',
     'maybeTwice.againBill':
-      'The same goods may be bought again. If none of the documents named here is for the goods of this one, this note is no reason to reject it.',
+      'If this is a separate transaction, the same item can appear again. This warning alone is no reason to reject the draft.',
     'maybeTwice.batchBill':
       'Compare each draft below with the documents named under it. If one of those is for the goods of that draft, reject the batch and tell your agent which draft it is; it can ask again for the others. The same goods may be sold or bought again: if none is for the goods of these drafts, this note is no reason to reject the batch.',
     'datedAsInvoice.single':
