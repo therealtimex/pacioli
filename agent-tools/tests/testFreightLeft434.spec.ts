@@ -11,6 +11,9 @@ import { day, goods, VAT } from './vatGoods287';
 
 type Any = any;
 const FREIGHT = 'Vận chuyển';
+const ADVICE = 'Tư vấn lắp đặt';
+const RATE = 25340;
+type Service = [item: string, rate: number];
 const LISTS = [
   ...['otherPrices', 'typedBillsLeft'],
   ...['orderVatLeft', 'orderDiscountLeft'],
@@ -21,46 +24,57 @@ for (const kind of ['tt133', 'household'] as const)
   test(`freight on a bill, at Month end: ${kind}`, async (t) => {
     const g: Any = await goods('MovingAverage', kind);
     const { fyo, post, location } = g;
-    await fyo.doc
-      .getNewDoc('Item', {
-        ...{ name: FREIGHT, for: 'Purchases', itemType: 'Service' },
-        ...{ unit: 'Unit', expenseAccount: g.acc('632') },
-        incomeAccount: g.acc('5111'),
-      })
-      .sync();
+    for (const name of [FREIGHT, ADVICE])
+      await fyo.doc
+        .getNewDoc('Item', {
+          ...{ name, for: 'Purchases', itemType: 'Service', unit: 'Unit' },
+          ...{ expenseAccount: g.acc('632'), incomeAccount: g.acc('5111') },
+        })
+        .sync();
     let n = 0;
     /** `more`: units billed that haven't come. */
     const left = async (
       from: 'receipt' | 'order' | 'typed',
       came: number,
-      freight: number,
+      freight: number | Service[],
       more = 0,
       /** 10% off all of the bill, or off its freight alone. */
-      off?: 'bill' | 'freight'
+      off?: 'bill' | 'freight',
+      { isUsd = false, isAlone = false } = {}
     ) => {
+      const services: Service[] =
+        typeof freight !== 'number'
+          ? freight
+          : freight
+          ? [[FREIGHT, freight]]
+          : [];
       const party = `Supplier ${++n}`;
       await fyo.doc
         .getNewDoc('Party', {
           ...{ name: party, role: 'Supplier', defaultAccount: g.acc('331') },
+          ...(isUsd ? { currency: 'USD' } : {}),
         })
         .sync();
       const item = await g.item();
       const lines = [
-        { item, quantity: 8 + more, rate: 90000, account: g.acc('3389') },
-        ...(freight
-          ? [
+        ...(isAlone
+          ? []
+          : [
               {
-                ...{ item: FREIGHT, quantity: 1, rate: freight },
-                account: g.acc('632'),
+                ...{ item, quantity: 8 + more, rate: isUsd ? 3.55 : 90000 },
+                account: g.acc('3389'),
               },
-            ]
-          : []),
+            ]),
+        ...services.map(([item, rate]) => ({
+          ...{ item, quantity: 1, rate, account: g.acc('632') },
+        })),
       ];
       let order = '';
       let ofOrder: Any[] = [];
       if (from === 'order') {
         ({ name: order } = await g.write('create_draft_purchase_order', {
           ...{ party, date: '2026-07-30' },
+          ...(isUsd ? { exchangeRate: String(RATE) } : {}),
           items: lines.map((l) => ({
             ...{ item: l.item, quantity: l.quantity, tax: VAT },
             rate: String(l.rate),
@@ -86,6 +100,7 @@ for (const kind of ['tt133', 'household'] as const)
           ...{ ...head, date: day('2026-08-06'), account: g.acc('331') },
           ...(from === 'receipt' ? { backReference: receipt.name } : {}),
           ...(off === 'bill' ? { discountPercent: 10 } : {}),
+          ...(isUsd ? { currency: 'USD', exchangeRate: RATE } : {}),
         },
         lines.map((l, i) => ({
           ...{ ...l, rate: fyo.pesa(l.rate), tax: VAT, ...line(i) },
@@ -133,6 +148,51 @@ for (const kind of ['tt133', 'household'] as const)
           t.equal(ledger, expected ? -expected : 0, `${why}: the ledger`);
           t.deepEqual(said, expected ? [-expected] : [], why);
         }
+    // Whatever the service is, and however many lines.
+    for (const from of ['receipt', 'order', 'typed'] as const)
+      for (const services of [
+        [[ADVICE, 50000]],
+        [
+          [FREIGHT, 50000],
+          [ADVICE, 20000],
+        ],
+      ] as Service[][]) {
+        const { said, ledger } = await left(from, 80000, services);
+        const why = `${from}, ${services.map(([x]) => x).join(' and ')}`;
+        t.equal(ledger, isInCost ? -152000 : -80000, `${why}: the ledger`);
+        t.deepEqual(said, [ledger], why);
+      }
+    // One item on two lines: no order has that.
+    for (const from of ['receipt', 'typed'] as const) {
+      const { said, ledger } = await left(from, 80000, [
+        [FREIGHT, 50000],
+        [FREIGHT, 20000],
+      ]);
+      t.equal(ledger, isInCost ? -152000 : -80000);
+      t.deepEqual(said, [ledger], `${from}, two lines of freight`);
+    }
+    // In dollars: 8 at 3.55 are 719,656 đồng; 2.84 dollars of VAT, 71,966.
+    for (const from of ['receipt', 'order', 'typed'] as const)
+      for (const services of [[], [[FREIGHT, 2]]] as Service[][]) {
+        const its = await left(from, 80000, services, 0, undefined, {
+          isUsd: true,
+        });
+        const why = `${from}, in dollars, ${services.length} freight`;
+        t.equal(Math.round(its.ledger), isInCost ? -151622 : -79656, why);
+        t.equal(its.said.length, 1, why);
+        t.ok(
+          Math.abs(its.said[0] - its.ledger) < 1,
+          `${why}: says ${its.said[0]}, the ledger ${its.ledger}`
+        );
+      }
+    // Freight alone: the goods still wait for their bill, and nothing is wrong.
+    for (const from of ['receipt', 'typed'] as const) {
+      const its = await left(from, 80000, 50000, 0, undefined, {
+        isAlone: true,
+      });
+      t.equal(its.ledger, 640000, `${from}, freight alone: the ledger`);
+      t.deepEqual(its.said, [], `${from}, freight alone`);
+    }
     // A discount took something off the goods, and is said with freight too.
     for (const from of ['order', 'typed'] as const)
       for (const freight of [0, 50000]) {
