@@ -249,6 +249,7 @@ import {
 } from './beforeItsBill';
 import type { BatchBill, BatchOutflow } from './beforeItsBill';
 import { saidCostsNothing, withCostsNothing } from './costsNothing';
+import { wentBackAfter } from 'models/inventory/datedBeforeReturn';
 import { withReceiptDiscount } from './approvalReceiptDiscount';
 import { withClosedOrder } from './closedOrder';
 import { withRestStays } from './restStays';
@@ -4130,7 +4131,10 @@ async function receiptDiscountsIn(
   const isBack = (i: BatchItem) =>
     i.schemaName === ModelNameEnum.Shipment &&
     Boolean(documentContentOf(i.snapshot ?? {})?.returnAgainst);
-  if (!items.some((i) => asks(i) || mayRest(i) || isBack(i))) return out;
+  // Issue 478: a sale or other outflow dated before goods went back.
+  const isLate = await maybeBeforeReturn(fyo, items);
+  if (!isLate && !items.some((i) => asks(i) || mayRest(i) || isBack(i)))
+    return out;
   const pending: PendingStockEntry[] = [];
   for (const i of [...items].sort((a, b) => a.position - b.position)) {
     if (asks(i)) {
@@ -4159,6 +4163,13 @@ async function receiptDiscountsIn(
         withRestStays(fyo, i)
       );
       if (extra.restStays) out.set(i.id, extra);
+    } else if (isLate && mayBeLate(i)) {
+      const { beforeReturn } = await withPendingStockEntries(
+        fyo,
+        [...pending],
+        () => withReceiptDiscount(fyo, i)
+      );
+      if (beforeReturn) out.set(i.id, { beforeReturn });
     }
     if (
       i.consumedAt ||
@@ -4178,6 +4189,46 @@ async function receiptDiscountsIn(
     pending.push(...(moves ?? []));
   }
   return out;
+}
+
+const mayBeLate = (i: BatchItem) =>
+  !i.consumedAt &&
+  (i.schemaName === ModelNameEnum.Shipment ||
+    i.schemaName === ModelNameEnum.StockMovement);
+
+/**
+ * Issue 478: one look, before each document is costed: whether goods of the
+ * batch's outflows went back after the first of them, or go back in the batch.
+ */
+async function maybeBeforeReturn(
+  fyo: Fyo,
+  items: BatchItem[]
+): Promise<boolean> {
+  if (valuationMethodOf(fyo) !== ValuationMethod.FIFO) return false;
+  const late = items.filter(mayBeLate);
+  if (!late.length) return false;
+  const contentOf = (i: BatchItem) => documentContentOf(i.snapshot ?? {}) ?? {};
+  if (
+    items.some(
+      (i) =>
+        i.schemaName === ModelNameEnum.PurchaseReceipt &&
+        contentOf(i).returnAgainst
+    )
+  )
+    return true;
+  const days = late.map(
+    (i) => storedCalendarDate(contentOf(i).date as string) ?? ''
+  );
+  const goods = late.flatMap((i) =>
+    ((contentOf(i).items ?? []) as { item?: string }[]).map((l) =>
+      String(l.item)
+    )
+  );
+  return wentBackAfter(
+    fyo,
+    [...new Set(goods)],
+    days.reduce((a, d) => (d < a ? d : a))
+  );
 }
 
 /**

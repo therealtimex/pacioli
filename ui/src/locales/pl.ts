@@ -12912,6 +12912,12 @@ export default language({
       'Według cen na dokumencie zwrotu kwota dla towaru {item} po stronie Wn konta {account} powinna wynosić {atPrice}. Pacioli nie zaksięguje na tym koncie żadnej kwoty dla tego towaru.',
     'returnPrice.approve':
       'Przed zatwierdzeniem sprawdź, co zwrócono, a także dokument przyjęcia, ilości i ceny. Pokaż obie kwoty księgowej lub księgowemu, nawet jeśli towar już wrócił do dostawcy. Wartość zapasów i koszt sprzedanych lub zużytych towarów też mogą być błędne.',
+    'beforeReturn.title':
+      'Koszt towarów na tym dokumencie może być błędny',
+    'beforeReturn.line':
+      '{item}: ten dokument ma datę {date}. Pacioli najpierw uwzględnia zwrot do dostawcy {return}, choć ma on późniejszą datę ({returnDate}).',
+    'beforeReturn.approve':
+      'Pacioli może przyjąć koszt zwróconych sztuk. Przed zatwierdzeniem sprawdź, kiedy towar faktycznie sprzedano, zużyto lub przesunięto. Tylko jeśli data w szkicu jest błędna, poproś o jej poprawienie na rzeczywistą datę tej operacji. Jeśli data jest prawidłowa lub masz wątpliwości, przed zatwierdzeniem pokaż szkic i dokument zwrotu księgowej lub księgowemu.',
     'controlFindings.title': 'Możliwy duplikat',
     'controlFindings.billExact': 'Wygląda na tę samą fakturę co {others}: {what}.',
     'controlFindings.billLikely': 'Może to być ta sama faktura co {others}: ten sam dostawca i ta sama kwota, daty najwyżej tydzień od siebie.',

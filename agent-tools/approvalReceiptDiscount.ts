@@ -30,7 +30,9 @@ import {
 } from 'models/inventory/receiptDiscountCorrection';
 import { noteSwaps, storedSwaps } from 'models/inventory/noteSwaps';
 import { noteBackParts } from 'models/inventory/receiptBilling';
+import { datedBeforeReturn } from 'models/inventory/datedBeforeReturn';
 import { returnOffPrice } from 'models/inventory/returnOffPrice';
+import type { StockMovement } from 'models/inventory/StockMovement';
 import type { StockTransfer } from 'models/inventory/StockTransfer';
 import {
   decimalsOf,
@@ -44,6 +46,7 @@ import { moneyToString } from './money';
 import { postedSplits } from './postedSplit';
 import type {
   AverageRestView,
+  BeforeReturnView,
   ReceiptDiscount,
   ReturnPriceView,
 } from './viewTypes';
@@ -52,6 +55,7 @@ interface Shown {
   receiptDiscount?: ReceiptDiscount;
   averageRest?: AverageRestView[];
   returnPrice?: ReturnPriceView[];
+  beforeReturn?: BeforeReturnView[];
 }
 
 /** `{ receiptDiscount }` for a purchase invoice with one; else nothing. */
@@ -80,6 +84,11 @@ async function discountOf(
   const { schemaName, name } = approval;
   if (schemaName === ModelNameEnum.JournalEntry)
     return withCorrection(fyo, name);
+  if (
+    schemaName === ModelNameEnum.Shipment ||
+    schemaName === ModelNameEnum.StockMovement
+  )
+    return withBeforeReturn(fyo, schemaName, name);
   if (schemaName === ModelNameEnum.PurchaseReceipt)
     return {
       ...(await withReceiptReturn(fyo, name)),
@@ -439,6 +448,25 @@ async function withReturnPrice(fyo: Fyo, name: string): Promise<Shown> {
         atPrice: moneyToString(atPrice),
       })),
     };
+  } catch {
+    // Can't post as it stands: the can't-post stop says why.
+    return {};
+  }
+}
+
+/** Issue 478: a draft dated before a goods return that is in the books. */
+async function withBeforeReturn(
+  fyo: Fyo,
+  schemaName: string,
+  name: string
+): Promise<Shown> {
+  if (!(await fyo.db.exists(schemaName, name))) return {};
+  const doc = (await fyo.doc.getDoc(schemaName, name, {
+    skipDocumentCache: true,
+  })) as StockTransfer | StockMovement;
+  try {
+    const beforeReturn = await datedBeforeReturn(doc);
+    return beforeReturn.length ? { beforeReturn } : {};
   } catch {
     // Can't post as it stands: the can't-post stop says why.
     return {};

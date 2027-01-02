@@ -28,6 +28,7 @@ import {
 } from '../lib/view';
 import AverageRestNote from '../components/AverageRestNote.vue';
 import RestStaysNotice from '../components/RestStaysNotice.vue';
+import BeforeReturnNote from '../components/BeforeReturnNote.vue';
 import ReturnPriceNote from '../components/ReturnPriceNote.vue';
 import RelatedRecords from '../components/RelatedRecords.vue';
 import {
@@ -1459,6 +1460,11 @@ const ratesAbove = computed(
               v-if="approval.returnPrice"
               :rows="approval.returnPrice"
               :currency="companyCurrency"
+            />
+            <!-- Issue 478: dated before a goods return in the books. -->
+            <BeforeReturnNote
+              v-if="approval.beforeReturn"
+              :rows="approval.beforeReturn"
             />
             <!-- Issue 404: goods sent back at average cost. -->
             <AverageRestNote
