@@ -1,3 +1,0 @@
-### Added
-
-- **Your agent can remove a bank statement line imported in error** (Refs #497). First check the original bank statement. The line must be unmatched and in an open period. If an entry made from it is still posted, it must be matched to the correct statement line on the same account before you can remove the wrong line. Removing it leaves the ledger unchanged. While the line is missing, Month end flags its month as not ready. After you close through that date with a reason, the removal stays listed for review, with who removed the line and why. Importing the same file again can bring the line back. The import tells you when it does. Older versions can open the company file and show the month as ready without warning you about the removal.
