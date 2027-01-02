@@ -1,36 +1,58 @@
 name: Named specs
 
-# Some spec files, once, on one of GitHub's Ubuntu machines: started by hand,
-# with their names. For the new and changed specs of a release, before its tag:
-# a test can pass elsewhere and fail on these machines.
-# It takes no part in a release (.github/release-runs.json): the tag's runs do.
-# The names go through the environment, never into a command, and
-# scripts/namedSpecs.js takes only spec files that the commit has.
+# On this branch only, and once: does one test of v0.4.101 run slower on
+# GitHub's Macs than the same test of v0.4.100? Both on the same machine, one
+# after the other, beside the tests that a full run has beside it (issue 303).
+# What counts was fixed before the first run:
+# - The rig counts only if it sees the planted slow version (`control`): the
+#   whole interval of its RESULT above 1.
+# - The pairs of two `compare` runs are taken together. `times` is how
+#   many times as long v0.4.101 took, by the ratio that each sample prints.
+#   - Slower: the whole interval above 1, or at least 6 pairs in which only
+#     one version was cut, and by a sign test (5%) more often v0.4.101.
+#   - Not slower: the upper end of the interval below 1.3, and not the above.
+#   - Anything else is open.
 # To read only: no secrets, and nothing is kept or published.
+# One Mac for each run: a job that waits long for a Mac is dropped, and then
+# only that one has to be started again. Three runs at most at a time.
 on:
   workflow_dispatch:
     inputs:
-      specs:
-        description: 'Spec files, with a comma between them'
-        type: string
-        required: true
-      tz:
-        description: 'Time zone'
+      what:
+        description: 'compare: v0.4.100 and v0.4.101; control: v0.4.101 and a slow one'
         type: choice
-        options: ['Asia/Ho_Chi_Minh', 'America/Los_Angeles', 'UTC']
-        default: 'Asia/Ho_Chi_Minh'
+        options: [compare, control]
+        default: compare
 
 permissions:
   contents: read
 
 jobs:
-  named-specs:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
+  compare:
+    name: ${{ inputs.what }}
+    runs-on: macos-latest
+    timeout-minutes: 90
     steps:
-      - name: Checkout
+      - name: Checkout v0.4.100
         uses: actions/checkout@v4
         with:
+          ref: c10038248b183fe2168e468a7eeec3bbcf014ad7
+          path: v0.4.100
+          persist-credentials: false
+
+      - name: Checkout v0.4.101
+        uses: actions/checkout@v4
+        with:
+          ref: 11b78f82becb3a9d57a5683196e9b85a994cc746
+          path: v0.4.101
+          persist-credentials: false
+
+      - name: Checkout v0.4.101 for the slow version
+        if: inputs.what == 'control'
+        uses: actions/checkout@v4
+        with:
+          ref: 11b78f82becb3a9d57a5683196e9b85a994cc746
+          path: slow
           persist-credentials: false
 
       - name: Setup node
@@ -38,22 +60,231 @@ jobs:
         with:
           node-version: '24.22.2'
 
-      # Before the installation: a wrong name ends the run in seconds.
-      - name: Check the names
-        env:
-          SPECS: ${{ inputs.specs }}
-        run: node scripts/namedSpecs.js --list
-
-      # scripts/runner.sh runs under zsh, which Ubuntu doesn't have.
-      - name: Install zsh
-        run: sudo apt-get update && sudo apt-get install -y zsh
-
-      - name: Install dependencies
+      - name: Install v0.4.100
+        working-directory: v0.4.100
         run: yarn install --frozen-lockfile
 
-      - name: Run the specs
+      - name: Install v0.4.101
+        working-directory: v0.4.101
+        run: yarn install --frozen-lockfile
+
+      # As the full run does, for the tests beside it.
+      - name: Build the UI once
+        working-directory: v0.4.101
+        continue-on-error: true
+        run: ./scripts/runner.sh ui/tests/prebuilt.ts warm
+
+      - name: Write the comparison
+        run: |
+          cat > compare.mjs <<'END_OF_FILE'
+          // Two versions of the same test, one after the other on one machine, beside
+          // other tests. Each sample is the test's own: how long one document took
+          // before (each), how many were approved then (few), and how long the server
+          // took to end after its stop signal (stop). `ratio` is the time of the act
+          // against what was expected: (stop + 200) / (each * few).
+          import { spawn } from 'node:child_process';
+          import fs from 'node:fs';
+          import { createRequire } from 'node:module';
+          import os from 'node:os';
+          import path from 'node:path';
+
+          const [, , a, b, beside] = process.argv;
+          const MINUTES = Number(process.env.MINUTES || 60);
+          const SPEC = 'server/tests/testStopDuringAnAct303.spec.ts';
+          const began = Date.now();
+          const left = () => MINUTES * 60 - (Date.now() - began) / 1000;
+          const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+          const env = { ...process.env, TZ: 'UTC', PACIOLI_TEST_TYPECHECK: '0', NODE_OPTIONS: '--max-old-space-size=1536' };
+
+          /** Only the one test, and of it only the small act. */
+          function onlyTheSmallAct(dir) {
+            const file = path.join(dir, SPEC);
+            let text = fs.readFileSync(file, 'utf8');
+            for (const [from, to] of [
+              ["test('303: SIGTERM lets a small act", "test.only('303: SIGTERM lets a small act"],
+              [
+                "'it ends, and says so');\n  t.ok(/\"approved\"/.test(statusOf(few)), 'and is in the file');\n",
+                "'it ends, and says so');\n  t.ok(/\"approved\"/.test(statusOf(few)), 'and is in the file');\n  return;\n",
+              ],
+            ]) {
+              if (text.split(from).length !== 2) throw new Error(`not once: ${from}`);
+              text = text.replace(from, () => to);
+            }
+            fs.writeFileSync(file, text);
+          }
+
+          /** The files that a full run has beside this test, in two other processes. */
+          function neighbours(dir) {
+            const require = createRequire(path.join(fs.realpathSync(dir), 'package.json'));
+            const { plan, drawInTurn } = require('./scripts/testShards.js');
+            const { DRAWS } = require('./scripts/noGallery.js');
+            const glob = createRequire(require.resolve('tape'))('glob');
+            const times = JSON.parse(fs.readFileSync(path.join(dir, 'tests/shardTimes.json'), 'utf8'));
+            const weight = (f) => (typeof times[f] === 'number' ? times[f] : 2);
+            const files = glob
+              .sync('**/tests/**/*.spec.ts', { cwd: dir, ignore: '**/node_modules/**' })
+              .filter((f) => !DRAWS.test(f))
+              .sort();
+            const shards = drawInTurn(plan(files, 12, times), times);
+            const at = shards.findIndex((s) => s.files.includes(SPEC));
+            const timed = (s) => {
+              let sum = 0;
+              return s.files.map((f) => ({ f, from: sum, to: (sum += weight(f)) }));
+            };
+            const own = timed(shards[at]).find((x) => x.f === SPEC);
+            console.log(`${files.length} files; the test is in group ${at + 1} of ${shards.length}`);
+            return [at - 1, at + 1].map((i) =>
+              timed(shards[i])
+                .filter((x) => x.to > own.from - 20 && x.from < own.to + 40)
+                .map((x) => x.f)
+            );
+          }
+
+          const running = new Set();
+          function run(dir, args) {
+            const child = spawn('./scripts/test.sh', args, { cwd: dir, env, detached: true });
+            running.add(child);
+            let out = '';
+            for (const s of [child.stdout, child.stderr])
+              s.on('data', (x) => (out = (out + x).slice(-400000)));
+            return new Promise((done) =>
+              child.on('close', (code) => {
+                running.delete(child);
+                // eslint-disable-next-line no-control-regex
+                done({ code, out: out.replace(/\x1b\[[0-9;]*m/g, '') });
+              })
+            );
+          }
+          let over = false;
+          async function keepRunning(dir, files, name) {
+            for (let n = 1; !over; n++) {
+              const from = Date.now();
+              const { code, out } = await run(dir, ['--shards=1', ...files]);
+              if (over) return;
+              await sleep(1000);
+              const of = (k) => new RegExp(`^ *${k}: +(\\d+)`, 'm').exec(out)?.[1] ?? '-';
+              console.log(
+                `beside ${name}, round ${n}: exit ${code}, ${of('passing')} passing, ${of('failing')} failing, ${Math.round((Date.now() - from) / 1000)} s`
+              );
+            }
+          }
+
+          async function sample(which, pair) {
+            const from = Date.now();
+            const { out } = await run(which, ['--shards=1', SPEC]);
+            const each = /([\d.]+) ms each: \{"few":(\d+)/.exec(out);
+            const stop = /stopped after (\d+) ms/.exec(out);
+            const said = /(\S) it ends, and says so/.exec(out);
+            if (!each || !stop || !said) {
+              console.log(`NO RESULT ${which}\n${out.slice(-3000)}`);
+              return null;
+            }
+            const row = {
+              pair,
+              version: which,
+              each: Number(each[1]),
+              few: Number(each[2]),
+              stop: Number(stop[1]),
+              ratio: +((Number(stop[1]) + 200) / (Number(each[1]) * Number(each[2]))).toFixed(3),
+              cut: said[1] !== '✔',
+              load: +os.loadavg()[0].toFixed(1),
+              seconds: Math.round((Date.now() - from) / 1000),
+            };
+            console.log(`SAMPLE ${JSON.stringify(row)}`);
+            return row;
+          }
+
+          /** b against a, pair by pair: the geometric mean and its 95% interval. */
+          export function summary(pairs) {
+            const d = pairs.map(([x, y]) => Math.log(y.ratio / x.ratio));
+            const n = d.length;
+            const mean = d.reduce((s, x) => s + x, 0) / n;
+            const sd = Math.sqrt(d.reduce((s, x) => s + (x - mean) ** 2, 0) / (n - 1));
+            const z = 1.96;
+            const f = n - 1;
+            // Student's t, from the normal quantile (Cornish and Fisher).
+            const t =
+              z +
+              (z ** 3 + z) / (4 * f) +
+              (5 * z ** 5 + 16 * z ** 3 + 3 * z) / (96 * f * f);
+            const half = (t * sd) / Math.sqrt(n);
+            const count = (test) => pairs.filter(test).length;
+            return {
+              pairs: n,
+              times: +Math.exp(mean).toFixed(3),
+              from: +Math.exp(mean - half).toFixed(3),
+              to: +Math.exp(mean + half).toFixed(3),
+              slower: count(([x, y]) => y.ratio > x.ratio),
+              bothCut: count(([x, y]) => x.cut && y.cut),
+              onlyFirstCut: count(([x, y]) => x.cut && !y.cut),
+              onlySecondCut: count(([x, y]) => !x.cut && y.cut),
+            };
+          }
+
+          const { cpus, totalmem } = os;
+          console.log(`${os.platform()} ${os.arch()}, ${cpus().length} processors, ${(totalmem() / 2 ** 30).toFixed(1)} GB`);
+          const [one, two] = neighbours(beside);
+          for (const dir of new Set([a, b])) onlyTheSmallAct(dir);
+          const both = [keepRunning(beside, one, 'one'), keepRunning(beside, two, 'two')];
+          await sleep(60000);
+          const pairs = [];
+          let longest = 0;
+          for (let n = 1; left() > longest * 1.3 + 30; n++) {
+            const from = Date.now();
+            const first = await sample(n % 2 ? a : b, n);
+            const second = await sample(n % 2 ? b : a, n);
+            longest = Math.max(longest, (Date.now() - from) / 1000);
+            if (first && second) pairs.push(n % 2 ? [first, second] : [second, first]);
+          }
+          over = true;
+          for (const child of running) {
+            try {
+              process.kill(-child.pid, 'SIGKILL');
+            } catch {
+              // It has ended.
+            }
+          }
+          await Promise.race([Promise.all(both), sleep(10000)]);
+          if (pairs.length > 1) console.log(`RESULT ${b} against ${a}: ${JSON.stringify(summary(pairs))}`);
+          process.exit(pairs.length > 1 ? 0 : 1);
+          END_OF_FILE
+
+      - name: Make the slow version
+        if: inputs.what == 'control'
+        run: |
+          cat > slower.cjs <<'END_OF_FILE'
+          // The control: a server that needs half as much time again for the same work,
+          // between one statement and the next. Only the server that is started by
+          // itself has it, not the one that gives the expected time.
+          const fs = require('node:fs');
+          const file = process.argv[2];
+          const plant = `
+          const Database = require('better-sqlite3');
+          const statement = Object.getPrototypeOf(new Database(':memory:').prepare('select 1'));
+          let last = performance.now();
+          for (const how of ['run', 'get', 'all']) {
+            const was = statement[how];
+            statement[how] = function (...args) {
+              const out = was.apply(this, args);
+              const now = performance.now();
+              const until = now + Math.min(now - last, 20) / 2;
+              while (performance.now() < until);
+              last = performance.now();
+              return out;
+            };
+          }
+          `;
+          const text = fs.readFileSync(file, 'utf8');
+          const at = "require(path.resolve(root, process.argv[2]";
+          if (text.split(at).length !== 2) throw new Error('not once');
+          fs.writeFileSync(file, text.replace(at, () => plant + at));
+          END_OF_FILE
+          node slower.cjs slow/server/start.js
+          ln -s ../v0.4.101/node_modules slow/node_modules
+
+      - name: Compare
         env:
-          SPECS: ${{ inputs.specs }}
-          TZ: ${{ inputs.tz }}
-          PACIOLI_TEST_TYPECHECK: '0'
-        run: node scripts/namedSpecs.js
+          MINUTES: '60'
+          FIRST: ${{ inputs.what == 'control' && 'v0.4.101' || 'v0.4.100' }}
+          SECOND: ${{ inputs.what == 'control' && 'slow' || 'v0.4.101' }}
+        run: node compare.mjs "$FIRST" "$SECOND" v0.4.101
